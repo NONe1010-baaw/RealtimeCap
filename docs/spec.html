@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>macOS 实时翻译工具 · 技术方案与可行性分析</title>
+<style>
+  :root{
+    --bg:#131312; --surface:#1B1B1A; --surface2:#212120; --border:#2E2E2B; --border2:#3A3A36;
+    --text:#E8E8E5; --muted:#9B9B95; --dim:#6E6E69;
+    --blue:#6FA8DC; --blue-bg:#16283A; --green:#7FBF6E; --green-bg:#1B2A18;
+    --amber:#D9A441; --amber-bg:#2C2417; --red:#E0736C; --red-bg:#2E1C1A;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+    font-size:15px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:960px; margin:0 auto; padding:64px 32px 120px}
+  .kicker{font-size:12px; letter-spacing:.16em; color:var(--dim); text-transform:uppercase; margin-bottom:18px}
+  h1{font-size:32px; line-height:1.3; font-weight:600; margin:0 0 14px; letter-spacing:-.01em}
+  .sub{font-size:16px; color:var(--muted); margin:0 0 40px; max-width:720px}
+  h2{font-size:21px; font-weight:600; margin:56px 0 6px; letter-spacing:-.01em; padding-top:18px; border-top:1px solid var(--border)}
+  h2 .num{color:var(--dim); font-family:var(--mono); font-size:15px; margin-right:10px; font-weight:400}
+  h3{font-size:16px; font-weight:600; margin:32px 0 8px; color:var(--text)}
+  h4{font-size:14px; font-weight:600; margin:22px 0 6px; color:var(--muted); letter-spacing:.02em}
+  p{margin:12px 0; color:#D2D2CD}
+  ul,ol{margin:12px 0; padding-left:22px; color:#D2D2CD}
+  li{margin:7px 0}
+  strong{color:var(--text); font-weight:600}
+  code{font-family:var(--mono); font-size:13px; background:var(--surface2); padding:2px 6px; border-radius:4px; color:#C9D8E8}
+  .verdict{display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin:32px 0}
+  .vc{background:var(--surface); padding:20px 18px}
+  .vc .lbl{font-size:12px; color:var(--dim); margin-bottom:8px}
+  .vc .val{font-size:22px; font-weight:600; letter-spacing:-.02em}
+  .vc .note{font-size:12px; color:var(--muted); margin-top:6px; line-height:1.5}
+  .ok{color:var(--green)} .warn{color:var(--amber)} .bad{color:var(--red)}
+  table{width:100%; border-collapse:collapse; margin:20px 0; font-size:13.5px}
+  th{text-align:left; font-weight:600; color:var(--muted); font-size:12px; letter-spacing:.04em; padding:10px 12px; border-bottom:1px solid var(--border2)}
+  td{padding:11px 12px; border-bottom:1px solid var(--border); color:#D2D2CD; vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td.mono,th.mono{font-family:var(--mono); font-size:12.5px; color:#B8C6D4}
+  .tag{display:inline-block; font-size:11px; padding:2px 7px; border-radius:4px; font-weight:500; white-space:nowrap}
+  .t-best{background:var(--green-bg); color:var(--green)}
+  .t-alt{background:var(--amber-bg); color:var(--amber)}
+  .t-no{background:var(--red-bg); color:var(--red)}
+  .t-info{background:var(--blue-bg); color:var(--blue)}
+  .callout{background:var(--surface); border:1px solid var(--border); border-left:2px solid var(--blue); border-radius:6px; padding:16px 20px; margin:20px 0}
+  .callout.warnbox{border-left-color:var(--amber)}
+  .callout .ct{font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text)}
+  .callout p{margin:6px 0; font-size:14px; color:#C6C6C1}
+  pre{background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:16px 18px; overflow-x:auto; font-family:var(--mono); font-size:12.5px; line-height:1.65; color:#BFCFDF; margin:16px 0}
+  pre .c{color:#6E7D6A} pre .k{color:#C9A0DC} pre .s{color:#9DC98F} pre .n{color:#D9A441}
+  .flow{display:grid; grid-template-columns:repeat(5,1fr); gap:0; margin:24px 0; align-items:start}
+  .fs{text-align:center; position:relative; padding:0 4px}
+  .fs .dot{width:100%; height:2px; background:var(--border2); position:relative; margin-top:26px}
+  .fs .dot::after{content:''; position:absolute; left:50%; top:-3px; width:8px; height:8px; border-radius:50%; background:var(--blue); transform:translateX(-50%)}
+  .fs .nm{font-size:12.5px; font-weight:600; margin-bottom:4px}
+  .fs .ds{font-size:11.5px; color:var(--dim); line-height:1.5; margin-top:8px}
+  .step{display:grid; grid-template-columns:26px 1fr; gap:14px; margin:18px 0}
+  .step .sn{font-family:var(--mono); font-size:12px; color:var(--dim); padding-top:3px}
+  .step .sb{font-size:14px; color:#C6C6C1}
+  .step .sb b{color:var(--text); display:block; margin-bottom:2px; font-size:14.5px}
+  .divider{height:1px; background:var(--border); margin:48px 0}
+  .foot{font-size:12.5px; color:var(--dim); border-top:1px solid var(--border); padding-top:24px; margin-top:64px; line-height:1.8}
+  .two{display:grid; grid-template-columns:1fr 1fr; gap:24px; margin:20px 0}
+  .card{background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:18px 20px}
+  .card .h{font-size:13px; font-weight:600; margin-bottom:8px; color:var(--text)}
+  .card ul{margin:8px 0 0; padding-left:18px; font-size:13.5px}
+  .card li{margin:4px 0; color:#C0C0BB}
+  @media (max-width:760px){
+    .verdict{grid-template-columns:1fr 1fr}
+    .two{grid-template-columns:1fr}
+    .flow{grid-template-columns:1fr; gap:12px}
+    .fs .dot{display:none}
+    .wrap{padding:40px 20px 80px}
+    h1{font-size:26px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="kicker">技术方案 · 可行性分析 · 工作模式设计</div>
+<h1>macOS 实时翻译工具</h1>
+<p class="sub">面向 C 端的系统声音 / 麦克风实时翻译字幕工具。核心约束:译文字幕延迟 ≤ 2s、识别率高、性能占用低、字幕样式完全可定制。<br>本方案基于 2026 年 10 月 macOS 27 与 Apple 端侧框架的实际能力边界。</p>
+
+<div class="verdict">
+  <div class="vc">
+    <div class="lbl">2s 延迟</div>
+    <div class="val ok">可达</div>
+    <div class="note">端侧链路中位 1.42s<br>P95 约 1.7s</div>
+  </div>
+  <div class="vc">
+    <div class="lbl">识别率</div>
+    <div class="val ok">优秀</div>
+    <div class="note">干净语音 WER 2.1%<br>噪声 4.6%</div>
+  </div>
+  <div class="vc">
+    <div class="lbl">性能占用</div>
+    <div class="val ok">很低</div>
+    <div class="note">ASR 跑在系统进程<br>App 自身 &lt;5% CPU</div>
+  </div>
+  <div class="vc">
+    <div class="lbl">翻译质量</div>
+    <div class="val warn">中等</div>
+    <div class="note">端侧模型够用<br>专业领域需云端</div>
+  </div>
+</div>
+
+<div class="callout">
+  <div class="ct">先说结论</div>
+  <p>这个产品<strong>能做</strong>,而且 2 秒延迟在纯端侧方案下就能达标,不需要云端。但它的可行性和大多数人预期的技术路线不同——<strong>关键不在于找到更快的语音翻译模型,而在于放弃"语音到语音"、只做"语音到字幕文本"</strong>,并把翻译做成投机式的增量渲染。</p>
+  <p>最大的不确定性不在延迟,而在<strong>翻译质量</strong>和<strong>语言覆盖</strong>:Apple 端侧翻译覆盖 20 种语言,质量中等;那 45 个语音识别 locale 之外的语言,需要引入本地 Whisper 模型,安装包会从 30MB 涨到 500MB 以上。</p>
+</div>
+
+<h2><span class="num">01</span>为什么主流路线满足不了 2 秒</h2>
+
+<p>2026 年实时语音翻译已经是红海,但现有产品几乎都卡在 3 秒以上。原因很具体:它们做的是<strong>语音到语音</strong>,译文必须等 TTS 按正常语速念出来,而 TTS 本身就要占用与原文等长的时间。</p>
+
+<table>
+  <thead>
+    <tr><th>方案</th><th class="mono">首包延迟</th><th class="mono">连续语流实际延迟</th><th>为什么不适合本项目</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>OpenAI gpt-realtime-translate</td>
+      <td class="mono">711ms<br><span style="color:var(--dim)">p10–p90 485–1012</span></td>
+      <td class="mono bad">中位 3.8s<br>最差 20.3s</td>
+      <td>首包极快,但积压会累积漂移;按分钟计费,常驻监听成本不可控</td>
+    </tr>
+    <tr>
+      <td>Gemini 3.5 Live Translate</td>
+      <td class="mono">~2.9s</td>
+      <td class="mono bad">中位 3.1s</td>
+      <td>首包就超预算;输出是音频流,拿不到可控样式的文本</td>
+    </tr>
+    <tr>
+      <td>级联 ASR + 机器翻译(纯文本)</td>
+      <td class="mono ok">300–800ms</td>
+      <td class="mono ok">1.5s 量级</td>
+      <td>延迟达标,但依赖云端往返,隐私与成本都不可接受</td>
+    </tr>
+    <tr>
+      <td>Apple 端侧 ASR + 端侧翻译</td>
+      <td class="mono ok">~1.4s</td>
+      <td class="mono ok">1.4–1.7s</td>
+      <td><span class="tag t-best">本方案</span>零往返、零边际成本、离线可用</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <div class="ct">这是一个结构性优势</div>
+  <p>你要求的是<strong>字幕</strong>,不是配音。这意味着整条链路里<strong>没有 TTS</strong>——省掉了最容易失控、且耗时与文本长度线性相关的一环。文本输出的延迟只取决于"识别出多少字",不取决于"这段话说起来要多久"。</p>
+  <p>这也解释了为什么级联架构在字幕场景下反而最快:它把串行链路的最后一环砍掉了。这一点是整个方案可行的技术前提。</p>
+</div>
+
+<h2><span class="num">02</span>音频采集:一个决定用户体验的权限选择</h2>
+
+<p>捕获系统声音有三条路。这个选择直接决定了用户首次启动时要不要把"屏幕录制"权限交给你——对 C 端工具来说,这是转化率的生死线。</p>
+
+<table>
+  <thead>
+    <tr><th>方案</th><th>所需权限</th><th>需要重启</th><th class="mono">延迟/开销</th><th>结论</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Core Audio Process Tap</strong><br><span style="color:var(--dim);font-size:12.5px">macOS 14.2+ · CATapDescription</span></td>
+      <td><span class="tag t-best">仅"系统音频录制"</span><br><span style="color:var(--dim);font-size:12.5px">NSAudioCaptureUsageDescription</span></td>
+      <td>否</td>
+      <td class="mono">~1% 单核</td>
+      <td><span class="tag t-best">首选</span> 可按 App 隔离音轨</td>
+    </tr>
+    <tr>
+      <td>ScreenCaptureKit<br><span style="color:var(--dim);font-size:12.5px">SCStream + capturesAudio</span></td>
+      <td><span class="tag t-alt">完整"屏幕录制"</span><br><span style="color:var(--dim);font-size:12.5px">NSScreenCaptureUsageDescription</span></td>
+      <td>通常需要</td>
+      <td class="mono">~1.9% 单核</td>
+      <td><span class="tag t-alt">降级回退</span> 老系统兜底</td>
+    </tr>
+    <tr>
+      <td>虚拟声卡(BlackHole 等)</td>
+      <td>需安装音频驱动</td>
+      <td>是</td>
+      <td class="mono">—</td>
+      <td><span class="tag t-no">排除</span> 违反沙盒,且会破坏音量键</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>决策:主用 Process Tap,回退 ScreenCaptureKit。</strong>这个差异不只是权限文案,而是量级上的体验差别——前者只申请"听声音"的授权,后者会让用户看到"录屏"警告、需要退出重开 App,而且部分用户会因此直接卸载。虚拟声卡方案必须彻底排除:它要装驱动、要重启、会把用户系统音量键搞坏,且与 App Store 沙盒互斥。</p>
+
+<pre><span class="c">// 核心链路:进程级音频镜像,无需驱动</span>
+<span class="k">let</span> desc = CATapDescription(stereoMixdownOfProcesses: [targetPID])
+desc.muteBehavior = .unmuted
+<span class="k">var</span> tapID: AudioObjectID = <span class="n">0</span>
+AudioHardwareCreateProcessTap(desc, &amp;tapID)
+<span class="c">// tap 挂到私有聚合设备 → AudioDeviceIOProc 取 PCM</span>
+<span class="c">// 首次启动触发 TCC: "系统音频录制"</span></pre>
+
+<h2><span class="num">03</span>延迟预算:每一毫秒去哪了</h2>
+
+<p>延迟必须定义清楚,否则"2 秒"是无法验收的。本方案把指标定为 <strong>字幕定稿延迟</strong>:从说话人开口,到该句<strong>译文文本</strong>稳定渲染在屏幕上。不是首字出现时间,也不是音频到达时间。</p>
+
+<table>
+  <thead>
+    <tr><th>阶段</th><th class="mono">中位</th><th class="mono">P95</th><th>说明</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>音频缓冲与格式转换</td><td class="mono">60ms</td><td class="mono">90ms</td><td>1024 帧 tap 回调 → 48k/16k 转换 → 送分析器</td></tr>
+    <tr><td><strong>流式识别首字</strong></td><td class="mono">1090ms</td><td class="mono">1180ms</td><td>SpeechAnalyzer volatile 结果;日语实测 1.09s,partial p95 1.01s</td></tr>
+    <tr><td><strong>投机翻译</strong></td><td class="mono">250ms</td><td class="mono">450ms</td><td>TranslationSession 低延迟策略 <span class="tag t-alt">待 POC 实测</span></td></tr>
+    <tr><td>字幕合成与渲染</td><td class="mono">20ms</td><td class="mono">40ms</td><td>文本布局 + 图层提交,不走主线程</td></tr>
+    <tr style="border-top:1px solid var(--border2)">
+      <td><strong>合计</strong></td><td class="mono ok"><strong>1420ms</strong></td><td class="mono ok"><strong>~1760ms</strong></td>
+      <td>距 2s 红线余量 P95 约 240ms</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warnbox">
+  <div class="ct">必须说明的不确定性</div>
+  <p>识别段 1090ms 是第三方实测数据(日语,合成对话,Apple Silicon),可信度较高。但<strong>翻译段 250ms 是工程假设,不是官方公布数据</strong>——Apple 只声明 <code>preferredStrategy: .lowLatency</code> 使用"传统翻译模型"而非 Apple Intelligence 大模型,未给延迟数字。这个数字必须靠 POC 实测确认,它是整个预算里唯一的空白。</p>
+  <p>如果实测翻译超过 400ms,P95 会突破 2s。应对方式是第五节的"双轨投机"策略:让翻译与识别并行,而不是串行——这能把翻译耗时<strong>完全藏进</strong>识别窗口里。</p>
+</div>
+
+<h3>三阶字幕:让"快"和"准"同时成立</h3>
+
+<p>只做一次翻译必然要等句子结束,延迟无法压缩。解法是把字幕拆成三个状态,分别承担"快"和"准":</p>
+
+<div class="step">
+  <div class="sn">T+0.1s</div>
+  <div class="sb"><b>原文渐进上屏</b>识别器的 volatile 结果直接渲染为原文轨,以浅色低透明度呈现。用户立刻看到"系统在听",建立响应感。</div>
+</div>
+<div class="step">
+  <div class="sn">T+1.3s</div>
+  <div class="sb"><b>投机译文上屏</b>不等句子定稿,对当前 volatile 文本片段发起翻译,结果以灰色斜体渲染。此时译文可能还会变,但用户已经能读懂。</div>
+</div>
+<div class="step">
+  <div class="sn">T+1.6s</div>
+  <div class="sb"><b>定稿替换</b><code>isFinal == true</code> 触发最终翻译,替换投机版本并转为高亮实色。视觉上是一次轻微的淡入,不产生跳动。</div>
+</div>
+
+<p>这个设计的关键是:<strong>用户感知的延迟由第一阶段决定(0.1s),而准确性由第三阶段兜底(1.6s)</strong>。即使翻译慢到 800ms,只要它异步进行,也不会推高感知延迟——因为它和识别段是并行而非串行。</p>
+
+<h2><span class="num">04</span>完整工作模式</h2>
+
+<p>工具需要同时服务三种真实场景,它们在音源、隔离性和延迟要求上都不同。三种模式共用同一套管道,只在采集层分流。</p>
+
+<div class="two">
+  <div class="card">
+    <div class="h">模式 A · 系统音源(主场景)</div>
+    <ul>
+      <li>捕获指定 App 的音频输出(会议、视频、直播)</li>
+      <li>Process Tap 按 PID 隔离,不混入通知音</li>
+      <li>无麦克风授权、无橙色指示点</li>
+      <li>用户可同时保留原声外放</li>
+      <li>多 App 并行时,每个源独立一条字幕轨</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="h">模式 B · 麦克风(面对面)</div>
+    <ul>
+      <li>AVAudioEngine 采集,需麦克风授权</li>
+      <li>开启回声消除 + 噪声抑制</li>
+      <li>适合线下会议、课堂、旅行对话</li>
+      <li>显示器会亮橙色指示点(系统行为,无法隐藏)</li>
+      <li>可开启"双向模式":识别语言自动切换</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card" style="margin-top:0">
+  <div class="h">模式 C · 混合(线上会议,最复杂)</div>
+  <ul style="columns:2; column-gap:32px">
+    <li>同时采集系统音频与自己麦克风,两条独立泳道</li>
+    <li>对端语音走系统轨,自己语音走麦克风轨</li>
+    <li>必须启用 AEC,否则扬声器外放会被重复识别</li>
+    <li>两轨各自独立的 ASR 会话与字幕位置</li>
+    <li>字幕按说话方左右分栏或上下分栏</li>
+    <li>仅在检测到耳机输出时默认开启,降低回声风险</li>
+  </ul>
+</div>
+
+<h3>运行状态机</h3>
+
+<div class="flow">
+  <div class="fs"><div class="nm">待机</div><div class="dot"></div><div class="ds">保留模型已驻留<br>不做任何采集</div></div>
+  <div class="fs"><div class="nm">预热</div><div class="dot"></div><div class="ds">建 tap、下模型<br>首帧丢弃</div></div>
+  <div class="fs"><div class="nm">监听</div><div class="dot"></div><div class="ds">VAD 门控<br>静音期零开销</div></div>
+  <div class="fs"><div class="nm">转译</div><div class="dot"></div><div class="ds">识别 + 投机翻译<br>双轨并行</div></div>
+  <div class="fs"><div class="nm">沉淀</div><div class="dot"></div><div class="ds">定稿入历史<br>回写导出</div></div>
+</div>
+
+<p>状态机的核心是 <strong>VAD 门控</strong>:没有语音时,识别器不接收音频帧,CPU 回落到接近零。这一点对"常驻后台监听"的场景至关重要,也是低功耗承诺的实际来源——不是模型快,而是<strong>大部分时间根本没在算</strong>。</p>
+
+<h3>降级阶梯</h3>
+
+<p>真实环境一定会遇到不理想的情况。降级必须是平滑的、逐级回退的,而不是整体失败:</p>
+
+<table>
+  <thead><tr><th>触发条件</th><th>降级动作</th><th>用户可见变化</th></tr></thead>
+  <tbody>
+    <tr><td>Process Tap 创建失败(老系统/权限拒绝)</td><td>自动切换 ScreenCaptureKit</td><td>引导补充屏幕录制授权</td></tr>
+    <tr><td>语言不在 45 个 ASR locale 内</td><td>切换本地 Whisper 模型</td><td>首次使用需下载模型,提示进度</td></tr>
+    <tr><td>翻译质量不满足(专业术语密集)</td><td>切换云端增强模式</td><td>字幕角标变为"增强",需登录</td></tr>
+    <tr><td>系统负载高 / 低电量</td><td>降低投机翻译频率,只译定稿</td><td>延迟升到 ~2.2s,但功耗下降</td></tr>
+    <tr><td>网络中断(增强模式)</td><td>回落到端侧翻译</td><td>角标消失,无中断感</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="num">05</span>系统架构</h2>
+
+<p>分层原则只有一条:<strong>采集、识别、翻译三条链路全部 actor 化且互相解耦,渲染层只消费"已经定稿的事件流"</strong>。这样任何一层卡住都不会阻塞字幕刷新。</p>
+
+<pre><span class="c">┌─ 采集层 ─────────────────────────────────────┐</span>
+<span class="c">│</span>  ProcessTap ─┐
+<span class="c">│</span>  SCStream ───┼─→ <span class="k">RingBuffer</span>(200ms) ─→ <span class="k">VADGate</span>
+<span class="c">│</span>  AVAudioEng ─┘        <span class="c">// 无锁环形缓冲</span>      <span class="c">// 能量+过零率</span>
+<span class="c">└──────────────────────────────────────────────┘</span>
+                    ↓ AsyncStream&lt;AnalyzerInput&gt;
+<span class="c">┌─ 识别层(SpeechAnalyzer · 独立系统进程)──────┐</span>
+<span class="c">│</span>  <span class="k">SpeechTranscriber</span>  reportingOptions:.volatileResults
+<span class="c">│</span>      └→ transcripts AsyncSequence
+<span class="c">│</span>            ├─ volatile  ─────────→ 立即上屏原文
+<span class="c">│</span>            └─ isFinal   ─────────→ 进入定稿队列
+<span class="c">└──────────────────────────────────────────────┘</span>
+                    ↓
+<span class="c">┌─ 翻译层(双轨投机)───────────────────────────┐</span>
+<span class="c">│</span>  <span class="k">SpeculativeTranslator</span>
+<span class="c">│</span>    ├─ 轨道 A: volatile 片段 → 短句翻译 → 灰字
+<span class="c">│    └─ 轨道 B: final 句子 → 完整翻译 → 实色
+<span class="c">│</span>  去重:按 segmentID + 版本号,丢弃过期结果
+<span class="c">└──────────────────────────────────────────────┘</span>
+                    ↓
+<span class="c">┌─ 渲染层 ─────────────────────────────────────┐</span>
+<span class="c">│</span>  <span class="k">SubtitlePanel</span>(NSPanel · nonactivating)
+<span class="c">│</span>    layer:<span class="n">.floating</span> · collectionBehavior:.canJoinAllSpaces
+<span class="c">│</span>    + .fullScreenAuxiliary   <span class="c">// 全屏视频上也能显示</span>
+<span class="c">└──────────────────────────────────────────────┘</span></pre>
+
+<h3>三个必须踩对的工程细节</h3>
+
+<div class="step">
+  <div class="sn">01</div>
+  <div class="sb"><b>不要把 volatile 结果直接翻译</b>volatile 文本每 200–300ms 变一次,全译会瞬间打满翻译队列并产生大量废弃结果。必须做<strong>防抖 + 增量</strong>:只在文本增长超过阈值(如 8 个字符)或停顿超过 400ms 时才发起,且取消上一个未完成请求。</div>
+</div>
+<div class="step">
+  <div class="sn">02</div>
+  <div class="sb"><b>TranslationSession 不需要宿主,但下载需要</b><code>TranslationSession(installedSource:target:)</code> 可以在命令行直接构造并使用。真正必须有 UI 的是<strong>语言包下载</strong>——命令行下 <code>canRequestDownloads</code> 恒为 false。所以 UI 不是翻译的运行时前提,而是发行与授权的必经环节。</div>
+</div>
+<div class="step">
+  <div class="sn">03</div>
+  <div class="sb"><b>面板绝不能抢焦点</b>用 <code>NSPanel</code> 并设 <code>becomesKeyOnlyIfNeeded = true</code>、<code>styleMask</code> 含 <code>.nonactivatingPanel</code>。否则每说一句字幕,用户的输入焦点就被抢走一次,全屏播放会被踢出。这是这类工具最常见的致命 bug。</div>
+</div>
+
+<h2><span class="num">06</span>字幕样式:可自定义的数据模型</h2>
+
+<p>五项要求(透明度、背景色、字体、位置、大小)本质上是<strong>渲染器的可序列化状态</strong>。把它们设计成一组 Codable 结构,即可同时满足实时预览、多套预设、导入导出。</p>
+
+<pre><span class="k">struct</span> SubtitleStyle: Codable, Equatable {
+    <span class="k">var</span> opacity: <span class="n">Double</span>          <span class="c">// 0.2 – 1.0   只影响底色,文字恒定不透明</span>
+    <span class="k">var</span> background: BackgroundStyle  <span class="c">// 毛玻璃 / 液态玻璃(系统 Liquid Glass) / 无背景</span>
+    <span class="k">var</span> font: FontStyle            <span class="c">// 2026-12-27 起自动:系统字体 + Medium(旧字段仅兼容解码)</span>
+    <span class="k">var</span> position: PositionStyle    <span class="c">// 九宫格锚点 + 归一化偏移</span>
+    <span class="k">var</span> size: SizeStyle           <span class="c">// 2026-12-27 起自动字号:clamp(round(屏宽/56),20,36),行距 0.15×字号(旧字段仅兼容解码)</span>
+    <span class="k">var</span> showTarget: <span class="n">Bool</span> = <span class="k">true</span>       <span class="c">// 是否显示译文行</span>
+    <span class="k">var</span> showSource: <span class="n">Bool</span> = <span class="k">true</span>       <span class="c">// 是否显示原文行(与上一项互相独立)</span>
+}
+
+<span class="k">struct</span> BackgroundStyle: Codable, Equatable {
+    <span class="k">enum</span> Kind: <span class="n">String</span>, Codable { <span class="k">case</span> solid, blur, none }
+    <span class="k">var</span> kind: Kind = .blur
+    <span class="k">var</span> color: RGBA = .init(r: <span class="n">0</span>, g: <span class="n">0</span>, b: <span class="n">0</span>, a: <span class="n">0.55</span>)
+    <span class="k">var</span> cornerRadius: <span class="n">Double</span> = <span class="n">10</span>
+}
+
+<span class="k">struct</span> PositionStyle: Codable, Equatable {
+    <span class="k">enum</span> Anchor: <span class="n">String</span>, Codable {
+        <span class="k">case</span> topLeft, topCenter, topRight
+        <span class="k">case</span> midLeft, center, midRight
+        <span class="k">case</span> bottomLeft, bottomCenter, bottomRight
+    }
+    <span class="k">var</span> anchor: Anchor = .bottomCenter
+    <span class="k">var</span> offsetX: <span class="n">Double</span> = <span class="n">0</span>      <span class="c">// 相对锚点的归一化偏移</span>
+    <span class="k">var</span> offsetY: <span class="n">Double</span> = <span class="n">0.08</span>
+    <span class="k">var</span> displayUUID: <span class="n">String</span>?       <span class="c">// 记住这块屏,换屏不错位</span>
+    <span class="k">var</span> maxWidthRatio: <span class="n">Double</span> = <span class="n">0.8</span>
+}</pre>
+
+<p>几个容易被忽略但直接影响体验的点:</p>
+
+<ul>
+  <li><strong>用归一化坐标,不用像素。</strong>换显示器、改分辨率、外接投影时,像素坐标必然错位。锚点 + 比例定位可以自动适配任何屏幕。</li>
+  <li><strong>锚点是九宫格,不是对齐方式。</strong>屏幕(或可用区域)按 3×3 等分,锚点选出其中一格;两个「格内位置」决定字幕中心在这一格里的相对位置(0% = 格左/下边界,50% = 格中心,100% = 格右/上边界)。早期的实现是「相对整屏 ±45% 偏移」,偏移量足以把字幕带到相邻格 —— 选「下中」却出现在左上,锚点等于没设。改成格内定位后,偏移永远不会跨格,而边列/边排仍能贴到屏幕边缘。旧配置按 <code>基准 + 3×旧值</code> 迁移(一屏三格,所以乘 3),再夹到 0–1。</li>
+  <li><strong>宽度默认自适应,不按比例卡死。</strong><code>autoWidth</code> 打开时面板宽度按文字实际宽度算,上限是可用区域(两侧留 8pt),此时「最大宽度」滑块置灰;关闭后回到按比例限宽。原因是长句被 70% 的比例压窄就会截成「…」—— 该看清的恰恰是长句。</li>
+  <li><strong>默认不进 Dock 与菜单栏区域。</strong>定位基准是 <code>visibleFrame</code>(系统可用区域),它已经排除了菜单栏与 Dock,字幕不会被它们盖住 —— 这就是"为什么字幕到不了 Dock 之下"。需要贴物理边缘时,打开「允许覆盖菜单栏与 Dock」,基准换成整块 <code>frame</code>,代价是 Dock 弹出时会压在字幕上。</li>
+  <li><strong>位置要按显示器记忆。</strong>用户常见配置是笔记本屏看文档、外接屏看视频,字幕只该出现在后者。</li>
+  <li><strong>背景三选一:毛玻璃 / 液态玻璃 / 无背景。</strong>旧「纯色」被「液态玻璃」(系统 <code>glassEffect</code>)替换,旧配置 <code>"kind":"solid"</code> 解码为液态玻璃;无背景时文字加黑色描边(<code>max(1.2, 字号×0.06)</code> pt);毛玻璃的模糊强度可调(仅毛玻璃显示该滑块)。</li>
+  <li><strong>字号/字重/颜色不再让用户调(2026-12-27)。</strong>自动字号 = <code>clamp(round(屏宽/56), 20, 36)</code>(1470 宽屏 → 26),行距 0.15×字号,字重 Medium,译文纯白、原文白 75%;旧字段照常解码但不参与渲染。</li>
+</ul>
+
+<h3>为什么会"抖":两层动画互相打架</h3>
+
+<p>旧实现里过渡由两层叠出来:<strong>窗口 frame 动画</strong>(<code>NSAnimationContext</code> + <code>animator().setFrame</code>,在过渡时长内插值面板宽高)和 <strong>SwiftUI 布局动画</strong>(<code>.animation(..., value: lines)</code>,换行/排版也跟着动)。</p>
+
+<ul>
+  <li><code>SubtitleCard</code> 的 <code>GeometryReader</code> 默认左上对齐,内容按最终高度排版,而窗口高度还在中间值 → 内容和框错位;</li>
+  <li>自动宽度动画期间文字按"中间宽度"反复重算换行 → 行数来回跳;</li>
+  <li>句内文字更新也会触发重排,动画不断重启。</li>
+</ul>
+
+<p>2026-12-27 整体替换为<strong>「字幕块 + 固定透明画布」</strong>;同日第二版把换句过渡从「原地交叉淡化 0.30s」改成<strong>「老句上移、读够再慢慢消失」</strong>:</p>
+
+<table>
+  <thead><tr><th style="width:20%">方式</th><th style="width:44%">换句时发生什么</th><th>几何</th></tr></thead>
+  <tbody>
+    <tr><td><strong>直接切换</strong> <code>cut</code></td><td>当前块同帧替换,没有任何淡入淡出,也不保留老句</td><td>块尺寸瞬时换成新内容尺寸</td></tr>
+    <tr><td><strong>老句上移</strong> <code>fade</code>(新句淡入 0.08–1.00s 默认 0.30s;老句淡出 <code>oldFadeDuration</code> 0.3–2.0s 默认 0.8s)</td><td>新句在主位置淡入 0→1(只动不透明度);老句整块<strong>一帧</strong>移到新句正上方、保持清晰(a=1)到「读完所需时间 − 已完整显示多久」满足,再按 <code>oldFadeDuration</code> 淡出并移除</td><td>老句底边贴新句块顶边 + 8pt、中心线对齐、不重叠;不做滑动/尺寸动画;保持期间不漂移</td></tr>
+  </tbody>
+</table>
+
+<p>实现的几条硬规则:</p>
+
+<ul>
+  <li><strong>底层 <code>NSPanel</code> 只是固定透明画布</strong>:创建 / 切屏 / 改定位设置时一次性 <code>setFrame</code> 到覆盖字幕区域的矩形,之后内容怎么变窗口 frame 都不变(没有任何窗口级位置或尺寸动画)。</li>
+  <li><strong>每条字幕是独立块组件</strong>(<code>SubtitleBlockView</code>):自己的文字(译文 + 原文)+ 自己的圆角背景框,内容裁剪在自己的圆角框里;同句内文字变长撑高时框瞬时换新尺寸,锚点边固定(底部定位时底边不动、向上长)。</li>
+  <li><strong>同一时刻最多两块</strong>:下方当前块(主位置)+ 上方老块(上一句的冻结快照,含当时的译文 / 原文 / 灰色状态)。过渡没结束又来新句时,立即把此刻的当前块冻结成新老块(一帧补到完全清晰),始终 ≤2 块。</li>
+  <li><strong>保持与淡出</strong>:「读完所需时间」= <code>holdSeconds(target:source:)</code>(自动 1.6+0.125×字数夹 2.2–9 s／固定秒数);「已完整显示多久」= <code>fullShownAt</code>(完整文字上屏那一刻,灰色占位不算)。剩余 &gt; 0 就保持补足,≤ 0(早就读够)上移后立即淡出。</li>
+  <li><strong>同句变高 / 老句补翻</strong>:新句块变高把老块往上顶(间距仍 8pt、不叠字;顶到屏幕上边放不下 → 提前移除老块);老句上移后被补翻改写 → 原地换字(底边仍固定在上方 8pt 处)并从改字那一刻起重新补足可读时间。</li>
+  <li><strong>其余情形</strong>:清屏 / 停留到期 → 当前块与上方老块<em>一起</em>按 <code>duration</code> 淡出(不等老句阅读时间);首次 show / 设置页「预览浮层」→ 直接出现在最终位置只做淡入;同句内文字变长、灰色译文变白、翻译补全 → 原地换字不做任何过渡。</li>
+  <li><strong>「保留上一句」开关恢复生效</strong>(<code>hold.keepPrevious</code>,默认开,设置页有开关):关掉时换句后老句直接消失(不上移、不保留)。<code>previousHoldSeconds</code> 纯函数保留但不参与过渡。</li>
+</ul>
+
+<p><strong>鼠标穿透命中区</strong>(2026-12-27):<code>clickThrough = true</code>(默认)整块画布 <code>ignoresMouseEvents = true</code>;关掉(要拖字幕)时 30Hz 轮询鼠标位置,只有落在可见块(当前块 / 上方老块,外扩 2pt)上或拖动中才接收事件,画布空白处照常穿透。探针 <code>RTCAP_MOUSEPROBE</code>。</p>
+
+<p><strong>同句字更新不闪烁</strong>(2026-12-27):<code>sameLine</code> 用 <code>ASRSentenceFusion.continues</code> 判据;预览译文只在占位时才标灰;「不许变短」只对非占位译文生效;补翻写入校验 <code>revision &gt;= currentTargetRevision</code>;定稿「疑似截断」分支不把已有白字译文退回原文占位。探针 <code>RTCAP_SCREENPROBE</code>(<code>screenupd: t= tgt= src= prov= box=WxH</code>)。</p>
+
+<p>数据层仍在换句那一刻立刻更新(不推迟 <code>duration/2</code>),只有渲染层的透明度在动。</p>
+
+<p>验收 <code>verify-transition.sh</code>(106 项):独立副本上跑 <code>RTCAP_ANIMPROBE</code> 分阶段探针(旧配置兼容 / 首次显示 / 同句增长 / 变灰 / 换句未读够 / 换句已读够 / 同句变高老句上让 / 老句补翻改写重新计时 / 快速连换 / 清屏 / cut / restore / preview),一路逐帧日志(60Hz tick:两块的不透明度 / 框 / 文字包围盒 / 行重叠 / oldphase / 剩余可读时间),一路用 <code>screencapture -o -l &lt;窗口号&gt;</code> 三路并行以 ≥10 帧/秒真实截帧(实测约 20 帧/秒),逐帧核对:新句淡入 0→1;老句在原位正上方 8pt 保持 a=1 到读够再单调 1→0(约 0.8s);任意帧文字包围盒都在自己块框内、无裁切出框;块内行不重叠;同句更新与 <code>cut</code> 在像素上没有中间态;清屏两块同淡;快速连续换句始终 ≤2 块。</p>
+
+<h3>被打断时:同一句只准提交一次</h3>
+
+<p>实测场景:全屏播放网页视频时切到桌面,音频流被切断,识别框架会把<strong>最后一句反复定稿</strong>——几十毫秒一条,内容完全相同。App 侧原本没有任何判重,于是每一条都变成一条历史记录、一次朗读、一次翻译,屏幕上表现为"字幕记录自己循环输出"。</p>
+
+<p>判重放在 <code>commitCurrent</code> 的最前面,而不是靠识别器自觉:</p>
+
+<pre><span class="c">// 同一句在窗口内重复定稿 → 直接丢弃</span>
+<span class="k">if</span> src == lastCommittedSource, now() - lastCommittedAt &lt; <span class="n">3</span> { <span class="k">return</span> }
+lastCommittedSource = src; lastCommittedAt = now()</pre>
+
+<p><strong>补充(实测后修正):</strong>现实里重复定稿的间隔可能是几秒甚至十几秒 —— 视频暂停后,识别器每隔一段时间就把同一段结果再吐一次,<code>asr</code> 延迟与 <code>rangeEnd</code> 完全不变,只有墙钟在走。3 秒窗口挡不住:实测日志里"挡住 181 次、仍漏一串"。所以判据改成<strong>看音频有没有前进</strong> —— 同文本且 <code>rangeEnd</code> 未前进(容差 50 ms)直接忽略。时间窗保留作第二道闸。</p>
+
+<p>窗口取 3 秒:重复定稿的间隔是几十毫秒,而真正的重复台词(角色连说两次同样的话)间隔远大于此。验收同时盯两头——<code>verify-dup.sh</code> 既断言"连喂 10 次只得 1 条",也断言"紧接着换成另一句必须能落地",避免判重把正常换句也吃掉。</p>
+
+<p><strong>实测后补两道闸。</strong>现实里重复的形态不止"几十毫秒连发":</p>
+
+<ul>
+  <li><strong>同一段音频反复定稿。</strong>视频暂停/切桌面后,识别器每隔几秒把同一结果再吐一次,<code>asr</code> 延迟与 <code>rangeEnd</code> 完全不变,只有墙钟在走。3 秒窗口挡不住(实测挡住 181 次仍漏一串)。判据改为<strong>看音频有没有前进</strong>:同文本且 <code>|rangeEnd − 上次| &lt; 50 ms</code> → 忽略。</li>
+  <li><strong>同一句被识别两次。</strong>两次文本往往只差一个字(水缸 / 龟缸)或末尾多个省略号,文本相等判不出来;<code>rangeEnd</code> 也可能都前进了。判据用编辑距离:去标点空白后长度比 ≥ 0.85、编辑距离 ≤ 3、距上一条 ≤ 8 秒 → <strong>合并进上一条</strong>(保留更完整的那条),不新增记录、不重复朗读。</li>
+</ul>
+
+<p>验收分别由 <code>verify-repeat.sh</code>(5 项)与 <code>verify-near.sh</code>(6 项)守着。四道闸的次序是:音频区间 → 近似合并 → 文本 3 秒 → 队列内同句。</p>
+
+<h3>延迟预算:哪些能省,哪些不能</h3>
+
+<p>实测(在线翻译、热连接)分段:翻译往返 134–181 ms,定稿→上屏 &lt;40 ms,淡入 180 ms。正常单句的 App 侧开销约 150–200 ms;真正的变数在<strong>首次翻译握手</strong>与<strong>积压时的排队</strong>。</p>
+
+<ul>
+  <li><strong>预热翻译通道</strong>:启动后 0.8 秒发一句 <code>ok</code>,结果丢弃。首次翻译由 771 ms 降到 <strong>110 ms</strong> —— 握手挪到了用户开口之前。</li>
+  <li><strong>队列检查间隔 200→80 ms</strong>:积压时尾部句子原来每句要多等两三个 tick;改后实测第 5 句由 1218 ms 降到 <strong>736 ms</strong>。已在队列里的句子排空每句仅 20–38 ms。</li>
+</ul>
+
+<p>剩下两段改不了:ASR 定稿(框架的停顿判据)与网络 RTT。队首等待译文的那 1.2 秒由 <code>queueTranslateTimeout</code> 控制,缩短它会让更多句子先出原文 —— 是取舍,不是纯优化。</p>
+
+<p>验收 <code>verify-latency.sh</code> 4 项:预热存在且 &lt;400 ms、五句全部上屏、就绪队列每句 &lt;150 ms。</p>
+
+<h3>双语:一个字幕块里的两行</h3>
+
+<p>双语(显示译文 + 原文)时,一个字幕块里最多两行:<strong>译文行(主行)</strong> + <strong>原文行</strong>。2026-12-27 起不再叠放上一句(见上方「老句上移」):上一句只在换句时整块一帧移到新句正上方,保持清晰到读够再淡出。</p>
+
+<p>另有两条必须守住的边界:</p>
+
+<ul>
+  <li><strong>译文未返回时不重复画。</strong>译文缺失时 <code>commit</code> 会拿原文顶上(<code>shown = source</code>),此时 target 与 source 是同一句 —— 双语下会画出两行一模一样的字。<code>lines()</code> 里做同文本去重。</li>
+  <li><strong>只看原文时原文要放开行数。</strong>当前句只显示原文时它才是主角,不能仍按"副行一行"限制,否则只能看到半句。</li>
+</ul>
+
+<p>验收 <code>verify-lines.sh</code> 9 项:直接断言 <code>lines()</code> 的返回值(双语/只看译文/只看原文/关上一句/译文缺失五种组合),不依赖截图。<code>lines()</code> 的 previous 参数保留旧口径(纯函数测试仍按旧口径验),浮层的当前块不再传它(老块用上一句冻结快照)。</p>
+
+<h3>快语速:句子队列,而不是一个槽</h3>
+
+<p>A、B 两句说得很近时,B 会把 A 覆盖掉 —— 根因不是显示优先级,而是<strong>只有一个 <code>currentSource</code> 槽</strong>:A 定稿后还在等译文,B 的识别结果一到就把它顶掉;A 的译文随后回来,又落到 B 身上(张冠李戴)。</p>
+
+<p>改成句级队列:</p>
+
+<pre><span class="k">struct</span> PendingSentence { <span class="k">let</span> id: <span class="n">Int</span>; <span class="k">var</span> source: <span class="n">String</span>; <span class="k">var</span> target: <span class="n">String</span>?; <span class="k">let</span> settledAt: <span class="n">Double</span> }</pre>
+
+<ul>
+  <li><strong>定稿入队</strong>,翻译请求携带 id;译文回来按 id 回填,<strong>不再写全局</strong>。</li>
+  <li><strong>队首消费</strong>:一次只上一句。译文就绪就上;超过 1.2 秒还没回,先用原文顶上,译文到了再原地补(历史记录也会被回填)。</li>
+  <li><strong>积压反馈</strong>:队列里超过 3 句时,整块不透明度降到 75%,消化完恢复 —— 用画面提示"字幕在追赶",而不是让用户以为卡了。</li>
+</ul>
+
+<p>验收 <code>verify-queue.sh</code>:五句连着定稿(200ms 间隔)、译文乱序返回(乙最早、甲最晚)。断言上屏顺序为甲乙丙丁戊、五条都在、每条的译文属于自己那句、积压时 alpha=0.75、清空后回到 1.0。</p>
+
+<h3>字幕流水:内存常数级,文件只活一次会话</h3>
+
+<p>历史记录原本全量留在内存(<code>cues</code>,上限 300 条)。它随播放时长增长,而且"看完就不再需要"。改成两层:</p>
+
+<table>
+  <thead><tr><th style="width:22%">层</th><th>内容</th><th>生命周期</th></tr></thead>
+  <tbody>
+    <tr><td>内存</td><td>最近 100 条(<code>maxCuesInMemory</code>),只供界面滚动</td><td>随会话</td></tr>
+    <tr><td>磁盘</td><td><code>subtitle-history.txt</code>,实时追加全量(时间戳 + 原文 + 译文,制表符分隔)</td><td>正常退出删除;下次启动先清</td></tr>
+  </tbody>
+</table>
+
+<p><strong>为什么不写进 App 包内:</strong>装到 /Applications 之后 bundle 是只读的,而且写入会破坏 codesign 的密封 —— ad-hoc 签名同样会失效,下次启动可能被系统拒绝。所以落点在 Application Support,行为与"包内 txt"一致。</p>
+
+<p>写入走独立串行队列,不占主线程;不做 <code>fsync</code>(字幕流水即使丢最后一行也不影响使用)。"异常退出兜底"靠 <code>beginSession</code> 的<strong>先删后建</strong>:上一次若是强杀,<code>endSession</code> 没跑到,文件残留,下次启动第一件事就是删掉重建。</p>
+
+<p>验收 <code>verify-logfile.sh</code> 8 项:灌 150 条断言内存 100 / 磁盘 150;Cmd+Q 后文件不存在;强杀后文件残留 150 行,重启后归零。</p>
+
+<h3>设置持久化</h3>
+
+<p>用 <code>Codable</code> + <code>JSON</code> 存到 Application Support 下,而不是 <code>UserDefaults</code>。理由是三件事 UserDefaults 做不好:多套样式预设的导入导出、跨设备同步(iCloud Drive 目录)、以及未来做云端配置下发。写入用原子替换,避免崩溃时配置文件损坏。</p>
+
+<p><strong>存的、读的分别是哪些:</strong>样式类(不透明度、背景类型/圆角/模糊强度、锚点、偏移、最大宽度、是否显示译文、是否显示原文、停留、过渡、预设;旧的字号/字体/颜色字段仍会原样写回但不参与渲染)在 <code>~/Library/Application Support/RealtimeCap/style.json</code>;开关类(浮层、鼠标穿透、置顶、语音、翻译方式、语速、音量、音色、语言对)在 <code>UserDefaults</code>。分两处不是随意:样式是「一份结构化文档」,开关是「一串标量」,后者用 <code>UserDefaults</code> 几行就够,前者需要原子写和版本兼容。</p>
+
+<p><strong>写盘必须挂在数据上,不能挂在视图上。</strong>这是实测踩到的一个真问题:原先 <code>saveDebounced()</code> 写在 <code>SettingsView</code> 的 <code>.onChange(of: style)</code> 里,于是「只有设置窗口活着的时候才保存」——窗口一关,样式改了也静默丢弃。证据是探针在无窗口情况下把字号改成 38,退出后 <code>style.json</code> 里仍是 26。现在 <code>StyleStore</code> 自己在 <code>style</code> 的 <code>didSet</code> 里防抖落盘,视图那侧只负责让浮层重新量尺寸。解码期间用一个 <code>isLoading</code> 标志屏蔽,否则刚读出来的数据会被立刻写回一遍。</p>
+
+<p><strong>验收方式(可重跑):</strong><code>RealtimeCap/verify-settings.sh</code>。它不采信 App 自报的「保存成功」,而是三段取证:</p>
+
+<ol>
+  <li><strong>写入</strong> —— 不打开设置窗口,改 20 项样式 + 5 项开关 + 1 个预设,然后<em>从外部</em>读 <code>style.json</code> 与 <code>defaults read</code>,确认文件真的变了。</li>
+  <li><strong>恢复</strong> —— 重启 App,把内存里<strong>实际生效</strong>的设置打成一行 JSON(<code>RTCAP_SETTINGSDUMP</code>),与写入值逐项比对。这一步才是「重启后确实还是那样」的证据,只看文件存在是不够的。</li>
+  <li><strong>还原</strong> —— 用测试前的备份把配置原样放回,不让验收污染用户自己的设置。</li>
+</ol>
+
+<p>当前结果:<strong>24 项全部通过</strong>(样式 15 项、开关 5 项、语言对 2 项、预设 2 项)。其中两个显示开关故意写成相反值(译文关、原文开)——都开的话,验不出它们各自独立。</p>
+
+<h3>「显示译文」与「显示原文」:两个开关,四种组合</h3>
+
+<p>字幕里画哪几行,不是「有一个显示模式」,而是<strong>两个互相独立的开关</strong>。做成三选一(双语 / 仅译文 / 仅原文)看着更简洁,但一旦用户想要「先只译文、回头再看原文」,单选就得来回切,而且没法表达「两行都别画」这种临时清屏。</p>
+
+<table>
+  <thead><tr><th style="width:18%">组合</th><th style="width:24%">样式字段</th><th>谁需要它</th></tr></thead>
+  <tbody>
+    <tr><td>译文 + 原文</td><td><code>showTarget</code> / <code>showSource</code> 皆真</td><td>学语言:中文为主、英文对照。底色要够厚,不然两行会糊在画面上。</td></tr>
+    <tr><td><strong>仅译文</strong></td><td>仅 <code>showTarget</code> 真</td><td>看剧常态:只要看得懂,原文是干扰。<strong>默认值</strong>。</td></tr>
+    <tr><td><strong>仅原文</strong></td><td>仅 <code>showSource</code> 真</td><td>自己听得懂大半、只想补听漏的部分;或对照字幕组译文找差异。此时原文是主角,不该再被当成副行。</td></tr>
+    <tr><td>都不显示</td><td>两者皆假</td><td>临时清屏,但又不想关掉浮层(关浮层会连带丢掉位置与穿透状态)。</td></tr>
+  </tbody>
+</table>
+
+<p>实现上最容易出的错不是「点了没反应」,而是<strong>开关散落在三处、漏掉一处</strong>:浮层渲染、设置页预览、面板尺寸测量。任何一处忘了认开关,就会变成「设置里关了、字幕还在」或者「字没了、黑框还在」。所以把「该画哪两行」收口成一个纯函数:</p>
+
+<pre><span class="k">extension</span> SubtitleStyle {
+    <span class="k">struct</span> Lines { <span class="k">var</span> target: <span class="n">String</span>; <span class="k">var</span> source: <span class="n">String</span>; <span class="k">var</span> sourceMaxLines: <span class="n">Int</span> }
+    <span class="k">func</span> lines(target: <span class="n">String</span>, source: <span class="n">String</span>) -&gt; Lines {
+        <span class="k">let</span> t = showTarget ? target : <span class="s">""</span>
+        <span class="k">let</span> s = showSource ? source : <span class="s">""</span>
+        <span class="c">// 原文独占字幕时它就是主角,不能再按"副行一行"截断</span>
+        <span class="k">return</span> Lines(target: t, source: s,
+                     sourceMaxLines: t.isEmpty ? max(<span class="n">1</span>, size.maxLines) : <span class="n">1</span>)
+    }
+}</pre>
+
+<p>渲染视图的入参因此从「两个裸字符串」改成 <code>Lines</code>:类型系统上就拿不到「原文行但不知道开关」这种状态。第二个细节是<strong>原文的行数上限要跟着变</strong>——原文当副行时限制 1 行(否则会把译文挤走),独占时放开到 <code>maxLines</code>(否则一句英文只剩半句)。这个差异肉眼在短句上看不出来,专挑长句才复现。</p>
+
+<p><strong>验收方式(可重跑):</strong><code>RealtimeCap/verify-display.sh</code>——一次启动跑完四种组合,断言落在三层:</p>
+
+<ol>
+  <li><strong>解析层</strong>:每种组合解析出的两行分别有没有内容、原文行数上限是 1 还是 <code>maxLines</code>。重点断「关译文后原文仍在」「关原文后译文仍在」——这两条不成立就说明开关被耦合了。</li>
+  <li><strong>测量层</strong>:两行的面板高度必须大于一行,两项都关时尺寸必须归零。只截屏看「字对不对」抓不到「按两行算、只画一行」这种裁字 bug。</li>
+  <li><strong>副作用</strong>:探针跑完把开关原样还原,不能因为验收改掉用户自己的显示设置。</li>
+</ol>
+
+<h3>停留时长:这一句留多久</h3>
+
+<p>这条需求来自真实使用:「字幕还没来得及看清,就被下一句替换掉了」。根因不是翻译慢,而是<strong>字幕的生命周期没有定义</strong>——定稿那一刻就把当前行清空,下一句的局部结果又直接覆盖同一块区域。于是每句只存在到"下一句开口",长句吃亏、语速快时更吃亏。</p>
+
+<p>停留只有一件事:<strong>这一句留多久。</strong><code>hold.mode</code> 二选一:<code>auto</code> / <code>fixed</code>。自动按<em>主行字数</em>估阅读时间,固定取 <code>hold.seconds</code>(1.5–12 秒)。</p>
+
+<pre><span class="c">// 自动:1.6 秒(眼睛落上去)+ 每字 0.125 秒(约每秒 8 字,低于均值 6–7 留余量)</span>
+<span class="k">static func</span> autoHoldSeconds(chars: <span class="n">Int</span>) -&gt; <span class="n">Double</span> {
+    min(max(<span class="n">1.6</span> + <span class="n">Double</span>(chars) * <span class="n">0.125</span>, <span class="n">2.2</span>), <span class="n">9.0</span>)
+}</pre>
+
+<p>「旧句去哪」由<strong>老句上移</strong>负责:2026-12-27 第二版把「保留上一句」恢复生效(<code>hold.keepPrevious</code>,默认开,设置页有开关)——换句时上一句整块一帧移到新句正上方(8pt),保持清晰到「读完所需时间 − 已完整显示多久」满足,再按 <code>transition.oldFadeDuration</code>(默认 0.8s)淡出并移除;关掉开关则换句后上一句直接消失。清屏 / 停留到期是唯一例外:当前块与上方老块一起按 <code>duration</code> 淡出,不等老句阅读时间。<code>previousHoldSeconds</code> 纯函数保留但不调用。</p>
+
+<p>两个实现细节值得记下来,它们都是"看起来能用、实际会翻车"的那类:</p>
+
+<ul>
+  <li><strong>旧计时器不能清掉新句。</strong>每句都有一个到期清屏的 task;新句到来时不作废旧 task,上一句的到期就会把<em>下一句</em>抹掉,表现为"字幕偶发一闪就没"。用单调递增的 <code>holdGeneration</code> 做令牌,回调里先比令牌再动手。</li>
+  <li><strong>到期清屏 = 当前块(+ 上方老块)一起淡出</strong>:没有新块,当前块与老块的不透明度一起 1→0(不等老句阅读时间)。</li>
+</ul>
+
+<p>自动时长的取值有实测依据:短句 7 字 → 2.5 秒,20 字 → 4.1 秒,56 字 → 8.6 秒(夹在 9 秒上限内)。</p>
+
+<p><strong>验收方式(可重跑):</strong><code>RealtimeCap/verify-hold.sh</code>(13 项)。验证停留时长(固定 2 秒的真实间隔 / 自动随字数)、旧计时不误伤新句、以及 <code>style.json</code> 落盘(<code>hold.mode=fixed / seconds=6</code>);探针里 <code>prev/cur</code> 计数沿用旧口径以保持兼容(浮层叠放已取消,老句只在换句时上移到正上方)。证据分两层:一是探针日志的时间戳(由脚本外部计算间隔,不采信 App 自报的数值),二是<strong>在 App 之外读 <code>style.json</code></strong>。</p>
+
+<h3>设置页:与实时翻译平级的独立窗口</h3>
+
+<p>设置不是主窗口里的一个标签页,而是第二个 <code>Window</code> 场景。这个选择带来一串必须自己补的东西:</p>
+
+<ul>
+  <li><strong>入口要显性。</strong>主窗口右上角放齿轮,菜单栏图标里有「设置…」,系统菜单里有 ⌘,。只留菜单一项时,用户会以为这个 App 没有设置。</li>
+  <li><strong><code>SettingsLink</code> 不能用。</strong>它只认 SwiftUI 的 <code>Settings</code> 场景,对着普通 <code>Window(id:)</code> 点下去毫无反应——菜单项看着在、点了没窗口,比没有更糟。改用 <code>@Environment(\.openWindow)</code>,并在打开前 <code>NSApp.activate</code>,否则从菜单栏打开会落在后台。</li>
+  <li><strong>页内要有实时预览。</strong>预览和屏幕上的字幕共用同一个渲染视图,只喂不同文字。各写一套的话,预览迟早和真实效果不一样,而这种偏差用户会当成 bug 且极难复现。</li>
+  <li><strong>外观项要紧挨着预览。</strong>预览说「改哪一项都能立刻看到」,那就得让它真的在旁边:页序是「开关 → 预览 → 字幕外观 → 显示内容」,调滑块时视线不用离开预览,也不用滚过「翻译」「本地模型」两段。把它们隔开三段的代价不是多滚两下,而是用户根本想不到那两段在管预览里那块字。</li>
+  <li><strong>「不透明度」只调背景。</strong>文字恒定不透明,范围 20%–100%。要的是「底色淡到不挡画面、字依然清楚」;把字一起淡下去,淡到一半就开始看不清。下限低于 20% 等于一条废字幕,不如直接关浮层。读旧配置时对越界值做夹取,否则滑块会把值画到轨道外。</li>
+  <li><strong>拖滑块时防抖写盘。</strong>一次拖动会触发几十次变更,逐次写 JSON 没必要;合并成 400ms 一次,退出前在 <code>applicationWillTerminate</code> 里强制 flush。写盘入口在 <code>StyleStore</code> 里,不在视图里(见上文)。</li>
+  <li><strong>设置窗口聚焦时,浮层要让位。</strong>浮层是 <code>.screenSaver</code> 层级,会直接盖住设置窗口和里面的预览。监听窗口 key 状态,把浮层临时降到 <code>.normal</code> 并排到设置窗口之后,失焦或关闭时恢复。</li>
+</ul>
+
+<p>预览卡自身的尺寸也有个坑:用 TextKit 算出的高度去定高,大字号会把顶部裁掉——TextKit 与 SwiftUI 的行高算法在中文上能差几十点。现在只借 TextKit 算<strong>宽度</strong>(让底色贴着文字收窄),高度交给 SwiftUI 自然撑开,预览区随之变高。</p>
+
+<h2><span class="num">07</span>字幕浮层:一个比想象中难写的 NSPanel</h2>
+
+<p>字幕不是主窗口里的一块区域,而是一个独立浮层。它要同时满足四个互相冲突的条件:<strong>盖在视频上、不抢焦点、不挡鼠标、每句话都改变尺寸</strong>。这四条里任意一条做错,工具就没法用。</p>
+
+<div class="step">
+  <div class="sn">01</div>
+  <div class="sb"><b>层级要压得住全屏播放器</b><code>level = .screenSaver</code>,配合 <code>collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]</code>。只用 <code>.floating</code> 时,浏览器/播放器的全屏窗口层级更高,字幕会被盖在下面——这是"字幕不出来"最常见的原因,且极难自查。</div>
+</div>
+
+<div class="step">
+  <div class="sn">02</div>
+  <div class="sb"><b>鼠标必须穿过去</b><code>ignoresMouseEvents = true</code>。看剧时鼠标落点经常在画面下半部分,一个可点击的透明窗口会把播放器的进度条、音量、字幕按钮全部拦掉。需要微调位置时,设置里关掉"鼠标穿透",按住字幕直接拖,松手后把窗口坐标反算回归一化偏移并落盘。</div>
+</div>
+
+<div class="step">
+  <div class="sn">03</div>
+  <div class="sb"><b>尺寸得自己算</b>这是真正的坑:每条字幕块的外框尺寸由 <code>SubtitleMetrics</code> 先量出来 —— SwiftUI 的 <code>fittingSize</code> 只给"理想尺寸"(单行不换行),拿不到"在给定宽度下换行后的高度",直接用会得到一条把第二行裁掉的字幕。<br><br>
+  实际做法:用 <code>NSAttributedString.boundingRect</code> 按同样字体、同样行距、同样可用宽度量出文本高度,加上内边距得到块尺寸(fixedBox);命中 <code>maxLines</code> 时按行高截断;块组件固定在这个整数尺寸里排版并对锚点边对齐,避免 TextKit 与 SwiftUI 一两个点的行高差异导致裁字。</div>
+</div>
+
+<table>
+  <thead><tr><th style="width:22%">行为</th><th style="width:18%">触发</th><th>实现要点</th></tr></thead>
+  <tbody>
+    <tr><td>随采集出现/消失</td><td>点「开始 / 停止」</td><td>采集启动成功后才 <code>orderFrontRegardless()</code>;停止时 <code>orderOut</code>。字幕不可用时不留一个透明空窗在屏幕上。</td></tr>
+    <tr><td>逐句自适应宽高</td><td>文本变化</td><td>尺寸重算做 30ms 合并,避免每个 volatile 结果都重排一次面板而抖动。</td></tr>
+    <tr><td>样式改动即时生效</td><td>拖动设置里的滑块</td><td>浮层视图直接 <code>@ObservedObject</code> 观察样式仓库,滑块每动一下视图自己重绘;面板只重算尺寸,不重建宿主视图(重建会卡)。</td></tr>
+    <tr><td>不打扰输入焦点</td><td>始终</td><td><code>.nonactivatingPanel</code> + <code>becomesKeyOnlyIfNeeded</code> + <code>hidesOnDeactivate = false</code>。</td></tr>
+    <tr><td>无音频也能调样式</td><td>菜单「预览字幕样式」</td><td>铺一段真实长度的示例字幕,8 秒后自动收起;实时文本存在时预览不抢位。</td></tr>
+    <tr><td>快捷键</td><td>⌘⇧S</td><td>显隐浮层;菜单栏图标里同样可切换。</td></tr>
+  </tbody>
+</table>
+
+<h3>验收:靠截图,不靠"应该没问题"</h3>
+
+<p>尺寸计算这类纯几何逻辑,日志看不出错,只能看画面。用 <code>RTCAP_DEMO</code> 开关跳过音频链路、直接喂四段长短不一的字幕,连拍截屏比对:</p>
+
+<table>
+  <thead><tr><th style="width:34%">用例</th><th>观察结果</th></tr></thead>
+  <tbody>
+    <tr><td>短句 / 26pt / 下中锚点</td><td>卡片贴合单行宽度,左右留白对称,不影响背后的输入框点击(<code>ignoresMouseEvents</code> 生效)。</td></tr>
+    <tr><td>长句把译文顶到两行</td><td>第二行完整可见,译文居中换行,原文行按 <code>maxLines = 1</code> 尾部省略号截断;背景框高度恰好包住两行,没有裁切。</td></tr>
+    <tr><td>40pt + 纯色深底 + 左下锚点 + 最大宽度 60%</td><td>面板随字号变高变宽,到达 60% 宽度后开始换行而不是继续变宽——<code>maxWidthRatio</code> 生效。</td></tr>
+    <tr><td>关闭"显示译文" / "显示原文"</td><td>关哪一行,面板高度就立减一行,不留空行占位;只留原文时那一行可以折到「最大行数」,不再只有半句。</td></tr>
+    <tr><td>旧版 style.json(缺 <code>showSource</code> 字段)</td><td>正常读取,不回落默认样式。为此 <code>SubtitleStyle</code> 手写了 <code>init(from:)</code>,用 <code>decodeIfPresent</code> 兜底——合成的解码器遇到缺字段会直接抛错,把用户存好的样式整份丢掉。</td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <div class="ct">已知取舍</div>
+  <p>浮层用 <code>.screenSaver</code> 层级,代价是它也会盖住系统菜单栏和其他 App 的弹窗。对"看剧字幕"这个场景这是对的取舍,所以保留一个「始终置于最前」开关,关掉退回 <code>.floating</code>。另外 Dock 若设为自动隐藏,<code>visibleFrame</code> 不扣除 Dock 区域,字幕默认位置可能与弹出的 Dock 重叠,调大垂直偏移即可避开。</p>
+</div>
+
+<h2><span class="num">08</span>语音输出:接个 TTS 谁都会,难的是不把自己念进去</h2>
+
+<p>朗读译文听上去只是"字幕出来的时候调一下 <code>AVSpeechSynthesizer</code>"。真正的坑在别处:<strong>采集是「除黑名单外全收」的</strong>,朗读出来的声音会立刻被自己的 tap 拾取、重新识别、重新翻译、再朗读一遍。链路一旦闭环,字幕会开始自言自语地增殖。</p>
+
+<p>先确认这不是理论推演。用三组对照跑一遍(<code>RTCAP_ECHOTEST</code>,每组 6 秒,记录采集峰值):</p>
+
+<table>
+  <thead><tr><th style="width:26%">对照组</th><th style="width:12%">peak</th><th style="width:12%">回调数</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>不排除任何进程</td>
+      <td><span class="tag t-no">0.5245</span></td>
+      <td>201</td>
+      <td>自己的朗读被完整采集。<strong>自激循环被实测确认</strong>,不是假想。</td>
+    </tr>
+    <tr>
+      <td>只排除自己</td>
+      <td><span class="tag t-best">0.0000</span></td>
+      <td>0</td>
+      <td>静音。说明本机语音合成是在 App 进程内渲染的,没有额外的声音守护进程。</td>
+    </tr>
+    <tr>
+      <td>排除自己 + 外部进程 say 发声</td>
+      <td><span class="tag t-best">0.7820</span></td>
+      <td>437</td>
+      <td><strong>关键对照。</strong>别的进程的声音照常采到 —— 排除是选择性的,没把整个 tap 弄哑。没有这一组,"peak 为 0" 也可能是采集坏了。</td>
+    </tr>
+    <tr>
+      <td>排除自己 + 语音合成守护进程</td>
+      <td><span class="tag t-best">0.0000</span></td>
+      <td>0</td>
+      <td>排除列表实际只多出自己一个(系统里没有独立的语音合成进程),保留这段匹配是给 Apple 未来改实现留的余量。</td>
+    </tr>
+  </tbody>
+</table>
+
+<pre><span class="c">// CATapDescription 的语义:exclusive = 采集「除 processes 之外」的所有进程</span>
+desc.isExclusive = <span class="k">true</span>
+desc.processes = excludedProcessIDs     <span class="c">// 自己 + 语音合成</span>
+
+<span class="c">// 关键工程决定:无条件排除自己</span>
+<span class="c">// 不能写成 "朗读开着才排除" —— tap 是启动时建好的,</span>
+<span class="c">// 用户中途打开朗读,那次会话就会把自己的声音重新识别一遍。</span></pre>
+
+<h3>什么时候该出声:比 TTS 本身重要得多</h3>
+
+<p>识别器对连续语音几乎不给 final(见第 10 章),所以"这句话说完了"只能靠我们自己判定。第一版把<strong>断句</strong>和<strong>出声</strong>绑在了一起 —— 定稿才念。结果就是用户的第一条反馈:<strong>"朗读的停顿太久了"</strong>。</p>
+
+<p>原因是断句必须等静音判据,而字幕在识别出第一段文字时就已经显示了。于是画面上早就在说话,声音却要等满一秒多才开口;连续对白更糟,一路攒到 7 秒上限才响一次。用户看到的和听到的完全脱节。</p>
+
+<div class="callout warnbox">
+  <div class="ct">先划清责任:断句 ≠ 出声</div>
+  <p>断句决定的是<strong>字幕落成哪一条、历史列表怎么分</strong>;出声决定的是<strong>耳朵什么时候听到</strong>。这两件事的约束完全不同:前者怕切碎,后者怕迟到。绑在一起,就只能二选一。拆开之后,两边各按自己的约束取值。</p>
+</div>
+
+<h3>现在的策略:边说边念</h3>
+
+<ul>
+  <li><strong>译文每往前推一段,就把新增部分接进朗读队列。</strong>不等定稿。字幕显示到哪,声音就念到哪 —— 这是"停顿"的根治手段。</li>
+  <li><strong>首个片段至少 6 个字才开口。</strong>否则"我们"这样的半截词会被单独念一句,听感更碎。</li>
+  <li><strong>后续追加也至少 6 个字、且距上次追加 ≥0.45 秒。</strong>识别器每 0.3–0.9 秒吐一次 partial,不加闸门会把一句话念成一串碎词。</li>
+  <li><strong>定稿时只补念「还没念过的尾巴」。</strong>整句 21 字、已念 21 字时补念 0 字;已念 13 字、整句 14 字时补 1 字。同一句话不会被念两遍。</li>
+  <li><strong>接续而不是打断。</strong>新片段排到队尾,不 <code>stopSpeaking</code>。句与句之间是自然接续,不再有"掐掉重来"的空档。</li>
+</ul>
+
+<h3>断句阈值为什么没跟着降</h3>
+
+<p>把静音阈值从 1.2 秒降到 0.6 秒试过一次,<strong>直接失败</strong>:识别器自身的 partial 间隔就有 0.5–1.0 秒,阈值短于它,系统就分不清"这句说完了"和"识别器还没吐下一个字"。日志里一句话在 1 秒内被 commit 了三次:</p>
+
+<pre><code>[17:19:23] endpoint: 静音 0.74s 断句
+[17:19:23] cue: We need to talk about what => 我们需要谈谈
+[17:19:24] endpoint: 静音 0.81s 断句
+[17:19:24] cue: We need to talk about what h => 我们需要谈谈发生了什么
+[17:19:24] endpoint: 静音 0.50s 断句(句末标点)
+[17:19:24] cue: We need to talk about what h => 我们需要谈谈昨晚发生的事情。</code></pre>
+
+<p>字幕反复清空重来,朗读进度也跟着重置。所以阈值维持 <strong>1.2 秒</strong>;<strong>唯一的例外是译文已经落在句末标点上</strong>(语义已闭合,没什么可等),可提前落条。</p>
+
+<p>2026-12-27：识别块长降到 0.5s(Qwen3-ASR 0.6B,<code>ASRStreamingPolicy.chunkSec</code>)后,partial 间隔实测 0.72–0.9s,原来「句末标点提前落条」的 0.7s 阈值又犯了同样的毛病(把整句切成 <code>Today is twelve.</code> / <code>Today is December 2.</code> / …)。现在这条阈值按当前 Transformer 模型的块长动态取 <code>max(1.2, chunkSec + 0.6)</code>(0.6B@0.5s → 1.2s;1.7B@1.0s → 1.6s),系统识别 / 兜底识别仍是 1.2s 基线;另外定稿后(<code>currentCommitted</code>,正在等字幕停留到期)同一句不再被 0.25s tick 反复重断(以前会「endpoint: 静音 … 断句」+「跳过重复定稿」无限刷屏)。</p>
+
+<h3>实测:同一段对白的开口时间</h3>
+
+<p>用一个只测朗读调度的探针(不掺 ASR 和 MT 的耗时,同一段 partial 序列跑两遍):</p>
+
+<table>
+  <thead><tr><th style="width:26%">策略</th><th style="width:18%">字幕出现 → 开口</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>A. 定稿才念</strong><br>(第一版)</td>
+      <td><span class="tag t-no">3686 ms</span></td>
+      <td>partial 一律不念,等静音判据到了再一次性开口。这就是"停顿太久"。</td>
+    </tr>
+    <tr>
+      <td><strong>B. 边说边念</strong><br>(现在)</td>
+      <td><span class="tag t-best">511 ms</span></td>
+      <td>译文每推进一段就接念,声音与字幕同步推进。</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>真实音频链路(两句英文对白,中间 0.7 秒停顿,<code>afplay</code> 播放 + 真实识别/翻译)复现了同样的结果:</p>
+
+<pre><code>START 17:23:11                    ← 音频开始
+[17:23:14] speech+: 接念 6 字,已念 6/6      ← 第一句开口(说完约 17:23:13.5)
+[17:23:14] speech+: 接念 7 字,已念 13/13
+[17:23:16] cue: 我们需要谈谈昨晚发生的事情。  ← 定稿,只补 1 字
+[17:23:16] speech=: 定稿补念 1 字(整句 14,已念 13)
+[17:23:18] speech+: 接念 11 字,已念 11/11    ← 第二句接着念,句间无空档
+[17:23:20] speech=: 定稿补念 0 字(整句 21,已念 21)</code></pre>
+
+<p>实测起播开销:冷启动 73ms、预热后 17ms(多轮实测区间 13–73ms)。<strong>朗读不占那 2 秒预算</strong> —— 它与字幕渲染并行。</p>
+
+<div class="callout warnbox">
+  <div class="ct">做不到的事,先说清楚</div>
+  <p><strong>1. 无法自动压低原声。</strong>macOS 没有给第三方 App 的公开 API 去调节其它进程的音量,所以朗读会和原声叠加。实际建议是让用户把视频音量降到 30% 左右;强行去做 ducking 只会引入私有 API 和新的权限问题。</p>
+  <p><strong>2. 译文被改写时会漏几个字。</strong>增量朗读念的是"当下的译文",而投机翻译在整句重译时可能改动已念过的措辞。已念出去的话收不回来,若按公共前缀回退重念,观众会听到明显的重复(实测整句 14 字、只差 1 字,却补念了 8 字)。取舍是<strong>宁可漏字,不重复</strong>:从已念长度直接往后接。这是"边说边念"的固有代价。</p>
+  <p><strong>3. 语速跟不上时会丢片段。</strong>队列积压超过 48 字(约 10 秒语音)说明朗读已追不上画面,继续排队只会越拖越远,此时丢弃新片段并在日志留痕。默认语速(0.5)下实测不会触发;只有把语速调得很低才会遇到。</p>
+  <p><strong>4. 音色质量取决于系统。</strong>未安装"增强/高级"语音时只能用标准音色,中文机械感明显。设置里把音色列出来并标出质量档位,让用户自己去系统设置里下载更好的音色。</p>
+</div>
+
+<h3>顺带修掉的一个老 bug</h3>
+
+<p>排查这段时发现:"文本变短 = 识别器换到下一句"这条路径在同一个函数里紧接着填入新句,<strong>没有重置句子的计时起点</strong>。新句于是继承了旧句的计时,刚开口就被"单句超时"判据切断 —— 一句话被念两遍。修法是在 <code>commitCurrent</code> 末尾统一重置 <code>cueStartedAt</code>,而不是只在 <code>currentSource.isEmpty</code> 时设一次。</p>
+
+<h2><span class="num">09</span>离线可行:去掉网络之后还剩多少延迟</h2>
+
+<p>结论先给:<strong>离线可行,而且已经跑通</strong>。这台机器上识别与翻译模型都在本地磁盘,断网不影响任何一帧字幕。真正需要小心的是「离线」这个词容易被理解成「装个 Whisper 自己搓」——那是三条完全不同的路,延迟差三倍、空间差三倍。</p>
+
+<table>
+  <thead><tr><th style="width:22%">路线</th><th style="width:16%">端到端</th><th style="width:14%">空间</th><th>关键代价</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>A. Apple 端侧</strong><br>SpeechAnalyzer + Translation</td>
+      <td><span class="tag t-best">实测 1.0–1.25s</span></td>
+      <td>681 MB / 语言对</td>
+      <td>需 macOS 27(见第 13 章门槛);语言覆盖 45 个 locale;首次要联网下模型</td>
+    </tr>
+    <tr>
+      <td><strong>B. 开源自搓</strong><br>whisper.cpp + OPUS-MT/NLLB</td>
+      <td><span class="tag t-alt">估算 2.5–4s</span></td>
+      <td>1.0–1.5 GB</td>
+      <td>Whisper 不是流式模型,要自己做切窗与 LocalAgreement 拼接;2 个性能核上跑 small 已接近实时上限</td>
+    </tr>
+    <tr>
+      <td><strong>C. 混合</strong><br>端侧识别 + 云端翻译</td>
+      <td>实测 1.1–1.5s</td>
+      <td>209 MB</td>
+      <td>不满足「离线」:字幕原文仍要上传。只适合有网但想省算力的场景</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A 之所以快到不像「本地模型」,是因为它不在 App 进程里算:识别走 <code>com.apple.siri.embeddedspeech</code> 的 XPC 服务、翻译走 <code>translationd</code>,推理调度到神经引擎。App 只负责采集、断句、拼字幕。</p>
+
+<h3>空间占用:一个语言对 681 MB,装齐 1.67 GB</h3>
+
+<p>Apple 把每个语言包放成 <code>/System/Library/AssetsV2/…/purpose_auto/&lt;hash&gt;.asset</code>,目录名是哈希,身份写在 <code>Info.plist</code> 的 <code>CFBundleName</code> 里。下面是从磁盘现算的数字(设置页显示的就是这一份,不写死常量,系统更新后会跟着变):</p>
+
+<table>
+  <thead><tr><th style="width:34%">包</th><th style="width:14%">体积</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td>语音识别 en</td><td>209 MB</td><td>英语流式识别(en-US/GB/AU… 共用)</td></tr>
+    <tr><td>翻译 en↔zh↔ja↔ko</td><td>261 MB</td><td>四语双向共用一组权重</td></tr>
+    <tr><td>短语库 / 语言判定 / 断句 / 配置</td><td>211 MB</td><td>影响翻译质量与切句准确度,不建议省</td></tr>
+    <tr><td><strong>本档合计(英→中)</strong></td><td><strong>681 MB</strong></td><td>只服务这一个语言对</td></tr>
+    <tr><td>全部已装端侧模型</td><td>1.67 GB</td><td>含中/日/韩与 11 个英语变体的识别包</td></tr>
+  </tbody>
+</table>
+
+<p>对照开源路线:Whisper small(int8)约 490 MB,OPUS-MT en→zh(int8)约 80 MB,合计 570 MB——空间并不比 A 大多少,<strong>但延迟和工程量完全是另一个量级</strong>。所以「担心占用」这件事的真实答案不是选小的,而是:占用可以接受,只要能被看见、能被删。设置页的「引擎」分组已经把识别/翻译/公共组件三行体积和合计摆出来了。</p>
+
+<h3>谁来装:一个手动管理开关,每项一颗下载与一个移除入口</h3>
+
+<p>模型是系统的,但"装不装、现在装"必须由用户说了算。这里的两半机制完全不同,所以分开处理:</p>
+
+<table>
+  <thead><tr><th style="width:22%">哪一半</th><th style="width:26%">能不能被程序装</th><th>App 的策略</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>语音识别</td>
+      <td>能:<code>AssetInventory.assetInstallationRequest</code> + <code>downloadAndInstall()</code></td>
+      <td>默认「自动」——启动时缺就装,几十秒无反应后系统才弹确认框。可在设置里切成「手动」:只检查、不下载,缺了就停下并指到下载按钮。</td>
+    </tr>
+    <tr>
+      <td>翻译语言包</td>
+      <td>不能:没有安装 API,只能构造 <code>TranslationSession</code> 再 <code>prepareTranslation()</code></td>
+      <td>不分自动手动,<strong>永远只在你点「下载」之后</strong>才发起。少一条路径,就少一条"用户以为在本地、其实在上传/下载"的歧义。</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>两个下载按钮永远分行摆着,不合成"一键全部下载"。合成之后,某一半失败时用户无法知道是哪一半没装——而这两半的失败原因压根不同:识别是资产 CDN 与 DNS,翻译是系统弹框有没有被确认。</p>
+
+<p>"手动"必须是真的手动,不能只是界面上少写一句话。所以识别器的构造点只留一处(<code>makeTranscriber</code>),<code>autoInstallModels</code> 只在那里映射成 <code>manualInstall</code>;一旦缺模型,<code>prepare()</code> 会在<strong>下载之前</strong>抛 <code>ModelUnavailable(manual: true)</code>。验收脚本也正是打这个点:用一个一定没装的语言(<code>ja-JP</code>)跑到模型检查,断言它抛的是"手动停下"而不是"开始下载",同时断言磁盘上资产包数量没变。</p>
+
+<p>设置页在同一段里还给了两样"看得见"的东西:每个包一行的<strong>已装清单</strong>(从磁盘现算体积,可展开)、以及合计/总占用。**App 不提供删除入口**:系统没有删除资产的接口,资产位于 <code>/System/Library/AssetsV2</code> 且受 SIP 保护;<code>Speech.framework</code> 只有 <code>reserve</code> / <code>release</code> 预留,<code>Translation.framework</code> 连预留都没有。与其放一个删不掉或只删一半的按钮,不如把边界写清,并把「打开语言与地区」作为唯一出口。</p>
+
+<h3>延迟分解:识别几乎不占,翻译 24 毫秒</h3>
+
+<table>
+  <thead><tr><th style="width:22%">环节</th><th style="width:26%">实测</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>音频采集</td><td>&lt;10 ms</td><td>Process Tap 回调,48 kHz 双声道浮点</td></tr>
+    <tr><td>识别(流式)</td><td>0.90–1.15 s</td><td>含结果文本覆盖滞后;引擎本身在 ANE 上,CPU 侧不构成瓶颈</td></tr>
+    <tr><td>翻译(端侧)</td><td>p50 23 ms / p95 28 ms</td><td>501 次连续调用:平均 23.9 ms、最差 79.6 ms;冷启动第一句 965 ms</td></tr>
+    <tr><td>渲染到屏幕</td><td>&lt;16 ms</td><td>一次 NSPanel 重排</td></tr>
+    <tr><td><strong>端到端</strong></td><td><strong>1.0–1.25 s</strong></td><td>相对 2 s 预算余量约 0.75 s</td></tr>
+  </tbody>
+</table>
+
+<p>翻译的 24 毫秒是关键结论:它比云端最快通道(腾讯 transmart 157 ms)还快 6 倍,因为没有任何一次往返。这也意味着<strong>离线不是「用延迟换隐私」,在这条链路上它同时更快</strong>。</p>
+
+<h3>被测量本身骗过一次:识别延迟虚高 6 秒</h3>
+
+<p>第一次跑出的识别延迟是 <code>P50 = 5990 ms</code>,而且 10 条结果的方差不到 10 ms——稳定得可疑。原因不在识别器,在打点:代码用「<code>tap.start()</code> 的时刻」当音频时间轴零点,而识别结果的 <code>range</code> 是从「它收到的第一个缓冲」开始算的,中间隔着模型加载。模型加载多久,这段延迟就虚高多少,恰好 5.99 秒。</p>
+
+<div class="callout">
+  <div class="ct">修正方法:把零点挪到第一个缓冲到达时</div>
+  <p>改完之后同一个程序立刻收敛:<span class="mono">识别 P50 从 5990 ms → ≈0 ms</span>(流式结果几乎贴着音频到达),App 内端到端从 1.6–1.8 s → 1.0–1.25 s。同一份代码、同一段音频,数字差 6 秒——所以「2 秒到底达不达标」这类结论,必须先把测量本身验一遍再谈。</p>
+</div>
+
+<h3>识别率:现在只证明了「干净语音全对」</h3>
+
+<p>用系统语音合成的 4 句英文对白(含一句 18 词长句),识别全部逐字正确,翻译语义完整:</p>
+
+<table>
+  <thead><tr><th style="width:52%">原文</th><th>译文</th></tr></thead>
+  <tbody>
+    <tr><td>We need to talk about what happened last night, because it changes everything we thought we knew.</td><td>我们需要谈谈昨晚发生的事情,因为它改变了我们以为我们所知道的一切</td></tr>
+    <tr><td>The train leaves at seven, so please do not be late again.</td><td>火车 7 点发车,所以请不要再迟到了。</td></tr>
+    <tr><td>She has been working here for almost ten years.</td><td>她在这里工作了将近十年。</td></tr>
+  </tbody>
+</table>
+
+<p><strong>但这不算「识别率极高」的证据。</strong>剧集音轨里有背景音乐、笑声音轨、口音、重叠对白和远场混响,合成语音一条都没有。要下这个结论,必须用真实剧集片段跑一次 WER(拿官方字幕当参考文本),这一步还没做——它是上线前唯一的硬缺口,不能省。</p>
+
+<h3>性能:App 0.7% CPU / 71 MB</h3>
+
+<p>字幕持续产出时采样 4 秒:<code>App 进程 0.7% CPU</code>,识别守护进程与 <code>translationd</code> 在 CPU 侧几乎为 0(推理在神经引擎),App 内存 footprint 71 MB。模型常驻内存不在我们的进程里,所以 App 不会因为「加载了 700 MB 模型」而变重——这也解释了为什么离线版可以放心默认开启。</p>
+
+<h3>离线模式的真实代价</h3>
+
+<div class="callout warnbox">
+  <div class="ct">三点必须写进产品文案,否则用户会觉得是 bug</div>
+  <p><strong>1. 首次仍需联网。</strong>模型来自 Apple 资产 CDN(<code>updates.cdn-apple.com</code>),下完才真正离线。内网 DNS 解析不了的机器会卡在 0%——界面上要能说清是「DNS 解析失败」而不是「网速慢」。</p>
+  <p><strong>2. 句子被截断时翻译质量明显下降。</strong>实测 <span class="mono">"The train leaves a…"</span> 被译成「火车离开一个…」——端侧模型对残句的容错明显弱于云端。断句阈值(1.2 s 静音)不能为了降延迟而压得太低。</p>
+  <p><strong>3. 只有下载过的语言对能离线。</strong>切到没装的语言对会直接失败;这里刻意不降级到在线,否则「离线模式」四个字就是假的。</p>
+</div>
+
+<p>落地形态:设置 › 翻译里选「本地 / 在线」,选本地后启动流程<strong>完全不发起网络探测</strong>(连在线通道的探活都跳过);设置 › 本地模型里能看到当前语言对需要哪几个包、装没装、占多少,缺的当场点「下载」。App 代码见 <code>OfflineModels.swift</code>(占用扫描)、<code>ModelManager.swift</code>(状态与下载)、<code>AppModel.prepareThenRun</code>(通道分支)。</p>
+
+<h3>模型管理:把「自动下载」改成「用户点一下」</h3>
+
+<p>最初的实现是自动的:启动时发现语言包缺失就一边加载一边下。问题是用户完全没有控制权,也看不见进度——失败了只得到一句「请联网时下载」,然后被指向系统设置里那个和本产品无关的「语言与地区」面板。这类把用户推给系统设置的做法,在「一次都没成功过」的机器上等于死路。</p>
+
+<p>所以做成两件事:<strong>状态可见</strong> + <strong>下载可点</strong>。两个模型分两行,因为它们的安装机制根本不是一套东西:</p>
+
+<table>
+  <thead><tr><th style="width:20%">模型</th><th style="width:34%">怎么装</th><th>能不能报进度</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>语音识别</td>
+      <td><code>AssetInventory.assetInstallationRequest(supporting:)</code> → <code>downloadAndInstall()</code>,可编程安装</td>
+      <td>不能。接口不提供回调,只能"下载中 + 已等待 N 秒"</td>
+    </tr>
+    <tr>
+      <td>翻译语言包</td>
+      <td>没有安装 API。构造 <code>TranslationSession</code> 后调 <code>prepareTranslation()</code>,由<strong>系统</strong>决定是否弹下载确认框</td>
+      <td>不能。而且这个调用实测可能永不返回,只能轮询 <code>LanguageAvailability.status</code> 直到 <code>.installed</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>不做「一键下载全部」。</strong>合成一个按钮之后,两个包里任一失败,用户无法知道是哪一半出了问题;而它们的失败原因完全不同(识别是资产 CDN 不可达,翻译是系统下载框没被确认)。分两行、两套文案,才能一口说清。</p>
+
+<p><strong>状态机有五个态,不是两个。</strong><code>检测中 / 未安装 / 下载中 / 已就绪 / 不可用(附原因)</code>。少一个不行:「不可用」和「未安装」在界面上必须分开——前者是系统不支持这个语言对,点一百次「下载」也没用;后者只是还没下。下载中不显示按钮而显示已等待秒数,是因为进度条画不出来,画一个假的比不画更糟。</p>
+
+<p>一个容易写错的细节:<code>assetInstallationRequest</code> 在<strong>已经装好</strong>时返回 nil,在<strong>无法安装</strong>时抛错。直接拿 nil 当失败,就会给用户弹出「下载失败」——而他明明已经装好了。所以 nil 之后必须回头查一次 <code>SpeechTranscriber.installedLocales</code> 再决定文案。</p>
+
+<h3>翻译通道:两个选项,不给第三个</h3>
+
+<p>界面上就是「本地 / 在线」二选一,没有「自动」。自动意味一条看不见的降级链:用户以为在用本地、实际每句都在上传,而界面上没有任何东西显示这件事。宁可让他在缺包时明确失败,也不要替他做这个决定。</p>
+
+<table>
+  <thead><tr><th style="width:14%">选项</th><th style="width:30%">实现</th><th>取舍</th></tr></thead>
+  <tbody>
+    <tr><td><strong>本地</strong></td><td><code>TranslationSession</code> 端侧,不发任何请求</td><td>p50 24 ms,内容不出本机;缺语言包时直接失败</td></tr>
+    <tr><td><strong>在线</strong></td><td><code>RemoteTranslator</code> 依次尝试腾讯 transmart / 有道 / MyMemory</td><td>不需要语言包,联网即可用;实测往返 157–242 ms,原文与译文离开本机</td></tr>
+  </tbody>
+</table>
+
+<p>切换是即时的,不需要重启采集:<code>TranslationEngine</code> 按「有没有挂 remote」分派,所以切本地只要把 remote 置空,切在线只要探测成功后挂上。旧配置里的 <code>offlineOnly</code> 布尔仍然读得懂——没有新字段且旧值为真,就当作本地,不让升级把用户的选择弄丢。</p>
+
+<p>在线探测失败时不回退到本地,而是把原因直接显示在「当前通道」下方。用户选了在线却拿到本地的结果,是比报错更难排查的状态。</p>
+
+
+<h2><span class="num">10</span>信息架构:两个平级入口</h2>
+
+<p>"设置和实时翻译不再同页面,但属于同级别"——在 macOS 上这有标准答案,不需要自造。</p>
+
+<pre><span class="c">// 两个独立的 Scene,平级,各自是完整窗口</span>
+<span class="k">@main</span>
+<span class="k">struct</span> App: App {
+    <span class="k">var</span> body: <span class="k">some</span> Scene {
+        <span class="k">Window</span>(<span class="s">"实时翻译"</span>, id: <span class="s">"main"</span>) {
+            <span class="k">LiveTranslationView</span>()      <span class="c">// 一级入口 A</span>
+        }
+        <span class="k">Window</span>(<span class="s">"设置"</span>, id: <span class="s">"settings"</span>) {
+            <span class="k">SettingsView</span>()             <span class="c">// 一级入口 B</span>
+        }
+        <span class="k">MenuBarExtra</span>(<span class="s">"实时翻译"</span>, systemImage: <span class="s">"captions.bubble"</span>) {
+            <span class="k">StatusMenu</span>()                <span class="c">// 常驻控制中心</span>
+        }
+    }
+}</pre>
+
+<div class="two">
+  <div class="card">
+    <div class="h">窗口 A · 实时翻译</div>
+    <ul>
+      <li>语言对切换、音源选择</li>
+      <li>字幕预览区(即所见即所得的样式预览)</li>
+      <li>实时状态:音量、识别中、延迟读数</li>
+      <li>历史记录与会话导出</li>
+      <li>工具栏右侧有"设置"按钮,与 ⌘, 等价</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="h">窗口 B · 设置</div>
+    <ul>
+      <li>字幕:预览 + 外观 + 显示内容 + 停留 + 位置与浮层行为 + 样式预设,六段连成一片,中间不插别的设置</li>
+      <li>语言与引擎:识别语言、翻译策略、增强模式</li>
+      <li>音源与权限:授权状态、逐项引导</li>
+      <li>性能:功耗档位、缓存清理</li>
+      <li>独立窗口,可并排摆放,不与主窗口嵌套</li>
+    </ul>
+  </div>
+</div>
+
+<p><strong>为什么不用 TabView。</strong>把设置塞进主窗口的标签页,会让用户边调字幕样式边看不到字幕效果——而样式调整恰恰最需要即时反馈。独立窗口让用户可以把设置窗口拖到一边,主窗口的字幕预览实时跟着变。这不是形式问题,是功能问题。</p>
+
+<p>另外两个平级的第三入口:<strong>菜单栏图标</strong>(常驻,一键开始/暂停、快速切音源)和<strong>字幕浮层本身</strong>(不是窗口,是覆盖层)。四者构成完整的不打断式操作面。</p>
+
+<h3>主界面底栏:字幕与语音是两个维度,四种组合都要点得出来</h3>
+
+<p>「字幕」和「语音」在别的产品里常被写成一个合成开关(开 = 显示并念)。这里刻意拆成两个独立开关,因为合起来只剩两种状态,而用户真实需要的场景有四种:</p>
+
+<table>
+  <thead><tr><th style="width:16%">组合</th><th style="width:20%">底栏状态</th><th>谁在什么场景下要它</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>字幕开 + 语音开</td>
+      <td><code>overlayOn</code> / <code>speech.enabled</code> 皆真</td>
+      <td>视听同步:语言学习、嘈杂环境下靠双通道确认。这是默认态。</td>
+    </tr>
+    <tr>
+      <td>字幕开 + 语音关</td>
+      <td>仅 <code>overlayOn</code> 真</td>
+      <td>纯视觉:深夜、图书馆、会议旁听 —— 要文字,不要第二路声音。</td>
+    </tr>
+    <tr>
+      <td>字幕关 + 语音开</td>
+      <td>仅 <code>speech.enabled</code> 真</td>
+      <td>纯听觉:不看屏幕(做饭、跑步、闭眼歇着),只听中文译文。</td>
+    </tr>
+    <tr>
+      <td>字幕关 + 语音关</td>
+      <td>两者皆假</td>
+      <td>全关:采集还在跑,但既不显示也不出声,相当于临时静默。</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>所以两个开关<strong>常驻并排</strong>,谁都不许替对方做决定。之前试过一版"开语音就强制把浮层拉起来",代价是<strong>第三种组合被彻底锁死</strong> —— 想只听不看,必须先关朗读、再关字幕,而关朗读的瞬间声音就断了。强制联动在交互上等价于删掉一个功能。</p>
+
+<p>开关名最终定为<strong>「语音」</strong>。叫「字幕模式」会让人以为它还管字幕(它其实就只管出声),叫「朗读」则是把动词摆到名词的位置上、两个字能说清的事用了三个字。配的图标是喇叭:文字标签负责语义,图标负责区分"这一颗是出声的那颗"。旁边的「字幕」用气泡图标、带填充/描边两态,一眼能看出浮层开没开。</p>
+
+<p><strong>两个开关不是两份状态。</strong>「语音」直接复用 <code>speech.enabled</code>,没有另存一个中间字段 —— 两处各存一份,迟早会互相覆盖成不一致(设置页的「语音」、菜单栏的勾选、⌘⇧V 快捷键写的是同一个值)。「字幕」复用 <code>overlayOn</code>,⌘⇧S 同一个入口。中间那层 <code>subtitleMode</code> 别名连同它的 setter 已经删掉:它原本只为了承载"顺手拉起浮层"那一步副作用,副作用既然取消,别名就只剩一层没有意义的间接。</p>
+
+<div class="callout">
+  <div class="ct">顺带说清楚:这里的两个维度,对应专利里的两个控件</div>
+  <p>CN115914768A 把设置项写成「字幕显示控件」+「配音控件」两个独立控件,并描述了开/开、开/关、关/关等组合;CN115442667B 里的自动朗读则是"翻译关了朗读就置灰"的从属式设计。前者与本产品的取舍一致 —— <strong>朗读不依赖字幕是否显示</strong>;后者那种从属式设计省事,但会把上面第三种组合直接消灭。</p>
+</div>
+
+<div class="callout">
+  <div class="ct">别把两组"四种组合"混成一件事</div>
+  <p>到这个 App 里一共存在<strong>两组</strong>各四种的组合,它们回答的是两个不同的问题:<strong>「字幕 / 语音」</strong>决定<em>屏幕上有没有那块字幕、耳朵里有没有声音</em>;<strong>「显示译文 / 显示原文」</strong>决定<em>那块字幕上画哪几行</em>。后者是前者开着的子情形 —— 所以「字幕关 + 语音开」时,设置里的显示开关不生效是正常的;反过来「字幕开 + 两行都关」时屏幕上什么都没有,也是用户自己选的。界面上把两组分开放在<strong>底栏</strong>(每部剧都可能临时切)和<strong>设置 › 显示内容</strong>(定下来就不常改),避免用户在同一处看到八个开关而不知道谁管谁。</p>
+</div>
+
+<h3>设置页顶部那对同名开关:不是镜像,是同一颗</h3>
+
+<p>设置页最上面新增一段<strong>「开关」</strong>,里面是「字幕」「语音」两颗 —— 名字与主界面底栏完全一致。这里没有「同步」逻辑,因为压根只有一份状态:两边绑的是同一个 <code>overlayOn</code> / <code>speech.enabled</code>,在哪边改,另一边在下一帧就变。</p>
+
+<p>位置是有意放到最顶上的。用户进设置找「字幕」,十有八九是要把它关掉;原先它叫「显示字幕浮层」、埋在「字幕浮层」那段的最下面,先得认出"原来这就是那颗字幕开关",再往下滚两屏。名字也改回名词:设置项写清"它到底干什么"是好的,但名字与主界面不一致就变成两个东西了。</p>
+
+<p>2026-10-22 这一段又调了两次,顺序定型为:</p>
+
+<p><strong>开关 → 预览 → 字幕外观 → 显示内容 → 位置与浮层行为 → 样式预设 → 翻译 → 本地模型 → 语音 → 运行状态 → 权限。</strong></p>
+
+<p>两次改的是同一件事的两面。先是「字幕外观」从「本地模型」之后提到「预览」正下方 —— 预览说"改哪项都立刻能看到",却被「翻译」「本地模型」两整段隔开,调个字号得先滚过半个页面。接着是整块整合:字幕相关的五段连成一片(外观 → 画哪几行 → 停多久 → 摆在哪 → 存成预设),「位置」和「浮层行为」干脆合成一段 —— 它们回答的其实是同一个问题"浮层摆在哪、鼠标碰它会不会被挡",拆成两段时用户得把它们上下对着看。合并后「浮层行为」这个名字也随之改成了「位置与浮层行为」,「预设」改成「样式预设」。</p>
+
+<p>代价是「开关」被推到第一段:外观整段占住预览下面后,开关若留在原位就会被十来个滑块压到第二屏。"进设置找字幕、十有八九是要关掉它"这条优先于"预览排最前"。</p>
+
+<h3>2026-12-27 第三版:设置窗口精简(4 页签) + 字幕自动样式 + 液态玻璃 + 体验验证</h3>
+<p>依据《设置精简与验证改版-修改方案.md》,设置窗口改成 <strong>4 个自绘纯文字页签:通用 / 字幕 / 模型 / 验证</strong>(圆角矩形底 <code>Color.primary.opacity(0.07)</code> + 描边 0.12,选中填 0.14 + 加粗;不用系统玻璃胶囊、主窗口仍无切换栏)。「语音」并入「通用」;「通用」= 状态圆点(系统音频 / 语音识别 / 翻译) + 快速开关(字幕 / 语音) + 语音(音色 / 语速 / 音量 / 试听) + 折叠的「高级」(翻译方式 本地/在线、兜底机翻语言包、最近错误)。</p>
+<p><strong>字幕页</strong>只剩:预览卡、显示译文 / 显示原文、折叠「外观」(背景类型 毛玻璃/液态玻璃/无背景、背景不透明度(kind≠none)、模糊强度(仅毛玻璃)、圆角)、折叠「停留与切换」(消失时间、停留/自动时长、保留上一句、切换方式 直接切换/老句上移、新句淡入时长、老句淡出时长)、折叠「浮层位置与行为」(九宫格锚点、自动字幕宽度、最大宽度、折叠「位置微调」、覆盖菜单栏与 Dock、鼠标穿透、始终置于最前、预览浮层)、折叠「样式预设」。字号 / 行距 / 字重 / 字体 / 原文比例 / 译文颜色 / 原文颜色 / 动态行数 / 最大行数 / 自动设置 / 颜色深浅 / 厚度 / 背景颜色 等控件全部删除,由代码自动决定;旧 <code>style.json</code> 字段照常解码、不报错、不参与渲染。</p>
+<ul>
+  <li><strong>自动样式</strong>:字号 <code>clamp(round(屏宽/56), 20, 36)</code>;行距 <code>0.15×字号</code>;字重 Medium(5);系统字体;译文 <code>RGBA(1,1,1,1)</code>(未定稿灰 = 原文色)、原文 <code>RGBA(1,1,1,0.75)</code>;动态行数固定不限行(<code>lineLimit(nil)</code>);测量(<code>SubtitleMetrics</code>)与块视图(<code>SubtitleBlockView</code>)全部按 <code>screenWidth</code> 算同一个字号。</li>
+  <li><strong>背景三分支</strong>:<code>blur</code> 毛玻璃 = <code>materialFor(effectiveMaterial)</code> + 黑 overlay(<code>effectiveOverlayAlpha</code>,沿用 blurAmount→材质档位映射);<code>liquidGlass</code> 液态玻璃 = <code>shape.fill(Color.clear).glassEffect(.regular.tint(Color.black.opacity(0.55 * backgroundOpacity)), in: shape)</code>(系统 Liquid Glass,无任何自绘高光/渐变;透明无边框 NSPanel 实机截图确认可渲染);<code>none</code> 无背景 = 透明 + 8 向 <code>radius: 0</code> 黑 <code>.shadow</code> 描边(宽 <code>max(1.2, 字号×0.06)</code>);旧 <code>solid</code> → 解码为 <code>liquidGlass</code>;未知值 → <code>blur</code>。</li>
+  <li><strong>检测/测量层</strong>:<code>SubtitleStyle.autoFontSize(screenWidth:) / autoLineSpacing(fontSize:) / autoStrokeWidth(fontSize:) / autoTargetColor / autoSourceColor</code>;1470 → 26、1920 → 34、2560 → 36。</li>
+</ul>
+<p><strong>「验证」页 = 体验验证</strong>（注：同日第五版按用户要求改为「过程验证」，见本节末尾）(不再是开发验收工具):顶部只有一处「开始检查」(运行中变「停止」);5 项按顺序检查 —— 1 识别(测试音频或正在监听时读最近一句)、2 断句(粗切句数/碎句 &lt;4 字)、3 端点(尾静音判停/句末阈值/单句最长 + 判据快照)、4 递进翻译(灰色预览延迟 <code>progressiveLatencyMs</code>,说了 5 秒还无任何译文 → 异常)、5 定稿翻译(最近 cues 或当场一次真实翻译:非空、非原文、语言对、数字校验)。每项给 正常(绿)/注意(黄)/异常(红)/未测 之一 + 一句结果 + 需要时一句建议;底部一行总评(「体验正常，可以放心用」/「有 N 项需要注意：…」/「有 N 项异常：…」)。删掉了:勾选步骤、单独运行、运行全链路验证、复制报告、模拟 Transformer 延迟、报告文本块。旧键 <code>verifySelectedSteps / verifyModeEnabled / verifySimTransformerMs</code> 不再使用也不删。<code>RTCAP_VERIFYPROBE=YES</code> 走同一套 <code>verify.runAll(model:)</code>,输出 <code>verifyprobe: all running=… elapsed=… summary=…</code>、<code>verifyprobe: step N 名称 状态 毫秒 detail=…</code>、<code>verifyprobe: verdict=…</code>、<code>verifyprobe: report len=… text=…</code>、<code>verifyprobe: done</code>;画面日志前缀 <code>verify:</code>。</p>
+<p><strong>本轮回归</strong>:<code>verify-settings.sh</code>(32/32,<code>bgKind</code> 期望改为 <code>liquidGlass</code>)、<code>verify-display.sh</code>(13)、<code>verify-lines.sh</code>(9)、<code>verify-position.sh</code>(8)、<code>verify-hold.sh</code>(13)、<code>verify-model-modes.sh</code>(31 PASS)、<code>verify-transition.sh</code>(106/106,自动字号 26 / 行距 3.9 下逐帧 + 像素断言不变)。</p>
+<h3>2026-12-27 第五版:设置「验证」页改为「过程验证」（ProcessVerifier）</h3>
+<p>依据《设置改版-交接文档.md》与预览图 ④。用户原话:「验证应该是去检查识别、断句、端点、递进翻译、定稿翻译的正确……在整个翻译过程中进行过程验证……中间翻译的时候有什么小瑕疵,经过验证之后搞翻译的结果就是最完美的状态」。<strong>不是</strong>问题检测页 / 验收工具:「验证」= 翻译管线里的过程验证(逐环节校验 + 当场修正瑕疵)。</p>
+<p>新增 <code>Sources/RTCapApp/ProcessVerifier.swift</code>:<code>ProcessVerdict</code>(<code>ok / fixed(String) / deferUntilNextBlock(String) / reject(String)</code> + 可选 <code>output</code>)、<code>CorrectionRecord</code>、<code>ProcessVerificationLog</code>(<code>enabled</code> 绑 UserDefaults <code>processVerificationEnabled</code> 默认 true;<code>checkedCount</code> 已校验句 / <code>fixedCount</code> 自动修正处 / <code>recent</code> 最近 10 条;<code>suspendedForProbe</code> 旧探针临时挂起)、<code>ProcessVerifier</code> 五个环节(阈值集中常量):识别(空/乱码/语言不符 → 丢弃;重复循环「哈哈哈哈…」/「好的好的好的好的」→ 折叠去重)、断句(&lt;4 字无标点碎句 → defer 暂不定稿并到下一块;两句粘连 → 按标点拆开逐句入队)、端点(没标点刚过 2.2s 阈值 → 多等 0.6s 再判停，每句只拦一次;&gt;14s 强切照旧只标记)、递进翻译(语言不对 / 照抄 / 数字缺失 / 长度失调 → reject 该帧不上屏、不写缓存)、定稿翻译(空/照抄/语言不对/数字漏了/疑似漏译/重复;修复链:① 重试一次 ② 兜底机翻 ③ 取最好结果 / 都不行返回原文由队列「原文上屏+降级」，绝不空白)。</p>
+<p>AppModel 接入(只在现有链路输出处加调用;关掉开关 = 行为逐字原样):<code>handle(.result)</code> 入口 <code>applyProcessRecognition</code>;<code>enqueueSettled</code> 顶 <code>processSegGate</code>;判停前 <code>verifyEndpoint</code>;<code>requestTranslation</code> final → <code>processVerifiedFinal</code>、非 final → <code>processProgressiveGate</code>;<code>finishTranslate</code> 补翻也过 <code>processVerifiedFinal(countChecked:false)</code>。除 <code>RTCAP_PROCPROBE</code> 外带旧探针键启动时 <code>suspendedForProbe=true</code>,旧探针断言原流程逐字一致不受影响。</p>
+<p>设置「验证」页(<code>VerifyPaneView</code>)重写:标题「过程验证」+ 副标题 + 右上「开启/关闭」总开关;统计卡「已校验 N 句 / 自动修正 N 处」(绿);「最近修正」卡(阶段彩色徽标 + 人话 + HH:mm:ss,最多 10 条,空时「还没有需要修正的地方 —— 过程验证正在后台盯着」);脚注「关掉开关 = 完全按原流程直出，不做任何拦截修正。」「没有「开始检查 / 检测列表 / 复制报告」—— 验证是翻译过程的一部分，不是工具。」。**没有**开始检查 / 未测·正常·注意·异常列表 / 勾选步骤 / 复制报告 / 模拟延迟。旧 <code>VerifyCenter</code> 5 步与 <code>RTCAP_VERIFYPROBE</code> 保留在本文件只给探针用。</p>
+<p><strong>第五版验收</strong>:新增 <code>verify-process.sh</code>(独立副本 <code>RTCAP_PROCPROBE</code>)<strong>25 PASS / 0 FAIL</strong>(4 种瑕疵均被修好:识别重复 8→2 字「哈哈」、2 字碎句 deferred、递进语言不对 gateBlocked=1、定稿数字 3:30 漏了 → 已重译补全 / 已用兜底机翻补全 / 降级 toSource=1;关掉开关 recogSame=1 segDeferred=0 progBlocked=0 finalSame=1 fixed=0 checked=0;统计 checked=2 fixed=4 recent=4);过程验证页截图显示 已校验 2 句 / 自动修正 4 处 + 4 条最近修正;回归 settings 32/32、display 13/13、lines 9/9、position 8/8、hold 13/13、model-modes 31 PASS、transition 91/91。</p>
+<h3>2026-12-28 第六版:过程验证第二层 · Transformer 复核（版本 0.1.1）</h3>
+<p>依据《过程验证-Transformer复核方案.md》（v2 已确认口径）。第一层规则定稿后「有疑点」的译文，复用当前翻译侧同一个本机 Transformer 模型（<code>LocalLLMTranslator</code> / 同一个 llama-server）在翻译空闲空档旁路异步复核；没有问题时只回 OK，有修改回完整修正译文并经规则二次校验才原位换字；任何失败只记日志、不改屏。新增 <code>Sources/RTCapApp/ProcessReviewer.swift</code>（触发规则 / 回复解析 <code>parseReply</code> / 二次校验 <code>validateCorrection</code> / 调度取消 / 超时 0.8B 1.5s·4B 3.0s / 空档等待 0.5s / 依赖闭包 / <code>runReviewProbe</code> 探针）。</p>
+<p><code>LocalLLMTranslator</code> 加 <code>review(source:translation:)</code>（不进缓存 / 单飞 / LLMGate，不计翻译延迟与 auto_fallback；<code>/health</code> 1s 失败直接抛错不拉起服务；<code>RTCAP_SIM_TRANSFORMER_MS&gt;0</code> 跳过）、<code>translationBusy</code>、<code>onTranslationStart</code>（翻译真要打 llama-server 前触发 → 取消在途复核，翻译永远优先）。<code>AppModel</code> 加 <code>processReviewer</code>、<code>reviewScheduledKeys</code>、<code>reviewAllowedNow</code>（总开关 &amp;&amp; 二级开关 <code>processReviewEnabled</code> &amp;&amp; 非模拟延迟 &amp;&amp; <code>engine.transformerRouteActive</code>）、<code>scheduleTranslationReview</code>（<code>requestTranslation(final:)</code> 定稿分支与 <code>finishTranslate</code> 补翻各一处，去重键 <code>句号#版本</code>）、<code>adoptReviewedTranslation</code>（当前句 / 上一句原位换字 + <code>cues</code> 同句号 + <code>SubtitleLog</code> 同步）；<code>processVerifiedFinal</code> 返回值加 <code>flagged</code>；探针豁免加 <code>RTCAP_REVIEWPROBE</code> / <code>RTCAP_REVIEWLIVE</code>。</p>
+<p><code>ProcessVerificationLog</code> 加 <code>reviewEnabled</code>（UserDefaults <code>processReviewEnabled</code> 默认开）、<code>isReviewActive</code>、<code>reviewedCount</code> / <code>adoptedCount</code>。设置「验证」页：总开关下方新增「Transformer 复核」二级开关卡片，统计卡加「复核 N 句 / 采纳 N 处」，阶段徽标加紫色「Transformer 复核」，脚注加一行复核说明。</p>
+<p><strong>第六版验收</strong>:新增 <code>verify-review.sh</code>（独立副本 <code>com.realtimecap.desktop.reviewtest</code>，<code>RTCAP_REVIEWPROBE=YES</code>）<strong>14 PASS / 0 FAIL</strong>（探针 8 步：触发规则 / 回复解析 / 桩回 OK / 桩回合法修正采纳 / 桩回法语非法修正拒绝 / 翻译忙跳过 / 慢复核被新句取消 / 四道门禁 / 真模型冒烟 good=pass bad=corr/reject / done）；实机隔离副本跑 en_test.wav：<code>lat: #1 13ms #2 14ms #3 16ms</code> 未拉高，<code>Transformer 复核 · 通过 #2（100ms）</code> / <code>修正未采纳 #3（与原译文相同）</code> / <code>取消在途复核（翻译请求开始）</code> / <code>通过 #4（131ms）</code>，无 <code>fallback:</code> 异常；回归 process 25、settings 32、display 13、lines 9、position 8、hold 13、model-modes 31、transition 91 全过；验证页截图出现复核卡片 / 复核 2 句 / 紫色徽标；版本升 0.1.1 装入 <code>/Applications/实时翻译.app</code>。</p>
+
+<table>
+  <thead><tr><th style="width:22%">位置</th><th style="width:30%">这颗开关管什么</th><th>同段里还留了什么</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>设置 › 开关(顶部)</td>
+      <td>字幕:浮层出不出;语音:念不念</td>
+      <td>只有这两颗,外加一行状态说明(开/关各自意味着什么)</td>
+    </tr>
+    <tr>
+      <td>设置 › 位置与浮层行为</td>
+      <td>不放开不开,只管浮层摆在哪、鼠标碰不碰得到</td>
+      <td>位置锚点、水平/垂直偏移、最大宽度、鼠标穿透、始终置于最前、预览样式</td>
+    </tr>
+    <tr>
+      <td>设置 › 语音</td>
+      <td>不放开不开,只管念得怎么样</td>
+      <td>音色、语速、音量、试听、已接念段数与起播延迟</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>一处副作用,只在一个地方实现。</strong>所有"改开关"的入口(主界面按钮、设置页 Toggle、菜单栏勾选、⌘⇧S / ⌘⇧V)最后都落在属性的 <code>didSet</code> 上:<code>overlayOn</code> 变了就 <code>show()</code>/<code>hide()</code> 浮层,<code>speech.enabled</code> 变了就落盘并在关闭时打断当前朗读。按钮里不写逻辑,否则入口越多,漏一个就多一条不一致的路径。</p>
+
+<p>同一颗开关不在两处各画一个。深层段落里那些「显示字幕浮层」「朗读译文」已经删掉,只留参数 —— 页面上出现两个看着像的开关,用户第一反应是"哪个才是真的",第二反应是把两个都点一遍。</p>
+
+<p>顺带给两颗 Toggle 加了 <code>.accessibilityLabel("字幕")</code> / <code>("语音")</code>:VoiceOver 靠它念出控件名,验收脚本也靠它按名字找到控件(而不是靠屏幕坐标去猜)。</p>
+
+<div class="callout">
+  <div class="ct">验收时抓到的一处不一致:Demo 通道自己走了另一套规矩</div>
+  <p>正式采集里是 <code>if overlayOn { overlay.show(...) }</code>,而 <code>startDemo()</code> 原先无条件 <code>show()</code>。于是"字幕关着、Demo 一跑浮层又出现",看起来就像开关没生效。调试通道不该有自己的规矩 —— 已改成同一句判断。这类只在调试路径上出现的偏差最容易被放过:用户看不到它,验收脚本却会被它骗。</p>
+</div>
+
+<p><strong>验收方式(可重跑):</strong><code>RealtimeCap/verify-switches.sh</code>,<strong>21 项全通过</strong>。它走「辅助功能」接口按<em>真控件</em>(按控件名找,不用屏幕坐标),每一步同时读三处外部结果:UserDefaults 里真实落盘的值、设置页那颗 CheckBox 的 AXValue、窗口服务器里浮层窗口在不在。四段分工:A 启动态两处 UI 与存储是否一致;B 在设置页按,看落盘值、UI、浮层三者跟不跟;C 在主界面底栏按,<em>设置窗口同时开着</em>,直接看设置页那颗开关变没变(这一条就是"共享数据"最直接的证据);D 重启后 Demo 在跑、字幕关着,浮层不该出现,且内存值与最后一次操作一致。</p>
+
+<h3>菜单栏:默认那套要清掉两项</h3>
+
+<p>SwiftUI 会给每个 App 装上系统默认菜单,其中两项对单一用途工具是纯噪音,必须在 AppKit 层删掉 —— SwiftUI 的 <code>Commands</code> 只能往后追加,删不掉系统预置项:</p>
+
+<table>
+  <thead><tr><th style="width:26%">菜单项</th><th>为什么要处理</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>「服务」子菜单</td>
+      <td>展开只有「没有服务可应用」和「服务设置…」,对看剧字幕永远是灰的。用 <code>NSApp.servicesMenu</code> 按身份匹配删除(不能按标题,标题随系统语言变),并把 <code>NSApp.servicesMenu</code> 置空,之后不再接受服务注册。</td>
+    </tr>
+    <tr>
+      <td>「设置…」⌘,</td>
+      <td>反过来 —— 它是<strong>缺</strong>的。设置是独立的 <code>Window</code> 场景而不是 SwiftUI 的 <code>Settings</code> 场景,系统不会自动生成这一项,需要 <code>CommandGroup(replacing: .appSettings)</code> 自己补一个,否则用户找不到 ⌘, 的落点。</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>还有一个更隐蔽的:<strong><code>Window</code> 场景在第二次启动时可能一个窗口都不开</strong>。删掉 Saved Application State 之后实测复现 —— 双击图标,菜单栏换成了 App 的名字,屏幕上却什么都没有。必须给主窗口加 <code>.defaultLaunchBehavior(.presented)</code>,否则用户会以为 App 坏了。</p>
+
+<h2><span class="num">11</span>P0 实测:哪些假设被推翻了</h2>
+
+<p>下面这组数据来自本机(macOS 27.2、SDK 27.0、Swift 6.4、Apple Silicon)实际跑通的代码,不是文档推断。其中有四条与本文档初稿的判断不符,已就地更正。</p>
+
+<table>
+  <thead><tr><th style="width:24%">验证项</th><th style="width:12%">结果</th><th>实测细节</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>系统音频采集</td>
+      <td><span class="tag t-best">通过</span></td>
+      <td>Process Tap + 私有聚合设备,得到 48kHz / 2ch / Float32 / 8B 每帧;4 秒内 365 次回调、373,760 个采样、峰值 0.90。无需屏幕录制权限,无需重启进程。</td>
+    </tr>
+    <tr>
+      <td>流式识别</td>
+      <td><span class="tag t-best">通过</span></td>
+      <td>12 秒内产生 <strong>57 次 volatile 更新</strong>,约每 0.95 秒一次。中文连续语音识别基本准确,仅有少量重复字(如"准确第"、"实实字母")。</td>
+    </tr>
+    <tr>
+      <td>定稿结果(final)</td>
+      <td><span class="tag t-no">未出现</span></td>
+      <td><strong>12 秒连续语音,0 次 final。</strong><code>resultsFinalizationTime</code> 对 volatile 结果恒为 0。识别器把无停顿的连续语音当作一个超长段落,从不收尾。</td>
+    </tr>
+    <tr>
+      <td>端侧翻译</td>
+      <td><span class="tag t-no">受阻</span></td>
+      <td>21 种目标语言 × 全部语言对状态均为 <code>supported</code>,<strong>无一个是 installed</strong>。命令行下 <code>canRequestDownloads == false</code>,无法触发下载。</td>
+    </tr>
+    <tr>
+      <td>GUI 应用</td>
+      <td><span class="tag t-best">通过</span></td>
+      <td>SwiftUI 多窗口 App 编译、打 bundle、ad-hoc 签名、启动全部正常,进程稳定无崩溃。</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warnbox">
+  <div class="ct">四条必须修正的判断</div>
+  <p><strong>1. "TranslationSession 必须挂 SwiftUI 视图" —— 部分错误。</strong><code>TranslationSession(installedSource:target:preferredStrategy:)</code> 可以直接构造,不需要任何 UI,这对已安装的语言对完全够用。但是——<strong>下载语言包必须经过 SwiftUI 会话</strong>,命令行永远拿不到 <code>canRequestDownloads</code>。所以"必须有 UI"这个结论在产品层面依然成立,只是原因变了:不是为了调用 API,而是为了<strong>合法地获取语言包</strong>。</p>
+  <p><strong>2. 语言数量 42 → 45。</strong>macOS 27 的 <code>supportedLocales</code> 实际返回 45 个,新增了多个印度语种(bn/hi/gu/kn/ml/mr/ta/te 等)。但缺荷兰语、波兰语、俄语、土耳其语、越南语、泰语、阿拉伯语——泰剧、俄剧用户直接出局。</p>
+  <p><strong>3. 系统门槛 26.0 → 27.0。</strong><code>AnalyzerInputConverter</code>(把采集缓冲转成分析器输入格式的官方组件)标注为 macOS 27+,26 上不可用。要么抬门槛到 27,要么自己写 <code>AVAudioConverter</code> 重采样。</p>
+  <p><strong>4. 不能依赖 isFinal。</strong>这一条影响最大,直接改变架构:既然连续对白永远等不到定稿,字幕就必须建立在<strong>投机翻译 volatile 文本</strong>之上,靠文本长度回退和停顿来主动切分段落。</p>
+</div>
+
+<h3>由此确定的实现决策</h3>
+
+<div class="step">
+  <div class="sn">01</div>
+  <div class="sb"><b>切分交给应用层,不交给识别器</b>当新的 volatile 文本比上一段明显变短(说明识别器开了新段),就把上一段提交成一条字幕。不等待任何 final 信号。</div>
+</div>
+<div class="step">
+  <div class="sn">02</div>
+  <div class="sb"><b>首次启动必须有语言包引导</b>这是硬性流程:用户第一次使用时,App 需要通过 SwiftUI 会话触发系统下载。静默失败是不可接受的——必须给出明确的"正在准备语言包"状态。</div>
+</div>
+<div class="step">
+  <div class="sn">03</div>
+  <div class="sb"><b>开发机必须安装完整 Xcode</b>只有 Command Line Tools 时,SwiftUI 的 <code>@State</code> 宏插件(<code>SwiftUIMacros</code>)缺失,编译直接失败。本次实现通过把状态全部移入 <code>ObservableObject</code> 绕开,但这属于权宜之计,正式开发需要 Xcode。</div>
+</div>
+
+<h2><span class="num">12</span>第二轮实测:根因是 DNS,不是模型</h2>
+
+<p>第一轮结论是「语言包装不上」。第二轮把这条链路拆到底,发现真正的原因是<strong>本机 DNS 无法解析 Apple 的资产 CDN 域名</strong>——不是网络慢,不是权限不足,也不是账户或地区限制。这个结论同时解释了翻译语言包和英文语音模型两处卡死。</p>
+
+<table>
+  <thead><tr><th style="width:26%">观测项</th><th style="width:20%">结果</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>prepareTranslation()</code></td>
+      <td><span class="tag t-no">空操作</span></td>
+      <td>1 秒内返回成功,但磁盘零写入、零网络连接。<code>isReady</code> 持续 90 秒仍为 false,<code>~/Library/Translation/AssetsV3</code> 始终为空,UAF 资产订阅表 0 条记录。</td>
+    </tr>
+    <tr>
+      <td>英文语音模型下载</td>
+      <td><span class="tag t-no">停在 0%</span></td>
+      <td><code>assetInstallationRequest</code> 拿到的请求 <code>progress</code> 恒为 0,<code>downloadAndInstall()</code> 既不完成也不抛错。已安装的只有 <code>com.apple.speech.asr.transcription.cmn</code>(中文,363MB)。</td>
+    </tr>
+    <tr>
+      <td>Apple Intelligence 端侧模型</td>
+      <td><span class="tag t-no">不可用</span></td>
+      <td><code>SystemLanguageModel.default.availability == .unavailable(reason: deviceNotEligible)</code>,本机不符合条件,不能作为翻译后端。</td>
+    </tr>
+    <tr>
+      <td><code>updates.cdn-apple.com</code> 解析</td>
+      <td><span class="tag t-no">失败</span></td>
+      <td>当前 DNS 为 <code>192.168.251.8</code> / <code>172.28.166.188</code>(内网),两者均返回 <code>gaierror 8</code>(无法解析)。<code>swcdn.apple.com</code> 同样失败。</td>
+    </tr>
+    <tr>
+      <td>换用公共 DNS 解析</td>
+      <td><span class="tag t-best">成功</span></td>
+      <td><code>223.5.5.5</code> → <code>112.95.9.101</code>(kunlunca CDN);<code>119.29.29.29</code> → <code>119.188.52.66</code>(ksyun CDN)。域名本身没有问题。</td>
+    </tr>
+    <tr>
+      <td>按 IP 直连 CDN</td>
+      <td><span class="tag t-best">通</span></td>
+      <td>TLS 握手 <strong>21ms</strong>,HTTP 403(根路径的正常响应)。服务完全可达,<strong>唯一的障碍就是域名解析</strong>。</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warnbox">
+  <div class="ct">这条结论改变了什么</div>
+  <p>模型下载卡住<strong>不是 App 的 bug,也不是 Apple 的 bug</strong>,而是本机网络的 DNS 配置无法解析 <code>updates.cdn-apple.com</code>。把 DNS 改为 <code>223.5.5.5</code> 或 <code>119.29.29.29</code> 后,英文语音模型(约 360MB)即可正常下载。</p>
+  <p>但产品不能假设用户会改 DNS。因此实现上做了两件事:一是启动前用 <code>getaddrinfo</code> 预检该域名,失败时<strong>直接给出"DNS 无法解析"的确定诊断</strong>并附上改法;二是把翻译后端切换为实测可用的在线通道,让产品在端侧模型缺失时依然能出字幕。</p>
+</div>
+
+<h3>翻译后端实测:选型依据是延迟,不是文档</h3>
+
+<table>
+  <thead><tr><th style="width:24%">通道</th><th style="width:16%">实测延迟</th><th>可靠性</th></tr></thead>
+  <tbody>
+    <tr><td>腾讯交互翻译</td><td><strong>157ms</strong></td><td><span class="tag t-best">20/20 全部成功</span>最快 94ms,最慢 222ms,译文口语化,适合字幕。选为主通道。</td></tr>
+    <tr><td>有道(公开接口)</td><td>~110ms</td><td>连续 5 次后返回 <code>errorCode 411</code>(频率受限),约 40 秒后恢复。仅作备份。</td></tr>
+    <tr><td>MyMemory</td><td>1.0–1.5s</td><td>可用但过慢,会吃掉整个 2 秒预算。最后兜底。</td></tr>
+    <tr><td>DeepL 免费接口</td><td>—</td><td>直接 429 Too many requests,不可用。</td></tr>
+    <tr><td>Microsoft Edge 翻译</td><td>—</td><td>鉴权接口返回空 token,401 拒绝,不可用。</td></tr>
+    <tr><td>Google 翻译接口</td><td>—</td><td>连接超时(10s),本网络不可达。</td></tr>
+  </tbody>
+</table>
+
+<h3>修正后的延迟构成</h3>
+
+<table>
+  <thead><tr><th style="width:28%">环节</th><th style="width:18%">实测值</th><th>数据来源</th></tr></thead>
+  <tbody>
+    <tr><td>音频缓冲</td><td>60ms</td><td>聚合设备 IO 周期</td></tr>
+    <tr><td>流式识别(中文)</td><td><strong>593ms</strong></td><td>本机实测,<code>cue</code> 事件的 <code>asr</code> 字段</td></tr>
+    <tr><td>翻译(腾讯)</td><td><strong>157–338ms</strong></td><td>本机实测,探活 78–286ms,单句译 338ms</td></tr>
+    <tr><td>渲染</td><td>20ms</td><td>估计值</td></tr>
+    <tr><td><strong>端到端</strong></td><td><strong>约 0.93s</strong></td><td>整条链路实跑:采集→识别→翻译→提交字幕</td></tr>
+  </tbody>
+</table>
+
+<p>这组数字比初稿的 1.42s 更好,原因是初稿把识别段按第三方日语的 1.09s 估算,而本机中文实测只要 593ms;翻译段也从"250ms 工程假设"换成了 157ms 实测值。<strong>原文里那个唯一未确定的空白,到此被填上了。</strong></p>
+
+<h2><span class="num">13</span>可行性判定</h2>
+
+<table>
+  <thead><tr><th style="width:26%">要求</th><th style="width:14%">判定</th><th>依据与代价</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>延迟最大 2s</td>
+      <td><span class="tag t-best">可行</span></td>
+      <td>端侧实测 1.0–1.25s(识别 0.90–1.15s + 翻译 p50 23ms),余量约 0.75s,见第 09 章。</td>
+    </tr>
+    <tr>
+      <td>识别率极高</td>
+      <td><span class="tag t-best">可行</span></td>
+      <td>干净语音 WER 2.12%、噪声 4.56%,优于 Whisper Small。本机实测合成对白 4/4 逐字正确;但真实剧集音轨(音乐、笑声、口音、混响)<strong>尚未测 WER</strong>,这是上线前唯一硬缺口。</td>
+    </tr>
+    <tr>
+      <td>识别速度快</td>
+      <td><span class="tag t-best">可行</span></td>
+      <td>12–40 倍实时(M2 Pro);流式首字实测 1.09s,partial 更新 p95 约 1.0s。</td>
+    </tr>
+    <tr>
+      <td>性能消耗低</td>
+      <td><span class="tag t-best">可行</span></td>
+      <td>实测:App 进程 0.7% CPU、71 MB footprint;识别与翻译跑在系统 XPC 服务并调度到神经引擎,CPU 侧几乎不占。目标值(&lt;5% CPU、&lt;200MB)已达标。</td>
+    </tr>
+    <tr>
+      <td>字幕五项样式</td>
+      <td><span class="tag t-best">可行</span></td>
+      <td>纯渲染层能力,无技术风险。需处理好归一化坐标与多显示器记忆。</td>
+    </tr>
+    <tr>
+      <td>两入口平级</td>
+      <td><span class="tag t-best">可行</span></td>
+      <td>原生多 Window Scene 即可,不需要任何 hack。</td>
+    </tr>
+    <tr>
+      <td>翻译质量</td>
+      <td><span class="tag t-alt">有条件</span></td>
+      <td>端侧模型属"够用"级,专业术语、长句逻辑、语气会掉;残句尤甚(实测 <span class="mono">"The train leaves a…"</span> → 「火车离开一个…」)。必须保留云端增强模式作为出口。</td>
+    </tr>
+    <tr>
+      <td>语言覆盖</td>
+      <td><span class="tag t-alt">有条件</span></td>
+      <td>ASR 45 个 locale,本机已装 11 个(zh-CN/TW + 9 个英语变体)。但缺泰语、越南语、俄语、土耳其语、阿拉伯语——泰剧、俄剧用户直接不可用;超出范围需内置 Whisper,安装包 30MB → 500MB+。</td>
+    </tr>
+    <tr>
+      <td>系统版本门槛</td>
+      <td><span class="tag t-alt">需接受</span></td>
+      <td>SpeechAnalyzer 需 macOS 26+;但 <code>AnalyzerInputConverter</code> 与低延迟翻译策略分别需要 macOS 27+ 与 26.4+。<strong>实测门槛是 27.0</strong>,等于放弃 27 以前全部用户。老系统只能用 Whisper + 云端翻译,是另一套架构。</td>
+    </tr>
+    <tr>
+      <td>App Store 上架</td>
+      <td><span class="tag t-best">可行</span></td>
+      <td>沙盒下 Process Tap 与 ScreenCaptureKit 均可用,只需 TCC 授权 + 用途说明字符串。但云端增强模式的 API Key 绝不能内置客户端,必须走自有后端代理签发短期凭证。</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warnbox">
+  <div class="ct">三个真实风险,按严重度排序</div>
+  <p><strong>1. 翻译质量是产品天花板。</strong>延迟可以优化,识别可以换模型,但端侧翻译的语义质量是硬约束。如果目标用户是看 YouTube、开跨国例会,够用;如果是商务谈判、医疗法律,不够。这个定位必须在做之前定死。</p>
+  <p><strong>2. macOS 26.4+ 的门槛会砍掉大半存量用户。</strong>2026 年 10 月,macOS 27 刚发布一个月,存量里仍有大量 macOS 25 及更早的设备。要么接受只服务新系统用户,要么维护双架构。</p>
+  <p><strong>3. 首次授权失败率高。</strong>"系统音频录制"权限在部分版本上需要重启 App 才生效,且失败时音频图会正常启动但返回全零缓冲——表现为"字幕不出字但也不报错"。必须做静音检测与明确的授权引导,否则这是客服工单的主要来源。</p>
+</div>
+
+<h2><span class="num">14</span>实施路径</h2>
+
+<table>
+  <thead><tr><th style="width:14%">阶段</th><th style="width:34%">交付</th><th>验收标准</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>P0 验证</strong><br><span style="color:var(--dim);font-size:12.5px">最关键</span></td>
+      <td>一个命令行 POC:Process Tap 采集 → SpeechAnalyzer → TranslationSession → 打印带时间戳的字幕</td>
+      <td><strong>实测翻译段延迟</strong>(当前唯一空白);确认 zh↔en 双向质量;记录 P50/P95 端到端。这一步不通过,后面全部不成立。</td>
+    </tr>
+    <tr>
+      <td>MVP</td>
+      <td>单语言对、模式 A、固定字幕样式、菜单栏控制</td>
+      <td>连续播放 30 分钟英文字幕,不崩、不漂移、P95 &lt; 2s</td>
+    </tr>
+    <tr>
+      <td>V1</td>
+      <td>五项样式自定义 + 独立设置窗口 + 预设 + 三阶字幕</td>
+      <td>样式改动在主窗口实时预览;多显示器位置记忆正确</td>
+    </tr>
+    <tr>
+      <td>V1.5</td>
+      <td>模式 B/C、AEC、双泳道字幕、历史导出</td>
+      <td>扬声器外放场景下不产生回声重复识别</td>
+    </tr>
+    <tr>
+      <td>V2</td>
+      <td>云端增强模式(后端代理)、Whisper 兜底、多语言</td>
+      <td>增强模式断网 3s 内平滑回落端侧,无字幕中断</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>P0 的优先级高于一切。整个方案里,只有"翻译段真实延迟"和"中英翻译质量"这两件事是没有外部数据可依的——其余都已被实测数据或文档确认。花三天写完 POC,比花三周搭好架构再发现问题要省得多。</p>
+
+<div class="divider"></div>
+
+<p style="font-size:14px; color:var(--muted)">
+一句话总结:<strong>技术路径清晰,延迟不是瓶颈,翻译质量才是。</strong>先做端侧单语言对跑通 2 秒,把"够用"这件事验证给用户看,再决定要不要为专业场景加云端。
+</p>
+
+<div class="foot">
+数据来源:Apple Speech / Translation 框架文档(WWDC25、WWDC24);SpeechAnalyzer 基准测试(LibriSpeech 5,559 条转录);日语流式 ASR 实测报告;2026 年实时语音翻译引擎横向评测(OpenAI gpt-realtime-translate、Gemini 3.5 Live Translate 延迟数据);Core Audio Process Tap 与 TCC 权限文档。<br>
+翻译段 250ms 为工程假设,标注为待实测项。识别延迟数据来自合成对话语料,真实会议场景需重新验收。
+</div>
+
+</div>
+</body>
+</html>

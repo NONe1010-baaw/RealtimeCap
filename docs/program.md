@@ -1,0 +1,553 @@
+# 实时翻译 · 程序说明(完整版)
+
+版本 0.1.1 · Bundle ID `com.realtimecap.desktop` · 最低系统 macOS 27.0
+
+---
+
+## 1. 这是什么
+
+一个 macOS 桌面工具:抓取系统正在播放的声音(视频、会议、播客),在本机做语音识别,
+把识别结果翻译成目标语言,以悬浮字幕覆盖在播放器上,并可朗读译文。
+
+**两条硬约束,决定了它的全部形态:**
+
+1. **只做 macOS。** 没有跨平台抽象层,没有第三方推理运行时。识别用 `Speech.framework`
+   (`SpeechTranscriber`),翻译用 `Translation.framework`,朗读用 `AVSpeechSynthesizer`,
+   采集用 Core Audio 的 Process Tap。换到 Windows 等于重写平台层。
+2. **安装包不含模型。** 识别与翻译模型都是系统端侧资产(`/System/Library/AssetsV2`),
+   由系统分发、系统管理。App 只负责查询状态与请求安装。成品约 1.9 MB、3 个文件。
+
+---
+
+## 2. 架构
+
+```
+┌──────────────────────── RTCore(无 UI 依赖) ────────────────────────┐
+│                                                                     │
+│  SystemAudioTap ──► StreamTranscriber ──► (事件流)                  │
+│  (Process Tap)      (SpeechTranscriber)                             │
+│                                                                     │
+│  LanguageTranslator (Translation.framework, 端上)                   │
+│  RemoteTranslator   (在线接口)                                       │
+└─────────────────────────────────────────────────────────────────────┘
+                              │
+┌──────────────────────────── RTCapApp(UI) ──────────────────────────┐
+│                                                                     │
+│  AppModel ─┬─ 句子队列(PendingSentence)                            │
+│            ├─ TranslationEngine(本地 / 在线二选一)                   │
+│            ├─ SubtitleOverlay(NSPanel + SwiftUI)                    │
+│            ├─ SpeechOutput(AVSpeechSynthesizer, barge-in)           │
+│            ├─ SubtitleLog(运行期流水)                                │
+│            └─ LocalModelManager(系统资产状态与下载)                   │
+│                                                                     │
+│  StyleStore ── style.json(样式、停留、位置、过渡、预设)               │
+│  Views ─────── 主窗口 / 设置 / 历史                                  │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+依赖方向单一:`RTCapApp → RTCore`,反向无依赖。`RTCore` 可以单独编译成库。
+
+### 2.1 文件职责
+
+| 文件 | 职责 |
+|---|---|
+| `RTCore/SystemAudioTap.swift` | Process Tap 采集系统输出音频,排除自身进程与 TTS |
+| `RTCore/StreamTranscriber.swift` | 包 `SpeechTranscriber`,输出 `.result/.failure/.log` 事件 |
+| `RTCore/AudioProcesses.swift` | 枚举发声进程;`selfAndSpeechSynthesisIDs()` 防自激 |
+| `RTCore/LanguageTranslator.swift` | 端上翻译(`Translation.framework`) |
+| `RTCore/RemoteTranslator.swift` | 在线翻译,含超时与重试 |
+| `RTCapApp/AppModel.swift` | 中枢:事件处理、句子队列、停留计时、朗读调度、诊断探针 |
+| `RTCapApp/SubtitleStyle.swift` | 全部可配置项的模型与纯函数(行选择、九宫格几何、停留时长) |
+| `RTCapApp/SubtitleOverlay.swift` | 无边框 `NSPanel` + SwiftUI 宿主 + 尺寸测量 + 拖动写回 |
+| `RTCapApp/Views.swift` | 主窗口、设置页(分段表单)、历史列表 |
+| `RTCapApp/SpeechOutput.swift` | 朗读队列,barge-in 打断旧句 |
+| `RTCapApp/ModelManager.swift` | 识别/翻译资产状态、下载、说明文案 |
+| `RTCapApp/OfflineModels.swift` | 已装语言列表与磁盘占用统计 |
+| `RTCapApp/SubtitleLog.swift` | 运行期字幕流水落盘(会话级) |
+| `RTCapApp/AppDelegate.swift` | 退出钩子(落盘 flush、流水清理)、菜单精简 |
+
+---
+
+## 3. 数据流(一次说话的全过程)
+
+```
+系统音频 ──► Process Tap ──► SpeechTranscriber
+                                │  部分结果(每 0.3–0.6s)
+                                │  定稿结果(isSettled)
+                                ▼
+                          AppModel.handle
+                                │
+                  ┌─────────────┴──────────────┐
+                  │ 部分结果:直接更新实时行      │ 定稿结果:入队
+                  │ (旧行为,为朗读跟手)         │ PendingSentence{id,源,译?,时刻}
+                  └─────────────┬──────────────┘
+                                │
+                        翻译请求(带 id)
+                                │
+                       译文按 id 回填队列
+                                │
+                     advanceQueue():队首就绪才上屏
+                                │
+                  ┌─────────────┴──────────────┐
+                  │ 换句:当前块→老块淡出         │ commitCurrent:记历史 + 落盘
+                  │      新句  →当前块淡入       │
+                  └─────────────┬──────────────┘
+                                │
+                     SubtitleOverlay.reconcile
+          (固定透明画布 + 字幕块组件:九宫格定位,过渡只动透明度)
+                                │
+                         朗读(可选,barge-in)
+```
+
+---
+
+## 4. 关键设计决策(以及为什么)
+
+### 4.1 采集排除自身,否则 TTS 自激
+
+`AudioProcesses.selfAndSpeechSynthesisIDs()` 把本进程与语音合成进程从采集目标里剔除。
+不剔除的话:朗读 → 被采集 → 识别 → 翻译 → 再朗读,无限循环。
+
+### 4.2 句子队列,而不是一个 `currentSource` 槽
+
+**问题**:A 定稿后等译文,B 已到。单槽实现里 B 直接覆盖 A —— A 从未提交,
+A 的译文回来又落到 B 头上(错配),且同句判重让纠正永远进不来。
+
+**做法**:`PendingSentence{id, source, target?, settledAt}`,定稿入队,译文按 id 回填,
+队首就绪才上屏,一次只上一句。
+
+**取舍**:队首译文超过 `queueTranslateTimeout = 1.2 s` 未回,先用原文上屏,译文到达后
+原地补上并回填历史记录(`Cue.sentenceID`)。保序的代价是最坏 1.2 秒的"先原文后译文"。
+
+### 4.3 同一句只准提交一次
+
+音频被打断(切桌面、暂停)时,识别框架会把最后一句反复定稿(几十毫秒一条)。
+`commitCurrent` 入口按 `(原文, 时刻)` 判重,窗口 3 秒。
+
+**判重必须双向验收**:既要挡住重复,也不能误杀"角色真的说了两遍"。
+`verify-dup.sh` 同时断言这两条。
+
+### 4.4 停留计时
+
+- 当前句停留:`auto` = `1.6 + 0.125 × 主行字数`,夹 2.2–9 s;或固定 1.5–12 s。
+- 到期清屏带单调令牌(`holdGeneration`),旧计时不许误伤新句。
+- 2026-12-27 第四版（按设计截图改回「原地交叉淡化」）：换句时上一句只以「老块」形式原地淡出
+  `transition.duration`（默认 0.30 s，与新块淡入同时），不再额外停留；停留计时只决定当前块到期清屏。
+  旧字段 `hold.keepPrevious` 仍照常解码写回（`previousTarget/Source` 仍维护，供历史/探针用），但不再影响浮层渲染，
+  设置页已无「保留上一句」开关。`previousHoldSeconds` 纯函数保留不参与过渡。
+
+### 4.5 自动宽度优先
+
+`autoWidth` 默认开:面板宽度按文字实际宽度算,上限是可用区域(两侧留 8 pt)。
+关掉才看 `maxWidthRatio`(30–100%)。开启时该滑块置灰。
+
+原因:长句被比例压窄就会截成「…」,该看清的恰恰是长句。
+
+### 4.6 九宫格定位
+
+屏幕(或可用区域)按 3×3 等分,锚点选格;`offsetX/offsetY ∈ [0,1]` 是**字幕中心在格内的相对位置**
+(0 = 格左/下,0.5 = 中心,1 = 格右/上)。整块最后夹回范围内(留 8 pt)。
+
+这样"偏移不会跨格",而边列/边排仍能贴到屏幕边缘。
+默认基准是 `visibleFrame`(已排除菜单栏与 Dock);打开 `includeSystemBars` 才用整屏 `frame`。
+
+### 4.7 字幕块的行:译文 + 原文(去重)
+
+一个字幕块最多两行:译文行(主行)+ 原文行,分别受「显示译文 / 显示原文」控制。
+上一句不叠放(见 4.8):浮层只画当前块 + 换句时上移到正上方的老块快照;`lines()` 的 previous 参数只有纯函数测试按旧口径传。
+
+边界:译文未返回时 `shown = source`,target 与 source 相同 → 必须去重,否则画出两行相同文字。
+
+### 4.8 切换方式可选(直接切换 / 交叉淡化)
+
+旧实现是「窗口 frame 动画(`NSAnimationContext`) + SwiftUI `.animation(value: lines)` 内容动画」两层叠加,
+加上 `GeometryReader` 左上对齐、自动宽度动画期间按中间宽度重算换行,表现为字幕上下跳、被框裁、飞出框、两行叠字。
+2026-12-27 整体替换为「字幕块 + 固定透明画布」;同日先后试过「原地交叉淡化 → 老句上移 →（按设计截图定稿）
+回到**原地交叉淡化**」（界面「切换方式：直接切换 / 交叉淡化」+「过渡时长」，与《设置精简与验证改版》§2.1 一致）:
+
+- 底层 `NSPanel` 是一块固定透明画布:创建 / 切屏 / 改定位设置时一次性 `setFrame` 定位到覆盖字幕区域的矩形,
+  之后内容变化时窗口 frame 永不变(没有任何窗口级位置 / 尺寸动画);
+- 每条字幕是一个独立的块组件(`SubtitleBlockView`):自己的文字(译文 + 原文)+ 自己的圆角背景框,
+  按自身内容排版,内容裁剪在圆角框内;同句内文字变长撑高时框瞬时换成新尺寸,锚点边固定(底部定位时底边不动、向上长);
+- 同一时刻最多两块:当前块 + 正在淡出的老块(切换前屏幕上那一整块的冻结快照,含当时的译文 / 原文 / 灰色状态,
+  不随后续新句内容更新);两块各自对齐到同一个九宫格定位点,过渡时两块都不移动;
+- 换句(`fade`,界面文案「交叉淡化」):
+  - 新块按最终位置与大小直接出现,不透明度 0→1(`transition.duration`,默认 0.30 s,ease-in-out,60Hz 定时驱动);
+  - 老块保持原位置原大小,不透明度 1→0,与新块**同时**、**同一时长**进行;
+  - 淡出结束后移除老块;
+- 过渡没结束又来新句:立即移除正在淡出的老块,用此刻的当前块冻结成新老块重新开始(始终 ≤2 块);
+- 清屏 / 停留到期:当前块与正在淡出的老块**一起**按 `transition.duration` 淡出;
+- `cut`(直接切换):同一帧换块,没有任何淡入淡出,也不保留老块;
+- 首次 show / 设置页「预览浮层」:直接出现在最终位置,只做淡入(无位移 / 尺寸动画);结束只淡出;
+- 同句内文字变长、灰色译文变白、翻译补全:原地换字,不做任何过渡;
+- 旧字段 `transition.oldFadeDuration`(原老句上移用)与 `hold.keepPrevious` 继续解码写回但不参与渲染,设置页不再有
+  「保留上一句 / 新句淡入时长 / 老句淡出时长」控件。
+
+数据层仍在换句那一刻立刻更新,只有渲染层的透明度(以及新句块尺寸的瞬时变化)在动。
+
+**鼠标穿透与命中区(2026-12-27)**:`clickThrough = true`(默认)时整块画布 `ignoresMouseEvents = true`,不挡播放器;
+关掉(要拖字幕)时不让整块透明画布吞鼠标 —— 30Hz 轮询 `NSEvent.mouseLocation`(只在可见且关闭穿透时存在),
+鼠标落在任一可见块(当前块 / 上方老块,四周外扩 2pt)上或拖动中 → `ignoresMouseEvents = false`,其余时刻 `true`,
+空白画布照常穿透给下面的 app。探针 `RTCAP_MOUSEPROBE`。
+
+**同句字更新不闪烁(2026-12-27)**:`sameLine` 改用与 `sameSentence` 同一个 `ASRSentenceFusion.continues` 判据(0.5s 块改写不再退化成原文占位);
+预览译文只在「屏上是占位(空 / 等于原文)」时才标灰(`targetIsProvisional = true`),不把已成形的白字打回灰;
+「不许变短」只对非占位译文生效;补翻写入屏幕前统一校验 `(revision ?? currentSourceRevision) >= currentTargetRevision`;
+定稿时「译文疑似截断」分支在屏上已有完整白字译文时不再把屏幕退回原文占位(否则会出现 1 帧
+`tgt=源文字数 & src=0` 的一行英文闪回)。验收探针 `RTCAP_SCREENPROBE`(`screenupd: t= tgt= src= prov= box=WxH`,
+屏上这块的字数 / 灰白 / 尺寸每变一次记一行)。
+
+### 4.9 记录:内存常数级,文件只活一次会话
+
+- 内存只留最近 100 条(`maxCuesInMemory`)供界面滚动;
+- 全量流水实时追加到 `~/Library/Application Support/RealtimeCap/subtitle-history.txt`;
+- 正常退出删除;**异常退出兜底** = `beginSession` 先删后建。
+
+**为什么不写进 App 包**:`/Applications` 下 bundle 只读,写入还会破坏 codesign 密封
+(ad-hoc 同样失效),下次启动可能被拒绝。
+
+### 4.10 模型不打包、不删
+
+识别与翻译模型是系统资产(受 SIP 保护)。App 只提供:状态显示、逐项下载、
+已装清单与体积、「打开语言与地区」。**不提供删除入口** —— 系统没有删除接口,
+做一个删不掉的按钮只会误导。
+
+---
+
+## 5. 配置项(style.json)
+
+| 分组 | 字段 | 范围 / 默认 |
+|---|---|---|
+| 整体 | `opacity` | 0.2–1.0(仅背景) |
+| 背景 | `kind`(`blur` 毛玻璃 / `liquidGlass` 液态玻璃(系统 `glassEffect`) / `none` 无背景;旧 `solid` → `liquidGlass`,未知 → `blur`)/ `cornerRadius` / `paddingH` / `paddingV` / `blurAmount`(模糊强度 0–1,默认 0.25,仅毛玻璃用) / `colorDepth` `thickness`(旧字段保留兼容,不进界面) | `color` 固定黑、不参与界面 |
+| 字体 / 字号 / 颜色 | **2026-12-27 起全部自动**(旧字段 `font.*` / `size.*` / `textColor` / `sourceColor` / `dynamicLines` / `autoAppearance` / `appearance` 仍照常解码写回,不参与渲染) | 自动字号 `clamp(round(屏宽/56),20,36)`;行距 `0.15×字号`;字重 Medium(5);系统字体;译文纯白、原文白 75%;无背景时描边 `max(1.2, 字号×0.06)` pt |
+| 显示 | `showTarget` / `showSource` | 各自独立,四组合 |
+| 停留 | `hold.mode(auto\|fixed)` / `hold.seconds`；`hold.keepPrevious` 为历史字段（仍解码写回，不参与渲染） | 1.5–12 s |
+| 位置 | `position.anchor` / `offsetX` / `offsetY` / `autoWidth` / `maxWidthRatio` / `includeSystemBars` / `layoutVersion` | 九宫格;偏移 0–1 |
+| 过渡 | `transition.mode(cut\|fade)` / `transition.duration`；`transition.oldFadeDuration` 为历史字段（仍解码写回，不参与渲染） | duration 0.08–1.00 默认 0.30；`fade` = 交叉淡化（新块原地 0→1、老块原地 1→0，同时同长） |
+| 预设 | `presets[]` | 命名样式快照 |
+
+写盘入口挂在数据层(`StyleStore.style.didSet`,400 ms 防抖),不挂视图的 `onChange`——
+设置窗口关闭后改动会被静默丢弃(踩过)。
+
+---
+
+## 6. 线程与并发
+
+- 采集与识别在后台;结果统一回主线程处理(`@MainActor` 的 `AppModel`)。
+- 翻译是 `async`:部分结果并行请求(有 busy 与节流),定稿结果按 id 回填。
+- 落盘走独立串行队列,主线程不碰 I/O。
+- 朗读队列独立;新句 barge-in,不排队等旧句念完。
+
+---
+
+## 7. 权限、签名与分发
+
+- 需要「系统音频录制」权限(首次采集时系统弹窗)。
+- **ad-hoc 签名**:每次重建 `cdhash` 变化,系统会重新询问权限;这是环境限制,不是缺陷。
+- `package.sh` 自带三道校验:扫模型文件、扫 >512 KB 载荷、扫非系统动态库;不满足即失败。
+- 打包前必须 `xattr -cr`:仓库被 `ditto` 拷到其他目录后会带上 `com.apple.FinderInfo`,
+  `codesign` 会拒绝("resource fork … not allowed")。
+
+---
+
+## 8. 构建与打包
+
+```bash
+cd RealtimeCap
+./build.sh          # swift build --disable-sandbox,产出 build/实时翻译.app
+./package.sh        # 生成 dist/*.dmg 与 *.zip,并做三道校验
+```
+
+本机只有 Command Line Tools(无 Xcode):`@State` 等宏插件缺失,界面状态一律放
+ObservableObject;顶层代码需要 `-parse-as-library`。
+
+---
+
+## 9. 验收体系
+
+每个脚本都是"外部取证":不采信 App 自报,而是读文件、读面板几何、读辅助功能接口。
+
+| 脚本 | 断言 | 项数 |
+|---|---|---|
+| `verify-switches.sh` | 主界面底栏与设置页顶部两颗开关双向共享(按控件名,不按坐标) | 21 |
+| `verify-display.sh` | 显示内容四组合:解析层 / 测量层 / 副作用 | 13 |
+| `verify-settings.sh` | 写入→重启→比对内存实际值→还原 | 32 |
+| `verify-hold.sh` | 停留时长、上一句上移、旧计时不误伤新句 | 13 |
+| `verify-models.sh` | 模型状态、下载入口、自动/手动策略 | — |
+| `verify-position.sh` | 九宫格:九格拼满不重叠、四边贴边、居中、中心不越格、自动/手动宽度 | 25 |
+| `verify-dup.sh` | 打断后重复定稿:10 次只得 1 条、换句不被误杀 | 5 |
+| `verify-queue.sh` | 快语速保序:顺序正确、前句不丢、译文不错配、积压降透明后恢复 | 6 |
+| `verify-transition.sh` | 交叉淡化（2026-12-27 第四版重写，91 项）：日志逐帧 + 截图逐帧(≥10 帧/秒)验证新块原地 0→1、老块原地 1→0 同时同长(0.30s)、两块 rect 全程不漂移且同一锚点、老块=切换前冻结快照、快速连换 ≤2 块、清屏两块同淡、cut 无过渡、预览/首次只淡入、同句更新无过渡、块内 tb 在框内且行不重叠 | 91 |
+| `verify-lines.sh` | 双语/单语行组合、译文缺失不重复 | 9 |
+| `verify-logfile.sh` | 内存 100 / 磁盘全量、正常退出删除、强杀后重启清空 | 8 |
+| `verify-latency.sh` | 预热存在且 <400 ms、就绪队列每句 <150 ms | 4 |
+
+诊断探针(调试键触发,不进正常路径):
+`RTCAP_DEMO`(假字幕)、`RTCAP_ECHOTEST`、`RTCAP_TTSPROBE`、`RTCAP_AUTOSTART`、
+`RTCAP_HOLDPROBE`、`RTCAP_MODELPROBE`、`RTCAP_POSPROBE`、`RTCAP_LONGPROBE`、
+`RTCAP_DUPPROBE`、`RTCAP_RACEPROBE`、`RTCAP_FLOODPROBE`、`RTCAP_QUEUEPROBE`、
+`RTCAP_LINEPROBE`、`RTCAP_LATPROBE`、`RTCAP_ENDPROBE`、`RTCAP_BACKLOGPROBE`、`RTCAP_ANIMPROBE`(字幕块过渡逐帧日志)、`RTCAP_MODEPROBE`(运行模式路由)、`RTCAP_MOUSEPROBE`(点击穿透命中区)、`RTCAP_SCREENPROBE`(同句字更新序列)。
+
+---
+
+## 10. 性能(实测)
+
+| 段 | 数值 |
+|---|---|
+| 翻译往返(在线,热) | 134–181 ms |
+| 翻译往返(首次,未预热) | 771 ms → 预热后 **110 ms** |
+| 定稿 → 上屏(热) | 20–75 ms |
+| 淡入(默认 0.18 s) | 视觉 +180 ms |
+| 就绪队列排空 | 每句 20–38 ms |
+| 积压尾部(五句乱序) | 736 ms(优化前 1218 ms) |
+
+不可控:ASR 定稿延迟(框架的停顿判据)、网络 RTT。
+
+---
+
+## 11. 已知限制
+
+1. **最低 macOS 27.0**(`SpeechTranscriber` 的稳定接口)。
+2. **ad-hoc 签名**,每次重建会重新询问权限;跨机分发需右键 → 打开。
+3. **在线翻译会离开本机**:译文文本发往公共接口,无 SLA、有频率限制;隐私敏感内容请切「本地」。
+4. **端上语言包在部分系统上拿不到**(`prepareTranslation()` 返回成功却不下载),故保留在线通道;
+   两种方式二选一,不会自动降级。
+5. **模型无法由 App 删除**(系统资产、SIP 保护),设置页只提供指路。
+6. **保序队列会有最坏 1.2 s 的"先原文后译文"**。
+7. **双语时一屏最多 5–6 行**,积压超过 3 句整体降到 75% 不透明度作为提示。
+
+---
+
+## 12. 目录
+
+```
+Sources/RTCore/       采集、识别、翻译(RTCore,无 UI 依赖)
+Sources/RTCapApp/     界面、队列、浮层、样式、落盘、模型管理
+Resources/            Info.plist、AppIcon.icns
+docs/                 本文件、spec.html(方案详解)、windows-port.md(移植评估)
+verify-*.sh           12 个验收脚本
+build.sh / package.sh 构建与打包
+icon.swift            图标生成(字标「译」)
+```
+
+---
+
+## 13. 一句话总结
+
+它的难点不在"调通 API",而在三件事:**打断时别重复、快语速下别乱序、长句时别挡住画面**。
+本仓库的验收脚本,大部分是为这三件事写的。
+
+
+---
+
+## 14. 2026-12-27 全链路验证后的加固 + 设置页「验证」
+
+依据：《全链路验证结果与修改提示词.md》第六节。改动只涉及 `Sources/RTCapApp`、`verify-*.sh` 与文档；不动 `识别模型/`、`翻译模型/`、`Package.swift`、RTCore 与任何旧配置键。
+
+### 14.1 修掉的 8 个问题
+
+| # | 问题 | 做法 | 证据 |
+|---|---|---|---|
+| 1 | 落盘历史与内存不一致 + 重复行（P0） | `SubtitleLog.append` 返回行号（`Cue.logRow`）；回填/补翻/重复定稿拿到更完整译文时统一走 `updateCueTarget` → 内存 + 磁盘同步改；碎句改写合并走 `replaceRow`。判重从「仅上一条」扩到「最近 3 条 + 12s 时间窗」（`recentCommits` / `isRecentCommitted`），A→B→A 不再落两条 | `RTCAP_CUEPROBE` 探针 s1–s5 + final 全 true |
+| 2 | 高负载重复拉起 llama-server（P1） | `LocalLLMTranslator.portReady` 超时 2s→5s、`probeHealthy` 重试 2 次；`ensureServer` 探活不通先 TCP 探测 `portListening`，端口已有人听 → 等 `/health` 就绪并复用（日志「复用已有服务」）；自己拉起的进程 120s 未就绪或提前退出 → `terminateSpawned` 清掉并记原因 | 日志 `llm: 复用已有服务` / `llm: 清理本次拉起的 llama-server` |
+| 3 | 同句请求不合并、并发堆积（P1） | `LocalLLMTranslator` 加 in-flight 合并（按文本；本实例已绑定模型与语言对）+ 并发闸门 `LLMGate`（`RTCAP_LLM_MAX_INFLIGHT`，默认 1，可配 1–2）；`maybeCompleteOnScreen` 已有完整译文时不再补翻、每句最多 1 次（`completionTries < 1`，新句号 / 清屏清零）；`RTCAP_SIM_TRANSFORMER_MS > 0` 时只睡不打真实服务、不读写缓存 | `RTCAP_LLMPROBE`：同文本 6 路并发 `requests=1`、缓存命中 `requests=0`、sim 200ms `requests=0` |
+| 4 | 0.8B 时间/数字译错（P1） | `LocalLLMTranslator.systemPrompt` 明确时间/数字/货币必须原样保留或等价表达（3:30 可写 3:30 或 三点半，不得省「半」）；返回后 `numberMismatch(source:translation:)` 确定性校验（规则见函数注释）→ 不通过用 `strictPrompt` 重试 1 次 → 仍失败写 `llm: 数字校验重试后仍未通过` 日志。默认模型仍是 0.8B | 回放 8.18s 英文：3:30 → 「三点半」 |
+| 5 | auto_fallback 超时瞬间闪原文（P1） | `advanceQueue` 等译文超时（1.5s）后，`auto_fallback` / `fallback_only` 不直接上原文：`engine.machineFallback(text, timeout: 0.8)` 先走兜底机翻（本地 ~70ms、在线 ~650ms），拿到译文再上屏；兜底也失败才退回原文占位并打日志（`queue: #n 兜底机翻也失败…`）。`transformer` 模式保持原样 | 回放 auto_fallback + 2000ms：`translated=0` 0 次、`先用原文` 0 次 |
+| 6 | 0.5s 块碎句 + A→B→A 重复（P2） | `commitCurrent`：上一条是同一句的短片段（同一句号，或上一条 ≤24 字且是这句的前缀/续写 `isShortPrefixRewrite`）→ 整行替换上一条（`replaceRow`）；判重窗口扩到最近 3 条 | `RTCAP_CUEPROBE` s2 / s3 / s4 |
+| 7 | 验证脚本抗负载（P2） | `runModeProbe` 阶段 2 改用模拟延迟 100ms（模拟路径不打真实服务），`verify-model-modes.sh` 不再依赖真实服务快慢；`verify-transition.sh` 像素断言阈值 ≥3→≥1（日志层 `n_inter ≥3` 不变） | 两套脚本重跑全绿 |
+| 8 | 旧注释过时（P2） | `AppModel.swift` 里「端侧语言包装不上」相关 3 处注释按实测更正（只改注释，不改逻辑）：语言包已装好时端侧 TranslationSession 可用（68–75ms），过时的是 App 内触发下载这条路径 | — |
+
+### 14.2 新增：设置窗口独立「验证」页（历史：2026-12-27 晚已改为「体验验证」，现状见 §15；旧键 `verifyModeEnabled` / `verifySelectedSteps` / `verifySimTransformerMs` 不再使用但保留）
+
+- `SettingsPane` 新增 `.verify`（label「验证」，symbol `checkmark.seal`，排在「模型」之后）；**主窗口不加任何切换栏**。
+- 逻辑在 `Sources/RTCapApp/VerifyPane.swift`（`VerifyCenter` + `VerifyPaneView`），`Views.swift` 只加最小接入。
+- 顶部区块「验证」：总开关「启用验证模式」（默认关，关着时运行按钮不可用）、「全选 / 全不选」、「运行全链路验证」↔「停止」、「复制报告」（结果汇总文本写剪贴板）、结果摘要「通过 x / y（跳过 k）· 总耗时 · 最近一次时间」。
+- 11 个步骤卡片（步骤名 + 一句说明 + 独立勾选 + 「单独运行」+ 状态徽标「未运行/运行中/通过/失败/跳过」+ 耗时 + 失败原因）：
+  1. 启动准备（模型文件检查、翻译通道探活 / 预热）
+  2. 音频输入（系统声音 / 测试音频文件，可「选择文件…」「清除」）
+  3. 识别（复用「模型」页当前识别模型；正在实时识别时不打扰）
+  4. 断句与端点（直接调 AppModel 的判据：标点切句、sentence fusion、静音 2.2s、句末阈值（动态）、最长 14s）
+  5. 预览翻译（partial 前缀走一次 `engine.translate`）
+  6. 定稿翻译（复用当前翻译模型 + 兜底通道；可填「模拟 Transformer 延迟」ms，默认 2000；只在本步临时生效，结束恢复 sim 与自动兜底状态机）
+  7. 队列与上屏（核对 3 / 0.75 / 1.5s / 0.8s 常量 + 合成保序队列 + 当前积压）
+  8. 字幕浮层（预览浮层：显示 → 到时清屏；正在翻译时不触发）
+  9. 停留与清屏（`SubtitleStyle.autoHoldSeconds` 公式 + `holdSeconds` 当前模式）
+  10. 历史与落盘（逐行核对 `cues[].logRow` ↔ `SubtitleLog.snapshot()`；磁盘行数一致；无原文占位行）
+  11. 朗读（默认关；开了才试听）
+- 行为：全部开关默认关闭；「运行全链路验证」顺序执行已勾选步骤，未勾选的标「跳过」并用内置模拟数据跨过（`VerifyCenter.Demo`）；「单独运行」只跑该步；每步结果写日志（前缀 `verify:`）；失败带原因；不停止采集、不改模型选择。
+- 持久化（**全新键**，不动旧键）：`verifyModeEnabled`（Bool，默认 false）、`verifySelectedSteps`（逗号分隔 rawValue）、`verifyAudioPath`（String）、`verifySimTransformerMs`（Int，默认 2000）、`verifyLastSummary`（String）。
+
+### 14.3 新验收探针（仅验收用，默认不触发）
+
+| 键 | 作用 | 日志前缀 |
+|---|---|---|
+| `RTCAP_VERIFYPROBE=YES` | 不开界面走「验证」页体验验证同一套代码：`verify.runAll(model:)` 5 项（识别/断句/端点/递进翻译/定稿翻译）→ 打印 `all / step N 名称 状态 毫秒 detail / verdict / report / done`（§15） | `verifyprobe:` |
+| `RTCAP_CUEPROBE=YES` | 落盘一致 / 最近 3 条判重 / 短句改写合并 / 迟到回填同步 | `cueprobe:` |
+| `RTCAP_LLMPROBE=YES` | in-flight 合并（6 路同文本 → 1 请求）、缓存命中、模拟延迟不打服务、闸门串行 | `llmprobe:` |
+
+---
+
+## 15. 2026-12-27 第三版：设置精简（4 页签）+ 字幕自动样式 + 液态玻璃 + 体验验证
+
+依据：《设置精简与验证改版-修改方案.md》。前四文档已完成，不动；过渡相关在本节先按「老句上移」保留，**同日第四版按用户设计截图已改回「原地交叉淡化」并重排四页，见 §16**（以 §16 为准）。
+
+### 15.1 设置窗口 4 个自绘纯文字页签
+
+- `SettingsPane`：`general` 通用 / `subtitles` 字幕 / `models` 模型 / `verify` 验证（原 `.speech` 删除，语音并入通用）。顶部分段 Picker 改成自绘纯文字页签 `settingsTabs`（`Color.primary.opacity(0.07)` 底 + `0.12` 描边，选中 `0.14` + 加粗；**不用系统玻璃/材质**）；主窗口仍无切换栏，设置是独立窗口。
+- 通用：状态圆点（系统音频 / 语音识别 / 翻译）+ 快速开关（字幕 / 语音）+ 语音（音色 / 语速 / 音量 / 试听）+ 折叠「高级」（翻译方式 本地/在线、兜底机翻语言包状态、最近错误）。删掉 当前通道 / 语言对 / 脚注 / 在线延迟。
+- 字幕：预览卡 + 显示译文 / 显示原文 + 折叠「外观」（背景类型 毛玻璃/液态玻璃/无背景、背景不透明度（kind≠none）、模糊强度（仅毛玻璃）、圆角）+ 折叠「停留与切换」 + 折叠「浮层位置与行为」（含折叠「位置微调」）+ 折叠「样式预设」。**删掉**字号 / 行距 / 字重 / 字体 / 原文比例 / 译文颜色 / 原文颜色 / 颜色深浅 / 厚度 / 背景颜色 / 动态行数 / 最大行数 / 自动设置 / 外观 等控件。
+
+### 15.2 字幕自动样式与背景三分支（`SubtitleStyle.swift` / `SubtitleOverlay.swift`）
+
+| 项 | 2026-12-27 起 |
+|---|---|
+| 字号 | `clamp(round(屏宽/56), 20, 36)`（1470 → 26、1920 → 34、2560 → 36）；`SubtitleMetrics` 与 `SubtitleBlockView` 全部按 `screenWidth` 算同一个值 |
+| 行距 | `0.15 × 字号`（26 → 3.9） |
+| 字重 / 字体 | 系统字体 + Medium(5) |
+| 颜色 | 译文纯白；原文 / 未定稿灰 = 白 75%（`autoSourceColor`） |
+| 行数 | 不限行（`lineLimit(nil)`，动态行数固定开） |
+| 背景类型 | `blur` 毛玻璃（`materialFor(effectiveMaterial)` + 黑 overlay `effectiveOverlayAlpha`，沿用 `blurAmount`→材质档位）；`liquidGlass` 液态玻璃（`shape.fill(Color.clear).glassEffect(.regular.tint(Color.black.opacity(0.55 * backgroundOpacity)), in: shape)`，系统 Liquid Glass，不自绘高光/渐变）；`none` 无背景（透明 + 8 向 `radius:0` 黑 `.shadow` 描边，宽 `max(1.2, 字号×0.06)`） |
+| 旧配置 | `"kind":"solid"` → 解码为 `liquidGlass`；未知 → `blur`；旧字段照常解码、不报错、不参与渲染 |
+| 预览卡 | 与浮层同一套 `fixedBox(screenWidth:)` / `SubtitleBlockView`，屏宽取 `NSScreen.main?.frame.width ?? 1470` |
+
+实机截图（隔离副本，`com.realtimecap.desktop.doc5`）：毛玻璃/液态玻璃/无背景三种在透明无边框 NSPanel 上都正常渲染（液态玻璃有底块，非透明；`solid` 旧配置渲染结果与 `liquidGlass` 字节一致且原文件未被改写）；无背景可见黑描边、无重影。
+
+### 15.3 「验证」页 = 体验验证（`VerifyPane.swift` 重写）
+
+- 界面：一处「开始检查」↔「停止」+ 上次检查时间；5 行依次 未测 → 检查中… → 正常/注意/异常 + 一句结果 + 需要时一句建议 + 毫秒；底部一行总评（「体验正常，可以放心用」/「有 N 项需要注意：…」/「有 N 项异常：…」）。**删掉**：勾选步骤、单独运行、运行全链路验证、复制报告、模拟 Transformer 延迟、报告文本块。
+- 5 项：1 识别（测试音频 `verifyAudioPath` 按 0.1s 块匀速喂 `LocalASRBackend`；正在监听时不打扰只读最近一句；系统识别给出「配置检查通过」）→ 2 断句（按句末标点粗切，英文句号仅在后接空白/引号收尾/文末时切；<4 字为碎句给建议）→ 3 端点（`verifyEndpointSnapshot` 4 判据 + 尾静音/句末阈值/单句最长）→ 4 递进翻译（`AppModel.progressiveLatencyMs`：从这句开口 `cueStartedAt` 到第一份灰色渐进译文上屏；监听中说了还没任何译文 → 异常；未监听 → 注意）→ 5 定稿翻译（最近 3 条 `cues` 判空/占位/语言对/`LocalLLMTranslator.numberMismatch`；无历史则当场 `engine.translate(Demo.source)` 一次，auto_fallback 下先 `resetSwitch()` 结束恢复）。
+- `AppModel` 新增最小状态：`@Published private(set) var progressiveLatencyMs`、`progressiveRecorded`（新句重置；占位译文首次上屏 / 缓存命中首次标灰时记录），不改原有状态机与默认值。
+- 探针 `RTCAP_VERIFYPROBE=YES`：走同一 `runAll`；输出 `verifyprobe: all running=… elapsed=… summary=…` / `verifyprobe: step N 名称 状态 毫秒 detail=…` / `verifyprobe: verdict=…` / `verifyprobe: report len=… text=…` / `verifyprobe: done`；画面日志 `verify:` 前缀。实测（隔离副本，transformer 无音频）：正常 2 · 注意 3（识别/断句/递进）· 异常 0；带 `/tmp/rt_dev/en16k.wav`：识别 90 字 16.9s → 断句 2 句完整 → 定稿 311ms 译文正确。
+
+### 15.4 本轮回归实测
+
+| 脚本 | 结果 |
+|---|---|
+| `verify-settings.sh` | 32/32（断言 `bgKind` 由 `solid` 改为 `liquidGlass`；旧 fontSize/STKaiti/weight/sourceScale/lineSpacing 字段仍写入、断言不变） |
+| `verify-display.sh` | 13/13 |
+| `verify-lines.sh` | 9/9 |
+| `verify-position.sh` | 8/8 |
+| `verify-hold.sh` | 13/13 |
+| `verify-model-modes.sh` | 31 PASS 全过 |
+| `verify-transition.sh` | 106/106（§15 当时的老句上移版；第四版已改回交叉淡化并重写为 91 项，见 §16） |
+
+---
+
+## 16. 2026-12-27 第四版：按设计截图重排设置四页 + 过渡改回「原地交叉淡化」
+
+依据：用户提供的设置页设计截图（「设置页面按这个改」），与《设置精简与验证改版》§2.1 一致。动效与设置页冲突处以本节为准。
+
+### 16.1 设置四页（按截图）
+
+- **通用**：状态一行（`● 系统音频  ● 语音识别  ● 翻译`，右侧「打开系统设置」仅在缺权限/识别有问题时出现）；快速开关（字幕 / 语音）；语音（音色 自动（推荐）/ 语速 / 音量 / `试听` 右置）；脚注「兜底机翻（本地 / 在线）与语言包设置已移到「模型」页。」。**删除「高级」折叠**。
+- **字幕**：预览 → 显示译文 / 显示原文 → **外观**（直接展开的 Section：背景类型 毛玻璃/液态玻璃/无背景、背景不透明度、模糊强度（仅毛玻璃）、圆角 + 脚注「字号、行距、字重、字体、文字颜色随屏幕与背景自动决定（不可调）。「模糊强度」仅毛玻璃可用；选无背景时文字自动加黑色描边。」）→ **停留与切换**（消失时间 自动/固定（固定时出现「停留」秒数滑块）、切换方式 直接切换/交叉淡化、过渡时长 0.08–1.00 默认 0.30s + 脚注「交叉淡化：换句时新块原地淡入、老块原地淡出，只变透明度，块不移动。」）→ **浮层位置与行为**（锚点九宫格、自动字幕宽度、最大宽度（自动宽度时置灰）、鼠标穿透、始终置于最前、覆盖菜单栏与 Dock、`位置微调 ›` 折叠行右侧摘要 `格内水平 XX% · 垂直 XX%`、`预览浮层` 按钮右置）→ **样式预设**（折叠默认收起）。**删除**：保留上一句、新句淡入时长、老句淡出时长、外观/停留/位置三个折叠（改为直接展开）。
+- **模型**：`运行模式` 段（原有控件不变：运行模式分段、按模式显示的识别/翻译 Picker、延迟阈值、当前）+ 新增段 **「兜底机翻（从通用页移来）」**（翻译方式 本地/在线 + 说明；`兜底机翻语言包` 行显示 `英语(美国) → 中文(简体) · 已就绪/状态`，本地时下方保留语言包下载行，最近错误红字）+ `模型文件（本机 · 只读）` 原样。
+- **验证**（`VerifyPane.swift` 视图重写，逻辑不变；**同日第五版已改为「过程验证」，见 §17**）：标题行左侧「体验验证 / 检查从听到 → 看懂，每一步是否正常」、右侧 `开始检查`（运行中 `停止`，borderedProminent）；5 行卡片（状态点 + 名称 88pt + 结果/建议 + 右侧状态字：正常绿 / 注意橙 / 异常红 / 未测灰）；卡片下 `测试音频 未选择 / 选择文件… / 清除` 行；总评（`● 体验正常，可以放心用` / `有 N 项需要注意：…` / `有 N 项异常：…`）；脚注「只看体验：识别、断句、端点、递进翻译、定稿翻译。没有勾选步骤 / 复制报告 / 模拟延迟。」。
+
+### 16.2 过渡：改回原地交叉淡化（`SubtitleOverlay.swift` / `AppModel.swift` / `SubtitleStyle.swift`）
+
+- `TransitionStyle.Mode.fade.label` = **交叉淡化**（配置 rawValue 仍 `fade`）。
+- `SubtitleStageView`：老块用与当前块同一套 `frame(spec, canvas:)`（同一九宫格锚点）定位，去掉「老块贴当前块顶边 + 8pt」的上移布局。
+- `SubtitleOverlayController.reconcile` 换句分支：新块 `currentAlpha=0 → 1`、`curFadeStart=now`、`curFadeDur=duration`；老块（切换前 `stage.current` 冻结快照）`outgoingAlpha=1 → 0`、`oldFadeStart=now`、`oldFadeDur=duration`（同一 `transition.duration`）；淡出结束 `clearOutgoing`。删除：老句保持 `oldHoldUntil`、`syncOldWithModel`（老块冻结不更新）、`oldFitsAbove` 上让、`keepPrevious` 分支、`oldFrameInScreen` 上移矩形（改为 `blockRectInScreen(old)`）。
+- 同句更新分支只换 `stage.current`，不再顶老块、不再刷新老块文字。
+- 清屏：当前块 + 正在淡出的老块一起按 `duration` 淡出（保留）。
+- `runAnimProbe` 阶段改为 10 个：`firstShow / sameGrow / sameProvisional / nextSentence / rapid（0.1s×3） / clear（新句上来 0.10s 就清屏） / cut / restore / preview / done`；日志格式仍 `animprobe: f= t= kind= blocks= cur{...} old{...} oldphase= rem=`（`oldphase` 只有 `none/fade`）。
+- 未动：RTCore、模型权重、UserDefaults 旧键、`hold.keepPrevious` / `transition.oldFadeDuration` 解码写回（不参与渲染）。
+
+### 16.3 验证（2026-12-27 第四版）
+
+| 项目 | 结果 |
+|---|---|
+| `./build.sh` | 通过（12.9s） |
+| 设置四页截图（隔离副本 `com.realtimecap.desktop.doc5`，4 页 + 字幕页滚动） | 通用：状态一行/快速开关/语音（试听右置）/脚注已移到模型页；字幕：外观/停留与切换/浮层位置与行为 直接展开，控件只剩清单项，含交叉淡化脚注与 `位置微调 › 格内水平 50% · 垂直 50%`；模型：`运行模式` + `兜底机翻（从通用页移来）`（翻译方式 本地/在线、`兜底机翻语言包 英语(美国) → 中文(简体)`）+ 模型文件；验证：标题行右置「开始检查」、5 行卡片 + 状态列 |
+| `verify-transition.sh`（重写为交叉淡化验收） | **91 PASS / 0 FAIL**（日志逐帧 50+ 项 + 截图像素逐帧约 40 项；新块 0→1 单调、老块 1→0 单调、同帧双中间帧 ≥2、两块 rect 全程不变、老块=切换前快照、淡入 0.30s / 淡出 0.30s、rapid 3 次 switch 均 ≤2 块、clear 两块同淡 0.30s、cut 无中间帧、首次/预览只淡入、圆角裁剪） |
+| `verify-settings.sh` | 32/32 |
+| `verify-display.sh` | 13/13 |
+| `verify-lines.sh` | 9/9 |
+| `verify-position.sh` | 8/8 |
+| `verify-hold.sh` | 13/13（prev/cur 计数沿用；keepPrevious 不再影响浮层渲染） |
+| `verify-model-modes.sh` | 31 PASS |
+
+---
+
+## 17. 2026-12-27 第五版：「验证」页改为「过程验证」（ProcessVerifier）
+
+依据：《设置改版-交接文档.md》+ 预览图 ④。用户原话：「验证应该是去检查识别、断句、端点、递进翻译、定稿翻译的正确……在整个翻译过程中进行过程验证……中间翻译的时候有什么小瑕疵，经过验证之后搞翻译的结果就是最完美的状态」。**不是**问题检测页 / 验收工具。
+
+### 17.1 新增 `Sources/RTCapApp/ProcessVerifier.swift`
+
+- `ProcessVerdict`：`action: .ok / .fixed(String) / .deferUntilNextBlock(String) / .reject(String)`，可选 `output: String?`（修正后的文本）。
+- `CorrectionRecord { id, time, stage, text }`；`ProcessVerificationLog`（@MainActor, ObservableObject）：`enabled`（UserDefaults `processVerificationEnabled`，默认 true；改时写盘 + 日志）、`checkedCount`（已校验句）、`fixedCount`（自动修正处）、`recent`（最近 10 条，新在前）；`suspendedForProbe`（旧探针实例临时挂起，不改开关不落盘）；`record(stage:text:fixed:)`、`resetForProbe()`。
+- `ProcessVerifier` 五个环节（阈值集中常量：`minSentenceChars=4`、`repeatRunLimit=6`、`repeatUnitRepeats=3`、`endpointSilence=2.2`、`endpointWaitExtra=0.6`、`maxCueAge=14`、`progressiveMinLengthRatio=0.15`、`progressiveMaxLengthRatio=4.0`、`finalMinLengthRatio=0.12`、`languageCheckMinChars=8`）：
+  | 环节 | 校验 | 修正 |
+  |---|---|---|
+  | 识别 `verifyRecognition` | 空 / 乱码（异常符号占比 >40%）/ 语言与识别语言不符 / 重复循环（同字符连续 ≥6 或短片段连续 ≥3 次） | 重复循环折叠为一份（`output` 返回修正文本，记录「重复循环「…」→ 已去掉重复尾段」）；空/乱码/语言不符 → `reject`（丢弃这段） |
+  | 断句 `verifySegmentation` | 碎句（有效字数 <4 且无句末标点）；两句粘连（按标点切 ≥2 句） | 碎句 `deferUntilNextBlock`（暂不定稿，并到下一块）；粘连 `fixed(output=按 \n 拆开)` → 逐句入队 |
+  | 端点 `verifyEndpoint` | 没标点刚过 2.2s 静音阈值（2.2–2.8s）→ 过早；>14s → 超长强切 | 过早：`deferUntilNextBlock` 多等 0.6s（每句只拦一次）；超长：照旧强切，只 `record(fixed:false)` 标记 |
+  | 递进翻译 `verifyProgressive` | 空 / 照抄原文 / 目标语言不对 / 源文有数字草稿没有 / 长度比 <0.15 或 >4 | `reject` → 该帧不上屏（保留上一帧 / 原文占位），不写缓存；记录「渐进译文…→ 已压回、等定稿」（同句同因只记一次） |
+  | 定稿翻译 `verifyFinalTranslation` | 空 / 照抄 / 目标语言不对 / 数字漏了（中文目标复用 `LocalLLMTranslator.numberMismatch`，压成「数字 3:30 漏了」）/ 疑似漏译（<12% 长度）/ 译文重复 | 返 `fixed`/`reject` 原因；真正修复在 `AppModel.processVerifiedFinal`：① 重试一次（`engine.translate`）→ ② 兜底机翻（`engine.machineFallback`，0.9s）→ ③ 取校验后最好的结果上屏 / 都不行返回原文（调用方判不可用 → 队列「原文上屏 + 降级」，绝不空白）。记录「…→ 已重译补全 / 已用兜底机翻补全 / 仍不达标取当前最好结果上屏 / 无法修正，保留原文并标「降级」」 |
+
+### 17.2 AppModel 接入（只在现有链路输出处加调用；关掉开关 = 完全原样）
+
+- `let processVerification = ProcessVerificationLog()`；`handle(.result)` 入口 `applyProcessRecognition`（去重/丢弃）；`enqueueSettled` 顶 `processSegGate`（碎句 defer / 粘连拆分）；`tickEndpoint` 判停前 `verifyEndpoint`（defer 一次 / 超长标记，`endpointWaitLogged/endpointLongLogged` 每句重置）；`requestTranslation`：`final` → `processVerifiedFinal`，非 final → `processProgressiveGate`（`reject` 则 `translated=""` 不上屏不缓存）；`finishTranslate` 补翻结果也过 `processVerifiedFinal(countChecked:false)`。
+- 探针实例保护：除 `RTCAP_PROCPROBE` 外，带任何旧探针键（`RTCAP_ANIMPROBE / FEEDWAV / VERIFYPROBE / HOLDPROBE …` 一长串）启动时 `suspendedForProbe = true` → 旧探针断言「原流程逐字一致」不受影响。
+
+### 17.3 设置「验证」页（`VerifyPaneView` 重写；旧 `VerifyCenter` 5 步 + `RTCAP_VERIFYPROBE` 保留只给探针）
+
+`过程验证` 标题 + 副标题「翻译全程逐环节校验，发现小瑕疵当场修正，保证定稿是最完美的状态」+ 右上 `开启/关闭` 开关（`proc.enabled`）；统计卡 `已校验 N 句` / `自动修正 N 处`（>0 绿色）；`最近修正` 卡（阶段彩色徽标 定稿翻译蓝 / 递进翻译靛 / 断句青 / 端点橙 / 识别青 + 人话 + `HH:mm:ss`，最多 10 条；空时「还没有需要修正的地方 —— 过程验证正在后台盯着」）；脚注两行「关掉开关 = 完全按原流程直出，不做任何拦截修正。」「没有「开始检查 / 检测列表 / 复制报告」—— 验证是翻译过程的一部分，不是工具。」。**没有**开始检查 / 检测列表 / 勾选 / 复制报告 / 模拟延迟。
+
+### 17.4 验证（第五版）
+
+- 新增 `verify-process.sh`（独立副本 `com.realtimecap.desktop.proctest`，`RTCAP_PROCPROBE=YES`）：**25 PASS / 0 FAIL**（4 种瑕疵被修好：识别重复 8→2 字「哈哈」、2 字碎句 deferred、递进语言不对 gateBlocked=1、定稿数字 3:30 漏了→重译补全/兜底机翻补全/降级 toSource=1；关掉开关 recogSame=1 segDeferred=0 progBlocked=0 finalSame=1 fixed=0 checked=0；统计 checked=2 fixed=4 recent=4）。
+- 过程验证页截图（隔离副本，`RTCAP_PROCPROBE + OPENSETTINGS`）：显示 已校验 2 句 / 自动修正 4 处（绿）/ 最近修正 4 条（定稿翻译 数字 3:30 漏了 → 已重译补全 · 递进翻译 渐进译文语言不对（目标是中文，结果不是中文）→ 已压回、等定稿 · 断句 2 字碎句「好的」→ 已并到下一句 · 识别 重复循环「哈哈哈哈哈哈…」→ 已去掉重复尾段）+ 两行脚注。
+- 回归：`verify-settings` 32/32、`verify-display` 13/13、`verify-lines` 9/9、`verify-position` 8/8、`verify-hold` 13/13、`verify-model-modes` 31 PASS、`verify-transition` 91/91（旧探针在过程验证挂起下逐字一致）。
+- 文档：`docs/program.md`、`docs/spec.html`、`docs/change-checklist.md`、`实时翻译方案.md` 同步。
+
+
+---
+
+## 18. 过程验证第二层：Transformer 复核（2026-12-28，版本 0.1.1）
+
+依据《过程验证-Transformer复核方案.md》（v2，已确认口径）。第一层规则（§17 `ProcessVerifier`）定稿后「有疑点」的译文，复用当前翻译侧的同一个本机 Transformer 模型（`LocalLLMTranslator` / 同一个 llama-server）在翻译空闲空档旁路异步复核：没问题只回 `OK`；有修改回一条完整修正译文，经规则二次校验通过才原位换字；任何失败都只记日志、屏幕原样不动。
+
+### 18.1 新增 `Sources/RTCapApp/ProcessReviewer.swift`
+
+- `@MainActor final class ProcessReviewer`：`Request { source, translation, sentenceID, revision, ruleFlagged, index }`、`ParsedReply { passed / correction(String) / unusable(String) }`。
+- 阈值（`static let`，方案 §14 默认口径）：`longSourceChars=32`、`longSourceWords=12`、`sampleEvery=5`、`idleWaitLimit=0.5`、`idlePollInterval=0.05`、`timeoutSmall=1.5`、`timeoutBig=3.0`、`adoptMinRatio=0.5`、`adoptMaxRatio=2.0`。
+- 触发规则 `shouldReview(source:translation:ruleFlagged:index:)`：空 / 原文占位不送；规则曾不通过/被修过 → 送；原文或译文含数字 → 送；长句（字符 ≥32 或词 ≥12）→ 送；首词之后有专名（`[A-Z][a-z]{2,}`，`I'm` 不算）→ 送；`index % 5 == 0`（index 从 1 起）抽样送。
+- 回复解析 `parseReply(raw)`：`LocalLLMTranslator.clean` 后字母归一化 == `ok` → `passed`；≤6 字符且以 `ok` 开头 → `passed`；空 → `unusable("空回复")`；`looksLikeExplanation`（没有问题 / 无需修改 / 建议改为 / 译文：/ 原文：/ 漏译了 / 翻译正确… 或 OK 开头长句）→ `unusable("像解释不像译文")`；否则 `correction(text)`。
+- 二次校验 `validateCorrection`：非空、≠原译文、非解释、长度比 0.5–2.0、`ProcessVerifier.verifyFinalTranslation == .ok`。
+- 调度：`consider` → `start`（新句顶掉在途旧复核）→ 等翻译空闲（50ms 轮询，累计 ≥0.5s → `onGiveUp("翻译正忙，空档不足 → 跳过这次复核")`）→ `runWithTimeout`（0.8B 1.5s / 4B 3.0s，跟随 `mtTransformerModel`）→ `handle`（pass / adopt / reject / giveup）；令牌校验 `Task.isCancelled + activeID + canRun()`，不符即丢弃。
+- 依赖闭包（`AppModel.installProcessReviewerWiring` 注入）：`canRun / isTranslatorBusy / modelIsSmall / currentTargetLocale / invoke / onPass / onAdopt / onReject / onGiveUp`；`cancelActive(reason:)` 写日志 `procverify: Transformer 复核 · 取消在途复核（原因）`；`resetStateForProbe()`。
+- 文件末尾 `extension AppModel { runReviewProbe() }`：`RTCAP_REVIEWPROBE=YES` 8 步探针。
+
+### 18.2 `LocalLLMTranslator` 复核接口（不改翻译/缓存/单飞/闸门语义）
+
+- `ReviewError { simMode / notReady(String) / empty }`；`reviewSystemPrompt(target:)`（「你是实时字幕翻译的质检员…没有问题只回复：OK。有问题只回复修正后的完整<目标语言>译文…」）、`reviewUserMessage(source:translation:)`（`原文：…\n译文：…`）。
+- `review(source:translation:) async throws -> (raw, ms)`：模拟延迟（`RTCAP_SIM_TRANSFORMER_MS > 0`）抛 `simMode`；`/health` 1s 单次探活失败抛 `notReady`（**不调 ensureServer，绝不为复核拉起 llama-server**）；`call(temperature: 0.0, maxTokens: min(256, max(96, 译文长×2+48)))`；**不走** `cacheLookup/cacheStore`、`flights` 单飞、`gate` 并发闸门，不计 `transformerLatencyMs / lastRoute / mtSwitch`。
+- 翻译优先信号：`runOnce` 真实分支在 `bumpBusy(1)` 前 `fireTranslationStart()`（`onTranslationStart` 钩子 → AppModel `cancelActive("翻译请求开始")`）；`translationBusy`（runOnce 真实分支 +1/-1）供 `isTranslatorBusy` 查询。`configure` / `selectTranslateModel` 重建 `llm` 时重挂钩子。
+- `call(...)` 新增可选参数 `temperature: Double = 0.2, maxTokens: Int = 96`（旧调用不变）。
+
+### 18.3 `AppModel` 接入
+
+- `TranslationEngine`：`isTranslating`（= `llm.translationBusy`）、`transformerRouteActive`（fallbackOnly→false；transformer→true；autoFallback→`mtSwitch.phase != .fallback`）、`probeForceTransformerInactive`（探针）、`setTranslationStartHook(_:)`、`reviewTranslation(source:translation:)`。
+- `AppModel`：`processReviewer`、`reviewScheduledKeys`（"句号#版本" 去重，>256 清空，无句号不去重）、`reviewIndexCounter`；`installProcessReviewerWiring()`（init 里调用）；`reviewAllowedNow` = 总开关 && 二级开关 && `simulatedLatencyMs <= 0` && `engine.transformerRouteActive`；`scheduleTranslationReview(...)`；`adoptReviewedTranslation(...)`（当前句 / 上一句原位换字 + `cues` 同 sentenceID + `SubtitleLog.updateCueTarget`；不动 hold / 淡入淡出 / 计时）。
+- 挂点：`requestTranslation(final:)` 定稿分支 `processVerifiedFinal` 之后、`completePending` 之前（译文可用时）；`finishTranslate` 补翻成功处 `backfillHistory` 之前；`processVerifiedFinal` 返回值加 `flagged: Bool`（第一层规则曾不通过 / 被修过 → 送复核的依据；旧 `.text / .elapsed` 访问不变）。
+- 回调：`onPass` → `countReviewed` + 日志 `通过 #id（Nms）`；`onAdopt` → `countReviewed + countAdopted` + 记录 `[Transformer 复核] 定稿译文经复核已修正（a→b 字）→ 已原位换字` + 日志 `已采纳修正 #id（a→b 字，Nms）`（该句不在屏幕 / 历史时日志加说明）；`onReject` → `countReviewed` + 记录 `复核给出的修改未通过校验（原因）→ 已忽略，不改屏` + 日志 `修正未采纳 #id（原因）`；`onGiveUp` → 只日志 `跳过（原因）`，不进统计 / 最近修正。
+- 探针豁免：`RTCAP_REVIEWPROBE` 与 `RTCAP_PROCPROBE` 一样不挂起过程验证；新增 `RTCAP_REVIEWLIVE` 仅用于实机复核冒烟（`RTCAP_AUTOSTART + RTCAP_FEEDWAV + 过程验证/复核都开`），不设该键时行为与改造前逐字一致。`init` 里 `RTCAP_REVIEWPROBE` 分发 `runReviewProbe()`；探针辅助 `reviewProbeSetCurrent/Clear/AppendCue/CueTarget/ResetIndex`。
+
+### 18.4 `ProcessVerificationLog` 与设置「验证」页
+
+- 新增键 `processReviewEnabled`（默认 true → `reviewEnabled`，改时写盘 + 日志 `procverify: Transformer 复核开关 → 开/关`）；`isReviewActive = enabled && reviewEnabled && !suspendedForProbe`；`reviewedCount`（`countReviewed()`）、`adoptedCount`（`countAdopted()`）；`resetForProbe()` 一并清零。
+- `VerifyPaneView`：总开关下方新增「Transformer 复核」二级开关卡片（说明「复用当前 Transformer 翻译模型，翻译空闲时对疑点句旁路复核；有修正且通过校验才原位换字」；总开关关时卡片淡化 0.45 仍可预置）；统计卡在 已校验 / 自动修正 下加 `复核 N 句` / `采纳 N 处`（>0 绿）；阶段徽标加 `Transformer 复核`（紫 `.purple`）；脚注加一行「复核 / 采纳 = 复用当前 Transformer 翻译模型对疑点句做旁路复核（只在翻译空闲时发，不影响翻译延迟）。」
+
+### 18.5 验证（0.1.1）
+
+- 新增 `verify-review.sh`（独立副本 `com.realtimecap.desktop.reviewtest`，`RTCAP_REVIEWPROBE=YES`，预置 en-US→zh-Hans / 过程验证开 / 复核开 / `runMode=transformer`）：**14 PASS / 0 FAIL**（探针 8 步：`rules plain=0 sample5=1 flagged=1 digit=1 long=1 proper=1 contraction=0`；`parse ok=pass ok2=pass corr=corr(…) empty=unusable(空回复) explanation=unusable(像解释不像译文)`；桩回 OK `reviewed=1 adopted=0 recent=0`；桩回合法修正 `screen=1 history=1 adopted=1 recent=定稿译文经复核已修正（9→15 字）→ 已原位换字`；桩回法语非法修正 `targetUnchanged=1 adopted=0 recent=未通过校验（译文语言不对…）→ 已忽略，不改屏`；翻译忙 `skipped=1 calls=0 reviewedUnchanged=1`；慢复核被新句取消 `staleNotApplied=1 reviewedDelta=0 adoptedDelta=0`；四道门禁 `disabledCalls=0 subOffCalls=0 fallbackCalls=0 simCalls=0`；真模型冒烟 0.8B：好译文 `live good=pass`、漏 3:30 译文 `live bad=corr/reject`（与原译文相同 → 忽略，不改屏）；收尾 `done`；二级开关恢复为开）。
+- 实机隔离副本（`com.realtimecap.desktop.reviewlive`，`-runMode transformer -RTCAP_AUTOSTART YES -RTCAP_FEEDWAV en_test.wav -RTCAP_REVIEWLIVE YES`）：日志 `lat: #1 13ms / #2 14ms / #3 16ms` 未见拉高，`procverify: Transformer 复核 · 通过 #2（100ms）`、`修正未采纳 #3（与原译文相同）`、`取消在途复核（翻译请求开始）`、`通过 #4（131ms）`；无 `fallback:` 异常。
+- 回归：`verify-process` 25/25、`verify-settings` 32/32、`verify-display` 13/13、`verify-lines` 9/9、`verify-position` 8/8、`verify-hold` 13/13、`verify-model-modes` 31/31、`verify-transition` 91/91。
+- 验证页截图（隔离副本，`RTCAP_REVIEWPROBE + OPENSETTINGS`）：总开关下出现「Transformer 复核」卡片、统计 `已校验 0 句 / 自动修正 1 处 / 复核 2 句 / 采纳 0 处`、紫色徽标「Transformer 复核」一条「复核给出的修改未通过校验（与原译文相同）→ 已忽略，不改屏」、脚注三行。
+- 测试基建小修（不影响产品行为）：`verify-hold.sh` 日志小时正则改为 `\d+`（跨零点单数字小时 `[0:12:34]` 之前匹配不到）；`verify-transition.sh` 动效探针 clear 阶段改为等当前块淡入到 ≥0.15 再清屏（`overlay.probeCurrentAlpha`，替代固定 sleep 100ms，机器负载高时 reconcile 迟到的竞态）；像素「老块淡出持续 ≥0.15s」在只有 1 个中间采样帧时用「前帧→后帧」括号时长（≥0.15s）佐证（采样抖动兜底，仍需至少 1 个中间帧）。
+- 版本：`Resources/Info.plist` `CFBundleShortVersionString 0.1.1` / `CFBundleVersion 2`。
+

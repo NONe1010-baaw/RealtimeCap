@@ -1,0 +1,66 @@
+#!/bin/bash
+# 改动预检:跑验收脚本,输出影响面汇总。
+#
+#   ./preflight.sh          快检(6 个核心脚本,约 1.5 分钟)
+#   ./preflight.sh --full   全量(全部 verify-*.sh,约 5 分钟)
+#
+# 退出码 0 = 全部通过;非 0 = 有失败,按 docs/change-checklist.md 决定回退还是改断言。
+set -u
+
+cd "$(dirname "$0")" || exit 1
+MODE="${1:---quick}"
+
+QUICK=(verify-lines verify-hold verify-dup verify-queue verify-position verify-logfile)
+FULL=()
+for f in verify-*.sh; do
+  name="${f%.sh}"
+  case "$name" in
+    verify-model-remove) ;;   # 模型删除入口已撤,该脚本保留但不作为门禁
+    # 以下两个脚本断言的是"旧实现"的行为,语义已变,暂不作为门禁(见 docs/change-checklist.md):
+    #   loop —— 依赖"跨句 8 秒近似合并",该合并已停用(会误杀真句子),改由 repeat 的同段音频判据覆盖
+    #   near —— 同上,近似合并只在"同段音频"内生效,探针不构造 rangeEnd
+    # transition 已于 2026-12-27 重写为「字幕块交叉淡化」验收(独立副本 + 逐帧日志 + screencapture 截帧),重新进门禁
+    verify-loop|verify-near) ;;
+    *) FULL+=("$name") ;;
+  esac
+done
+
+if [ "$MODE" = "--full" ]; then
+  LIST=("${FULL[@]}")
+  TITLE="全量(${#LIST[@]} 个脚本)"
+else
+  LIST=("${QUICK[@]}")
+  TITLE="快检(${#LIST[@]} 个核心脚本)"
+fi
+
+echo "== 预检:$TITLE =="
+echo
+
+PASS=0; FAIL=0; FAILED_LIST=()
+printf "%-22s %-6s %-6s %-6s %s\n" "脚本" "结果" "通过" "失败" "耗时"
+for s in "${LIST[@]}"; do
+  [ -x "./$s.sh" ] || continue
+  start=$(date +%s)
+  ./"$s.sh" > "/tmp/preflight-$s.log" 2>&1
+  code=$?
+  elapsed=$(( $(date +%s) - start ))
+  p=$(grep -c "\[PASS\]" "/tmp/preflight-$s.log" 2>/dev/null); p=${p:-0}
+  f=$(grep -c "\[FAIL\]" "/tmp/preflight-$s.log" 2>/dev/null); f=${f:-0}
+  if [ "$code" = 0 ]; then
+    printf "%-22s %-6s %-6s %-6s %ss\n" "$s" "PASS" "$p" "$f" "$elapsed"
+    PASS=$((PASS+1))
+  else
+    printf "%-22s %-6s %-6s %-6s %ss\n" "$s" "FAIL" "$p" "$f" "$elapsed"
+    FAIL=$((FAIL+1)); FAILED_LIST+=("$s")
+  fi
+done
+
+echo
+if [ "$FAIL" = 0 ]; then
+  echo "结论:全部通过($PASS 个脚本)"
+  echo "仍需人工确认:采集链路、真机版面(宽高/底边零变化)、译文质量、连续重复"
+else
+  echo "结论:$FAIL 个脚本失败:${FAILED_LIST[*]}"
+  echo "按 docs/change-checklist.md 判定:queue/dup/lines/logfile 失败 → 直接回退"
+fi
+[ "$FAIL" = 0 ] || exit 1

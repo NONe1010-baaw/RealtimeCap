@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh_CN</string>
+	<key>CFBundleDisplayName</key>
+	<string>实时翻译</string>
+	<key>CFBundleExecutable</key>
+	<string>RealtimeCap</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.realtimecap.desktop</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>实时翻译</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.1</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>27.0</string>
+	<key>LSUIElement</key>
+	<false/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>实时翻译需要读取系统正在播放的声音,以便生成原文与译文字幕。音频仅在本机处理,不会上传。</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>RealtimeCap</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>如需翻译麦克风输入(面对面交流),需要访问麦克风。</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>在系统音频接口不可用时,作为备选路径读取系统声音以生成字幕。画面不会被录制或保存。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>实时翻译需要在本机将语音转换为文字,以便翻译成字幕。</string>
+</dict>
+</plist>
