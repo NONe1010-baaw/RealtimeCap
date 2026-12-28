@@ -238,7 +238,7 @@ final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     let kind: Kind
     let locale: String
     /// 采集时间轴的 0 点（第一个系统音频缓冲到达的时刻）。用来把本地音频时间换算回 App 的时间轴。
-    let clockStart: AppModel.AudioClockStart?
+    let clockStart: AudioClockStart?
     let onEvent: (ASREvent) -> Void
     /// 每个结果 event 的实测滞后（毫秒），自动兜底状态机用。
     let onLatency: (Double) -> Void
@@ -276,7 +276,7 @@ final class LocalASRBackend: ASRBackend, @unchecked Sendable {
 
     init(kind: Kind,
          locale: String,
-         clockStart: AppModel.AudioClockStart?,
+         clockStart: AudioClockStart?,
          onEvent: @escaping (ASREvent) -> Void,
          onLatency: @escaping (Double) -> Void) {
         self.kind = kind
