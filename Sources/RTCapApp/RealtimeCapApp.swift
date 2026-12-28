@@ -1,4 +1,13 @@
 import SwiftUI
+import RTCore
+import RTModel
+import RTASR
+import RTTranslation
+import RTStyle
+import RTVerify
+import RTPipeline
+import RTUI
+import RTProbes
 
 @main
 struct RealtimeCapApp: App {

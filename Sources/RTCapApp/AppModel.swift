@@ -5,6 +5,14 @@ import Foundation
 import RTCore
 import SwiftUI
 import Translation
+import RTModel
+import RTASR
+import RTTranslation
+import RTStyle
+import RTVerify
+import RTPipeline
+import RTUI
+import RTProbes
 
 // MARK: - 主模型（阶段 3 起：门面）
 //

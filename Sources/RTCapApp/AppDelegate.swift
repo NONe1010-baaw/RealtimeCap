@@ -1,4 +1,13 @@
 import AppKit
+import RTCore
+import RTModel
+import RTASR
+import RTTranslation
+import RTStyle
+import RTVerify
+import RTPipeline
+import RTUI
+import RTProbes
 
 /// 去掉 App 菜单里的「服务」子菜单。
 ///

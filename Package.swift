@@ -13,6 +13,45 @@ let package = Package(
             name: "RTCore",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .target(
+            name: "RTModel",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RTASR",
+            dependencies: ["RTModel", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RTTranslation",
+            dependencies: ["RTModel", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RTStyle",
+            dependencies: ["RTModel"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RTVerify",
+            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RTPipeline",
+            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTVerify", "RTStyle", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RTUI",
+            dependencies: ["RTModel", "RTStyle", "RTVerify", "RTPipeline", "RTTranslation", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RTProbes",
+            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .executableTarget(
             name: "rtcap",
             dependencies: ["RTCore"],
@@ -20,7 +59,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "RTCapApp",
-            dependencies: ["RTCore"],
+            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTProbes", "RTCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

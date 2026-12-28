@@ -70,21 +70,21 @@ public actor RemoteTranslator {
     // MARK: 调度参数(与《实时翻译方案.md》§4 一致)
 
     /// 第一家在等多久后补发次选(hedged request)
-    static let hedgeDelay: TimeInterval = 0.4
+    public static let hedgeDelay: TimeInterval = 0.4
     /// 单句总预算:到点直接抛 timeout,绝不无限等
-    static let sentenceBudget: TimeInterval = 1.5
+    public static let sentenceBudget: TimeInterval = 1.5
     /// 探活单家超时。方案里写的是 0.8s,实测不成立:
 /// - MyMemory 首次连接(URLSession)要 ~3.1s(其中 TLS 握手 2.3s),之后复用连接 0.64s
 /// - 0.8s / 1.2s 都会把唯一可用的后端判死
 /// 所以首次探活给 3.5s,连接热了以后按 1.2s 算。
-    static let probeTimeout: TimeInterval = 1.2
-    static let probeTimeoutFirst: TimeInterval = 3.5
+    public static let probeTimeout: TimeInterval = 1.2
+    public static let probeTimeoutFirst: TimeInterval = 3.5
     /// 连续超时几次就熔断
-    static let circuitThreshold = 2
+    public static let circuitThreshold = 2
     /// 熔断停用时长
-    static let circuitCooldown: TimeInterval = 60
+    public static let circuitCooldown: TimeInterval = 60
     /// 健康数据多久算过期(过期后下一次请求顺带重探)
-    static let healthMaxAge: TimeInterval = 60
+    public static let healthMaxAge: TimeInterval = 60
 
     private struct BackendHealth {
         var lastLatencyMs: Double?

@@ -35,6 +35,12 @@ fi
 
 echo "== 预检:$TITLE =="
 echo
+echo "-- 模块依赖门禁 --"
+if ! ./scripts/check-imports.sh; then
+  echo "结论:模块依赖违规,未进入验收脚本"
+  exit 1
+fi
+echo
 
 PASS=0; FAIL=0; FAILED_LIST=()
 printf "%-22s %-6s %-6s %-6s %s\n" "脚本" "结果" "通过" "失败" "耗时"

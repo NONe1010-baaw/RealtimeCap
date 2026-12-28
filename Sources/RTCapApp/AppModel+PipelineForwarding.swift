@@ -5,6 +5,14 @@ import Foundation
 import RTCore
 import SwiftUI
 import Translation
+import RTModel
+import RTASR
+import RTTranslation
+import RTStyle
+import RTVerify
+import RTPipeline
+import RTUI
+import RTProbes
 
 // MARK: - AppModel 门面转发（阶段 3：各流水线对象 / 协调器的一行式转发）
 //
@@ -61,8 +69,6 @@ extension AppModel {
 
     // MARK: 屏上字幕（SubtitleStage）
 
-    typealias PreviewSample = SubtitleStage.PreviewSample
-
     var currentSource: String { get { pipeline.stage.currentSource } set { pipeline.stage.currentSource = newValue } }
     var currentTarget: String { get { pipeline.stage.currentTarget } set { pipeline.stage.currentTarget = newValue } }
     var previousSource: String { get { pipeline.stage.previousSource } set { pipeline.stage.previousSource = newValue } }
@@ -99,9 +105,6 @@ extension AppModel {
     func clearOnScreen() { pipeline.stage.clearOnScreen() }
 
     // MARK: 队列（SentenceQueue）
-
-    typealias PendingSentence = SentenceQueue.PendingSentence
-    typealias QueueMachineFallback = SentenceQueue.QueueMachineFallback
 
     var pending: [PendingSentence] { get { pipeline.queue.pending } set { pipeline.queue.pending = newValue } }
     var nextSentenceID: Int { get { pipeline.queue.nextSentenceID } set { pipeline.queue.nextSentenceID = newValue } }
