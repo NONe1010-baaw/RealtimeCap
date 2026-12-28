@@ -5,89 +5,6 @@ import RTCore
 import SwiftUI
 import Translation
 
-// MARK: - 设置界面状态
-
-/// 翻译走哪条路。用户可选的只有两种,不给"自动"——
-/// 自动意味着有一条看不见的降级链,用户以为在用本地、实际每句都上传。
-enum TranslationMode: String, CaseIterable, Identifiable {
-    case local
-    case online
-
-    var id: String { rawValue }
-    var label: String { self == .local ? "本地" : "在线" }
-    var blurb: String {
-        switch self {
-        case .local: return "使用端侧模型,不联网。延迟最低,内容不离开本机;需预先下载语言包。"
-        case .online: return "使用网络接口,无需下载语言包。需要联网,原文与译文会离开本机。"
-        }
-    }
-}
-
-/// 设置窗口顶部分段的分组(对应 HIG「settings window 的 toolbar 切换 pane」)。
-/// 顺序就是分段控件的从左到右。
-/// 设置窗口的 4 个页签（2026-12-27 设置精简：语音并入「通用」；页签是自绘纯文字，不用系统玻璃分段）。
-enum SettingsPane: String, CaseIterable, Identifiable {
-    case general
-    case subtitles
-    case models
-    /// 「验证」= 体验验证（检查识别→断句→端点→递进翻译→定稿翻译，给正常/注意/异常 + 人话建议）
-    case verify
-
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .general: return "通用"
-        case .subtitles: return "字幕"
-        case .models: return "模型"
-        case .verify: return "验证"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .general: return "gearshape"
-        case .subtitles: return "captions.bubble"
-        case .models: return "shippingbox"
-        case .verify: return "checkmark.seal"
-        }
-    }
-}
-
-/// 独立于视图的状态容器。
-/// 本机仅有 Command Line Tools,缺少 SwiftUIMacros 插件,`@State` 不可用,
-/// 因此把界面临时状态统一放在 ObservableObject 里,用 @ObservedObject 观察。
-@MainActor
-final class SettingsUIState: ObservableObject {
-    @Published var presetName = ""
-    @Published var appearanceExpanded = false
-    @Published var displayExpanded = false
-    @Published var positionExpanded = false
-    @Published var presetsExpanded = false
-    @Published var speechExpanded = false
-    @Published var modelsExpanded = false
-    @Published var diagnosticsExpanded = false
-    /// 通用页「高级」折叠（默认收起：翻译方式 本地/在线 等不常用项）
-    @Published var advancedExpanded = false
-    /// 字幕页「位置微调」折叠（格内水平 / 格内垂直；默认收起）
-    @Published var offsetsExpanded = false
-    @Published var installedPacksExpanded = false
-    /// 设置窗口上次停留的分段(HIG: 重新打开时回到最近看过的一页)。
-    @Published var settingsPane: SettingsPane = SettingsUIState.initialPane() {
-        didSet {
-            guard oldValue != settingsPane else { return }
-            UserDefaults.standard.set(settingsPane.rawValue, forKey: "settingsPane")
-        }
-    }
-
-    static func initialPane() -> SettingsPane {
-        if let raw = UserDefaults.standard.string(forKey: "settingsPane"),
-           let p = SettingsPane(rawValue: raw) {
-            return p
-        }
-        return .general
-    }
-
-}
-
 // MARK: - 主模型
 
 @MainActor
@@ -127,1552 +44,15 @@ final class AppModel: ObservableObject {
         }
         // 过程验证第二层：Transformer 复核的依赖闭包 + 翻译开始钩子（默认开，见 reviewAllowedNow 门禁）
         installProcessReviewerWiring()
-        // 过程验证（默认开）会修识别 / 断句 / 翻译里的瑕疵；旧探针断言的是「原流程逐字一致」的输出，
-        // 所以除专门的过程验证探针（RTCAP_PROCPROBE）外，带任何旧探针键启动的实例一律临时挂起
-        // （不改 enabled、不落盘，动完即弃）。正常使用不受影响。
-        // RTCAP_REVIEWLIVE：只给「实机复核冒烟」用（RTCAP_AUTOSTART + RTCAP_FEEDWAV + 过程验证/复核都开），
-        // 不跑探针、不改别的行为；没有这个键时与改造前逐字一致。
-        if !UserDefaults.standard.bool(forKey: "RTCAP_PROCPROBE"),
-           !UserDefaults.standard.bool(forKey: "RTCAP_REVIEWPROBE"),
-           !UserDefaults.standard.bool(forKey: "RTCAP_REVIEWLIVE") {
-            let probeKeys = ["RTCAP_ANIMPROBE", "RTCAP_DUPPROBE", "RTCAP_QUEUEPROBE", "RTCAP_CUEPROBE", "RTCAP_LLMPROBE",
-                             "RTCAP_SCREENPROBE", "RTCAP_LONGPROBE", "RTCAP_LONGPROBE_BILINGUAL", "RTCAP_FLOODPROBE",
-                             "RTCAP_RACEPROBE", "RTCAP_GAPPROBE", "RTCAP_TTSPROBE", "RTCAP_ECHOTEST", "RTCAP_MOUSEPROBE",
-                             "RTCAP_POSPROBE", "RTCAP_MODELPROBE", "RTCAP_MODEPROBE", "RTCAP_DISPLAYPROBE", "RTCAP_HOLDPROBE",
-                             "RTCAP_BACKLOGPROBE", "RTCAP_ENDPROBE", "RTCAP_LINEPROBE", "RTCAP_LATPROBE", "RTCAP_QPROBE",
-                             "RTCAP_NEARPROBE", "RTCAP_RANGEPROBE", "RTCAP_LOOPPROBE", "RTCAP_REPEATPROBE", "RTCAP_DUPUXPROBE",
-                             "RTCAP_FEEDWAV", "RTCAP_VERIFYPROBE", "RTCAP_AUTOSTART", "RTCAP_SETTINGSWRITE", "RTCAP_SETTINGSDUMP"]
-            if probeKeys.contains(where: { UserDefaults.standard.bool(forKey: $0) }) {
-                processVerification.suspendedForProbe = true
-            }
-        }
-        // 自动化验证用:defaults write com.realtimecap.desktop RTCAP_AUTOSTART -bool YES
-        // 后启动即自动开始,无需手动点按钮。正常使用不受影响。
-        if UserDefaults.standard.bool(forKey: "RTCAP_AUTOSTART") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.start()
-            }
-        }
-        // 浮层视觉效果验证用:不接音频,直接喂几段长短不一的字幕
-        if UserDefaults.standard.bool(forKey: "RTCAP_DEMO") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.startDemo()
-            }
-        }
-        // 语音自激验证用:对照三组排除策略,看采集会不会拾取自己的朗读
-        if UserDefaults.standard.bool(forKey: "RTCAP_ECHOTEST") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.runEchoTest()
-            }
-        }
-        // 朗读链路验证用:走真实的「定稿 → 朗读」路径
-        if UserDefaults.standard.bool(forKey: "RTCAP_TTSPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.runTTSProbe()
-            }
-        }
-        // 朗读停顿验收:同一段模拟对白,对照「定稿才念」与「边说边念」
-        if UserDefaults.standard.bool(forKey: "RTCAP_GAPPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.runGapProbe()
-            }
-        }
-        // 设置链路验证用:改样式 → 预览/浮层跟着变 → 防抖落盘
-        if UserDefaults.standard.bool(forKey: "RTCAP_SETTINGSTEST") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                self?.runSettingsProbe()
-            }
-        }
-        // 持久化验收 1:把内存里的**当前生效设置**打成一行 JSON,用于重启后比对
-        if UserDefaults.standard.bool(forKey: "RTCAP_SETTINGSDUMP") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.dumpEffectiveSettings(reason: "restart")
-            }
-        }
-        // 持久化验收 2:模拟用户改设置(不打开设置窗口),再回读 style.json
-        if UserDefaults.standard.bool(forKey: "RTCAP_SETTINGSWRITE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runSettingsWriteProbe()
-            }
-        }
-        // 本地模型管理验收:查状态 + 对已装语言点一次「下载」(应是幂等,不重下)
-        if UserDefaults.standard.bool(forKey: "RTCAP_MODELPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.runModelProbe()
-            }
-        }
-        // 「手动管理」验收:用一个一定没装的语言走一遍真实构造 + prepare 决策,
-        // 证明手动模式下**不下载**。自动模式不去试 —— 那会真的往机器上装包。
-        if UserDefaults.standard.bool(forKey: "RTCAP_MODELPOLICY") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.runModelPolicyProbe()
-            }
-        }
-        // 「显示译文 / 显示原文」四种组合验收:打印每种组合解析出的行与浮层尺寸
-        if UserDefaults.standard.bool(forKey: "RTCAP_DISPLAYPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.runDisplayProbe()
-            }
-        }
-        // 「字幕停留 / 保留上一句」验收:定稿留屏、到期清屏、旧句上移、计时不误伤新句
-        if UserDefaults.standard.bool(forKey: "RTCAP_HOLDPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.runHoldProbe()
-            }
-        }
-        // 浮层过渡（字幕块交叉淡化）验收：分阶段驱动 + 逐帧几何/透明度日志（RTCAP_ANIMPROBE）
-        if UserDefaults.standard.bool(forKey: "RTCAP_ANIMPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                self?.runAnimProbe()
-            }
-        }
-        // 「九宫格定位」验收:九个锚点 × 三个格内位置,打印格、中心与两种可用范围
-        if UserDefaults.standard.bool(forKey: "RTCAP_POSPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.runPositionProbe()
-            }
-        }
-        // 「打断循环」探针:每 3.5 秒重复提交同一句,必须只留一条
-        if UserDefaults.standard.bool(forKey: "RTCAP_LOOPPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.runLoopProbe()
-            }
-        }
-        // 「近似重复」探针:同一句被识别两次(差一个字)应合并
-        if UserDefaults.standard.bool(forKey: "RTCAP_NEARPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.runNearProbe()
-            }
-        }
-        // 「音频区间判重」探针:同段音频反复定稿必须被挡,新音频必须放行
-        if UserDefaults.standard.bool(forKey: "RTCAP_RANGEPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.runRangeProbe()
-            }
-        }
-        // 「历史快照」探针:跑一段后把 cues 的原文/译文打出来,用于自证有没有截断
-        if UserDefaults.standard.bool(forKey: "RTCAP_CUESDUMP") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 31) { [weak self] in
-                guard let self else { return }
-                for c in self.cues.suffix(12) {
-                    self.trace("cuedump: [\(c.source)] => [\(c.target.isEmpty ? "无译文" : c.target)]")
-                }
-                self.trace("cuedump: done")
-            }
-        }
-        // 「排空速度」探针:五句全部就绪后,量队列多久排空
-        if UserDefaults.standard.bool(forKey: "RTCAP_BACKLOGPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runBacklogProbe()
-            }
-        }
-        // 「端到端」探针:走真实入队+真实翻译,量"定稿→上屏"
-        if UserDefaults.standard.bool(forKey: "RTCAP_ENDPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.runEndToEndProbe()
-            }
-        }
-        // 「延迟」探针:实测翻译往返耗时(不需要音频)
-        if UserDefaults.standard.bool(forKey: "RTCAP_LATPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.runLatencyProbe()
-            }
-        }
-        // 「行组合」探针:双语/单语/译文缺失时各画哪几行
-        if UserDefaults.standard.bool(forKey: "RTCAP_LINEPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.runLineProbe()
-            }
-        }
-        // 「保序队列」探针:五句快语速 + 译文乱序返回
-        if UserDefaults.standard.bool(forKey: "RTCAP_QUEUEPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runQueueProbe()
-            }
-        }
-        // 「记录上限」探针:快速灌 150 条,看内存是否被截到上限、磁盘是否全量
-        if UserDefaults.standard.bool(forKey: "RTCAP_FLOODPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runFloodProbe()
-            }
-        }
-        // 「快语速抢占」探针:A 的译文还没回来,B 已经到,模拟错配
-        if UserDefaults.standard.bool(forKey: "RTCAP_RACEPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runRaceProbe()
-            }
-        }
-        // 「重复定稿」探针:同一句连续定稿 10 次,看历史记录会不会跟着涨
-        if UserDefaults.standard.bool(forKey: "RTCAP_DUPPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runDuplicateProbe()
-            }
-        }
-        // 「连续长句」体验探针:12 句长句按真实节奏推进,60ms 采样面板几何
-        if UserDefaults.standard.bool(forKey: "RTCAP_LONGPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runLongSentenceProbe()
-            }
-        }
-        // 队列「等译文超时 → 先走兜底机翻再上屏」验收探针（RTCAP_QPROBE=YES，2026-12-27 新增；auto_fallback / fallback_only 用）
-        if UserDefaults.standard.bool(forKey: "RTCAP_QPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runQProbe()
-            }
-        }
-        // 「历史与落盘」判重 / 短句合并 / 同步落盘 验收探针（RTCAP_CUEPROBE=YES，2026-12-27 新增）
-        if UserDefaults.standard.bool(forKey: "RTCAP_CUEPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runCueProbe()
-            }
-        }
-        // Transformer 客户端并发合并 / 缓存 / 闸门 / 模拟延迟 验收探针（RTCAP_LLMPROBE=YES，2026-12-27 新增）
-        if UserDefaults.standard.bool(forKey: "RTCAP_LLMPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runLLMProbe()
-            }
-        }
-        // 旧「验证」页（体验验证 5 步）探针（2026-12-27 新增；页面已改为过程验证，探针保留）
-        if UserDefaults.standard.bool(forKey: "RTCAP_VERIFYPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runVerifyProbe()
-            }
-        }
-        // 过程验证探针（RTCAP_PROCPROBE=YES）：4 种瑕疵都被修好 + 关掉开关回原样
-        if UserDefaults.standard.bool(forKey: "RTCAP_PROCPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.runProcProbe()
-            }
-        }
-        // Transformer 复核探针（RTCAP_REVIEWPROBE=YES）：过程验证第二层 8 步断言（verify-review.sh）
-        if UserDefaults.standard.bool(forKey: "RTCAP_REVIEWPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.runReviewProbe()
-            }
-        }
-        // 「点击穿透命中区」验收探针（RTCAP_MOUSEPROBE=YES，2026-12-27 新增）
-        if UserDefaults.standard.bool(forKey: "RTCAP_MOUSEPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.runMouseProbe()
-            }
-        }
-        // 「模型模式」验收探针:三种运行模式下的翻译路由 / 自动兜底切换（可配合 RTCAP_SIM_TRANSFORMER_MS）
-        if UserDefaults.standard.bool(forKey: "RTCAP_MODEPROBE") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.runModeProbe()
-            }
-        }
+        // 过程验证挂起判定 + 全部 RTCAP_* 探针分发：表驱动，见 Probes/ProbeRegistry.swift
+        // （键名、延迟、调用与原 init() if 链逐项一致，纯搬运不改行为）
+        ProbeRegistry.install(into: self)
     }
 
-    /// 「模型模式」验收探针（RTCAP_MODEPROBE=YES）。
-    ///
-    /// 不开采集、不碰音频：直接走 `engine.translate` 打几枪，看路由落点与切换日志。
-    ///   fallback_only → 应全部 route=machine，无 Transformer 调用
-    ///   transformer   → 应全部 route=transformer
-    ///   auto_fallback → 先把 Transformer 模拟成 2000ms（> 阈值）打 3 次：前 2 次尝试 transformer
-    ///                   但落点 machine（译文不断），第 3 次直接 machine；随后恢复 0ms、过试切间隔
-    ///                   再打 3 次 → 全部 transformer（切回）
-    /// 最后用独立状态机实例验一遍识别侧的阈值 / 判定窗口 / 切回逻辑。
-    private func runModeProbe() {
-        Task { @MainActor in
-            let c = self.currentRoutingConfig()
-            self.trace("modeprobe: start runMode=\(c.runMode.rawValue) mt=\(c.mtTransformer.rawValue) threshold=\(Int(c.policy.thresholdMs))ms fail=\(c.policy.failStreak) recover=\(c.policy.recoverStreak) trial=\(Int(c.policy.trialIntervalSec))s asrPlan=\(self.desiredASRPlan().tag)")
 
-            func hit(_ i: Int) async {
-                await self.modeProbeHit(i)
-            }
-
-            switch c.runMode {
-            case .fallbackOnly, .transformer:
-                for i in 1...3 {
-                    await hit(i)
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                }
-            case .autoFallback:
-                LocalLLMTranslator.simulatedLatencyMs = 2000
-                self.trace("modeprobe: 阶段1 模拟 Transformer 延迟 2000ms（> \(Int(c.policy.thresholdMs))ms）")
-                for i in 1...3 {
-                    await hit(i)
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                }
-                self.trace("modeprobe: 阶段1 结束 phase=\(self.engine.mtPhase.rawValue) route=\(self.engine.routeText)")
-
-                // 2026-12-27：恢复阶段改用模拟延迟 100ms（模拟路径只睡不打真实服务）——
-                // 以前设回 0ms 依赖真实 llama-server 回得比阈值快，高负载下实测 1506ms > 1500ms 误判失败。
-                LocalLLMTranslator.simulatedLatencyMs = 100
-                let wait = c.policy.trialIntervalSec + 0.4
-                self.trace(String(format: "modeprobe: 阶段2 恢复 100ms（模拟延迟，不打真实服务），等 %.1fs 过试切间隔", wait))
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                for i in 4...6 {
-                    await hit(i)
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                }
-                self.trace("modeprobe: 阶段2 结束 phase=\(self.engine.mtPhase.rawValue) route=\(self.engine.routeText)")
-                LocalLLMTranslator.simulatedLatencyMs = 0
-            }
-
-            // 识别侧状态机（独立实例，不碰正在用的状态）：阈值 → 连续 N 次切兜底 → 到点试切 → 连续 M 次正常切回
-            let p = c.policy
-            let sw = AutoFallbackSwitch(side: "识别", policy: p)
-            var transitionedToFallback = false
-            for _ in 0..<p.failStreak {
-                if case .toFallback = sw.note(p.thresholdMs + 200) { transitionedToFallback = true }
-            }
-            let phaseAfterFail = sw.phase.rawValue
-            let later = Date().addingTimeInterval(p.trialIntervalSec + 0.01)
-            let canProbe = sw.shouldProbe(now: later)
-            let probed = sw.beginProbe(now: later)
-            var transitionedBack = false
-            for _ in 0..<p.recoverStreak {
-                if case .toTransformer = sw.note(p.thresholdMs - 200) { transitionedBack = true }
-            }
-            self.trace("modeprobe: asrmachine threshold=\(Int(p.thresholdMs)) failStreak=\(p.failStreak) recoverStreak=\(p.recoverStreak) toFallback=\(transitionedToFallback) afterFail=\(phaseAfterFail) canProbe=\(canProbe) began=\(probed) toTransformer=\(transitionedBack) final=\(sw.phase.rawValue)")
-            self.trace("modeprobe: done")
-        }
-    }
-
-    /// modeprobe 的一枪：走 engine.translate 并打印 尝试→落点→耗时→译文
-    private func modeProbeHit(_ i: Int) async {
-        do {
-            let (out, elapsed) = try await engine.translate("Hello everyone, welcome to today's technology news.")
-            trace(String(format: "modeprobe: #%d tried=%@ route=%@ ms=%.0f out=%@ state=%@",
-                         i, engine.lastTried, engine.lastRoute, elapsed * 1000,
-                         String(out.prefix(28)), engine.mtDebugState))
-        } catch {
-            trace("modeprobe: #\(i) 失败 \(error)")
-        }
-    }
-
-    /// 队列「等译文超时 → 先走兜底机翻」验收探针（RTCAP_QPROBE=YES，2026-12-27 新增）。
-    /// 造一个已超时、还没译文的队首（#900），走真实的 advanceQueue：
-    ///   auto_fallback / fallback_only → 不直接上原文，先 machineFallback（≤0.8s）拿到译文再上屏；
-    ///   transformer → 保持原行为（原文占位）。
-    private func runQProbe() {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.clearHistory()
-            self.pending.removeAll()
-            self.pending.append(PendingSentence(
-                id: 900, source: "Hello everyone, welcome to today's technology news.",
-                target: nil, settledAt: self.now() - 2.0, sourceRevision: 1, targetRevision: nil))
-            self.advanceQueue()
-            let deadline = Date().addingTimeInterval(3)
-            while self.pending.contains(where: { $0.id == 900 }) && Date() < deadline {
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
-            let same = Self.normalizedForCompare(self.currentTarget) == Self.normalizedForCompare(self.currentSource)
-            self.trace("qprobe: mode=\(self.runMode.rawValue) source=[\(self.currentSource.prefix(20))] target=[\(self.currentTarget.prefix(28))] sameAsSource=\(same) committed=\(self.currentCommitted)")
-            self.clearHistory()
-            self.trace("qprobe: done")
-        }
-    }
-
-    /// 「历史与落盘」验收探针（RTCAP_CUEPROBE=YES，2026-12-27 新增）。
-    /// 直接走 commitCurrent / updateCueTarget 同一套路径，覆盖：
-    ///   s1 基本写入（内存 cues 与磁盘流水逐行一致）
-    ///   s2 A→B→A（最近 3 条判重：同一句不再落第二条）
-    ///   s3 短句改写合并（「Welcome.」→「Welcome to today's…」替换上一条，不新开）
-    ///   s4 同一句号变长（仍替换同一行）
-    ///   s5 原文占位提交 → 迟到译文回填（内存 + 磁盘同步改，磁盘不留原文占位）
-    ///   final 全场一致 + 无重复
-    private func runCueProbe() {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            // 注意：局部函数在 Swift 5 里不继承 @MainActor 隔离 —— 这里用闭包（继承 MainActor 隔离）
-            let disk: () -> [String] = { SubtitleLog.shared.snapshot().map { "\($0.source)||\($0.target)" } }
-            let mem: () -> [String] = { self.cues.map { "\($0.source)||\($0.target)" } }
-            let commit: (String, String, Int?) -> Void = { src, dst, sid in
-                self.currentSource = src
-                self.currentTarget = dst
-                self.currentSentenceID = sid
-                self.shownSentenceID = sid
-                self.currentSourceRevision = 1
-                self.currentTargetRevision = 1
-                self.targetIsProvisional = false
-                self.commitCurrent(final: true, announce: false, leaveOnScreen: true)
-            }
-            self.clearHistory()
-            commit("Hello everyone.", "大家好。", 1)
-            commit("Welcome.", "欢迎。", 2)
-            self.trace("cueprobe: s1 cues=\(self.cues.count) rows=\(disk().count) sync=\(mem() == disk())")
-            commit("Hello everyone.", "大家好。", 3)   // A→B→A
-            self.trace("cueprobe: s2-aba cues=\(self.cues.count) rows=\(disk().count) last=\(disk().last ?? "-")")
-            commit("Welcome to today's technology news.", "欢迎收听今天的科技新闻。", 4)
-            self.trace("cueprobe: s3-merge cues=\(self.cues.count) rows=\(disk().count) last=\(disk().last ?? "-") sync=\(mem() == disk())")
-            commit("Welcome to today's technology news. More details later.", "欢迎收听今天的科技新闻。稍后有更多报道。", 4)
-            self.trace("cueprobe: s4-grow cues=\(self.cues.count) rows=\(disk().count) last=\(disk().last ?? "-") sync=\(mem() == disk())")
-            commit("Please subscribe to our channel.", "Please subscribe to our channel.", 5)
-            let before = disk().last ?? "-"
-            if let idx = self.cues.lastIndex(where: { $0.sentenceID == 5 }) {
-                self.updateCueTarget(idx, "请订阅我们的频道。")
-            }
-            self.trace("cueprobe: s5-backfill sync=\(mem() == disk()) before=\(before) after=\(disk().last ?? "-")")
-            let keys = self.cues.map { Self.normalizedForCompare($0.source) }
-            self.trace("cueprobe: final cues=\(self.cues.count) rows=\(disk().count) sync=\(mem() == disk()) dup=\(keys.count != Set(keys).count)")
-            self.clearHistory()
-            self.trace("cueprobe: done")
-        }
-    }
-
-    /// Transformer 客户端验收探针（RTCAP_LLMPROBE=YES，2026-12-27 新增）：
-    ///   same x6 —— 同一文本 6 路并发 → 只发 1 个请求（in-flight 合并）
-    ///   cache-hit —— 第二次同一文本 → 0 个请求
-    ///   sim 200ms —— 模拟延迟只睡不打服务、不读写缓存
-    ///   two-different —— 两个不同文本并发 → 闸门默认 1：2 个请求串行
-    private func runLLMProbe() {
-        Task.detached {
-            let llm = LocalLLMTranslator(model: .qwen3_0_8b)
-            let stamp = Int(Date().timeIntervalSince1970)
-            let text = "Probe sentence \(stamp): the meeting starts at 3:30 tomorrow afternoon."
-            let before = LocalLLMTranslator.requestCount
-            let t0 = Date()
-            let outs: [String] = await withTaskGroup(of: String?.self) { g in
-                for _ in 0..<6 { g.addTask { try? await llm.translate(text).0 } }
-                var r: [String] = []
-                for await o in g { if let o { r.append(o) } }
-                return r
-            }
-            let wall = Date().timeIntervalSince(t0) * 1000
-            let req = LocalLLMTranslator.requestCount - before
-            TranslationEngine.writeLog(String(format: "llmprobe: same x6 wall=%.0fms requests=%d ok=%d unique=%d out=%@",
-                                             wall, req, outs.count, Set(outs).count, String(outs.first?.prefix(40) ?? "-")))
-            let b2 = LocalLLMTranslator.requestCount
-            _ = try? await llm.translate(text)
-            TranslationEngine.writeLog("llmprobe: cache-hit requests=\(LocalLLMTranslator.requestCount - b2)")
-            let b3 = LocalLLMTranslator.requestCount
-            LocalLLMTranslator.simulatedLatencyMs = 200
-            let s0 = Date()
-            let simOut = try? await llm.translate("sim probe \(stamp)")
-            let simMs = Date().timeIntervalSince(s0) * 1000
-            LocalLLMTranslator.simulatedLatencyMs = 0
-            TranslationEngine.writeLog(String(format: "llmprobe: sim 200ms → %.0fms requests=%d out=%@",
-                                             simMs, LocalLLMTranslator.requestCount - b3, String(simOut?.0.prefix(24) ?? "-")))
-            let b4 = LocalLLMTranslator.requestCount
-            let t1 = Date()
-            await withTaskGroup(of: String?.self) { g in
-                g.addTask { try? await llm.translate("Second probe sentence \(stamp) about the weather.").0 }
-                g.addTask { try? await llm.translate("Third probe sentence \(stamp) about sports news.").0 }
-                for await _ in g {}
-            }
-            TranslationEngine.writeLog(String(format: "llmprobe: two-different wall=%.0fms requests=%d",
-                                             Date().timeIntervalSince(t1) * 1000, LocalLLMTranslator.requestCount - b4))
-            TranslationEngine.writeLog("llmprobe: done")
-        }
-    }
-
-    /// 验收用:「显示译文 / 显示原文」两个开关的四种组合各走一遍。
-    ///
-    /// 只测「浮层看起来对不对」是不够的 —— 错法是**面板高度按两行算、实际只画一行**,
-    /// 肉眼看着正常,换句长点的话就开始裁字。所以这里从渲染前的测量口取值:
-    /// 每种组合打印「解析出的两行」和「量出来的浮层宽高」,由外部脚本断言相对关系。
-    private func runDisplayProbe() {
-        let target = "我们得谈谈昨晚发生的事,它的影响比我们想的大得多。"
-        let source = "We need to talk about what happened last night, because it changes more than we thought."
-        let maxWidth = CGFloat(900)
-        let original = styleStore.style
-
-        for (t, s) in [(true, true), (true, false), (false, true), (false, false)] {
-            var st = original
-            st.showTarget = t
-            st.showSource = s
-            let lines = st.lines(target: target, source: source)
-            let size = lines.isEmpty
-                ? .zero
-                : SubtitleMetrics.size(style: st, lines: lines, maxWidth: maxWidth)
-            trace("displayprobe: 译文=\(t ? 1 : 0) 原文=\(s ? 1 : 0)"
-                  + " 行=\(lines.target.isEmpty ? 0 : 1)/\(lines.source.isEmpty ? 0 : 1)"
-                  + " 原文行数=\(lines.sourceMaxLines) 空=\(lines.isEmpty)"
-                  + " w=\(Int(size.width)) h=\(Int(size.height))")
-        }
-
-        styleStore.style = original
-        trace("displayprobe: 已还原译文=\(original.showTarget ? 1 : 0) 原文=\(original.showSource ? 1 : 0)")
-    }
-
-    // MARK: 浮层过渡验收探针（RTCAP_ANIMPROBE，2026-12-27 第三版：原地交叉淡化）
-
-    private func emitAnimPhase(_ name: String) {
-        let ms = Int(Date().timeIntervalSince1970 * 1000)
-        trace("animprobe: phase=\(name) t=\(ms) window=\(overlay.windowNumber)")
-    }
-
-    /// 2026-12-27 第三版「原地交叉淡化」过渡验收探针（RTCAP_ANIMPROBE=YES）。
-    ///
-    /// 分阶段驱动：旧配置兼容 → 首次显示（只淡入）→ 同句增长 / 变灰（原地换字、无过渡）
-    /// → 换句（新块原地 0→1，老块原地 1→0，同时同长 0.30s）→ 快速连续换句（0.1s × 3，最多两块）
-    /// → 清屏（当前块 + 正在淡出的老块一起淡出）→ 直接切换（无过渡、不保留老块）
-    /// → 预览浮层（只淡入 / 只淡出）。
-    /// 每阶段打 `animprobe: phase=<名> t=<毫秒> window=<窗口号>`；浮层逐帧打
-    /// `animprobe: f= t= kind= blocks= cur{a= r= tb= ov= n=} old{...} oldphase= rem=`；
-    /// 另有 `oldconf` / `old-remove` / `ev blockWillBeReplaced` / `ev reconcile` 事件行。
-    /// 外部脚本用 `screencapture -l <窗口号>` 以 ≥10 帧/秒抓帧，配合日志逐帧核对。
-    ///
-    /// 走的是正式路径（直接改 currentSource/currentTarget、pushCurrentUp、clearOnScreen、previewOverlay），
-    /// 不另写一套假布局。
-    private func runAnimProbe() {
-        Task { @MainActor in
-            animProbeActive = true
-            defer { animProbeActive = false }
-            let orig = styleStore.style
-            var st = orig
-            st.transition.mode = .fade
-            st.transition.duration = 0.30
-            st.hold.mode = .fixed
-            st.hold.seconds = 1.6
-            st.showTarget = true
-            st.showSource = true
-            st.size.dynamicLines = true
-            st.size.maxLines = 2
-            st.position.autoWidth = false
-            st.position.maxWidthRatio = 0.62
-            st.position.includeSystemBars = false
-            st.position.anchor = .bottomCenter
-            st.position.offsetX = 0.5
-            st.position.offsetY = 0.4
-            styleStore.style = st
-            if !overlayOn { overlayOn = true }
-            if !overlay.isVisible { overlay.show(model: self) }
-            overlay.styleDidChange()
-            try? await Task.sleep(nanoseconds: 300_000_000)
-
-            // 0) 旧配置兼容：缺 oldFadeDuration → 默认 0.80；越界 → 夹到 2.00；label=交叉淡化
-            do {
-                let oldJSON = #"{"mode":"fade","schemaVersion":2,"duration":0.30}"#.data(using: .utf8)!
-                let dec = try JSONDecoder().decode(TransitionStyle.self, from: oldJSON)
-                let clampJSON = #"{"mode":"fade","oldFadeDuration":9}"#.data(using: .utf8)!
-                let clamped = try JSONDecoder().decode(TransitionStyle.self, from: clampJSON)
-                trace(String(format: "animprobe: oldconf missing=%.2f clamped=%.2f label=%@",
-                             dec.oldFadeDuration, clamped.oldFadeDuration, TransitionStyle.Mode.fade.label))
-            } catch {
-                trace("animprobe: oldconf error=\(error)")
-            }
-
-            // 1) 首句：屏上空的 → 只做淡入（原地、最终位置与尺寸），无老块
-            clearOnScreen()
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            fullShownAt = 0
-            emitAnimPhase("firstShow")
-            currentSource = "First line appears at its final position."
-            currentTarget = "第一句：只做淡入，不做位移或尺寸动画。"
-            try? await Task.sleep(nanoseconds: 1_100_000_000)
-
-            // 2) 同句内增长：原地换字，框向上长（不动透明度、不产生淡入淡出）
-            emitAnimPhase("sameGrow")
-            currentSource = "First line appears at its final position, and then the same sentence grows much longer to wrap into two lines."
-            currentTarget = "第一句：同句内文字变长、换行时，框直接换成新尺寸——底部锚点边固定不动，向上长，已有文字不跳动，不做淡入淡出。"
-            try? await Task.sleep(nanoseconds: 1_100_000_000)
-
-            // 3) 同句内译文变灰（投机译文）→ 原地换色，不做过渡
-            emitAnimPhase("sameProvisional")
-            targetIsProvisional = true
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            targetIsProvisional = false
-            try? await Task.sleep(nanoseconds: 500_000_000)
-
-            // 4) 换句（交叉淡化）：新块原地 0→1、老块原地 1→0，同时进行 0.30s，块不移动
-            emitAnimPhase("nextSentence")
-            pushCurrentUp()
-            currentSource = "The second sentence appears in place while the first one fades out."
-            currentTarget = "第二句：新块原地淡入、老块原地淡出，只变透明度，块不移动。"
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-
-            // 5) 快速连续换句（0.1s 间隔）：始终最多两块；新句一来立刻丢弃正在淡出的老块，用当前块当新老块
-            emitAnimPhase("rapid")
-            pushCurrentUp()
-            currentSource = "Rapid A replaces the previous block."
-            currentTarget = "快速连换 A：第一下。"
-            try? await Task.sleep(nanoseconds: 100_000_000)
-            pushCurrentUp()
-            currentSource = "Rapid B arrives before the fade finishes."
-            currentTarget = "快速连换 B：第二下，上一块立刻被替换成老块。"
-            try? await Task.sleep(nanoseconds: 100_000_000)
-            pushCurrentUp()
-            currentSource = "Rapid C is the final one."
-            currentTarget = "快速连换 C：第三下，最后停在第二块与第三块。"
-            try? await Task.sleep(nanoseconds: 1_100_000_000)
-
-            // 6) 清屏：新句上来 0.10s（两块都还在淡入/淡出中）就清屏 → 当前块 + 老块一起淡出
-            emitAnimPhase("clear")
-            pushCurrentUp()
-            currentSource = "Clear test: a new sentence arrives, then the whole overlay is cleared mid-fade."
-            currentTarget = "清屏测试：新句上来后还没淡完就清屏，两块一起淡出。"
-            // 等新块真的开始淡入并走到 ≥0.15 再清屏（原先固定 sleep 100ms：机器负载高时 reconcile 还没跑
-            // 就清了，清屏瞬间当前块 alpha=0，测不到「当前块 + 老块一起淡出」；纯探针时机，不改浮层行为）。
-            let clearWaitStart = Date()
-            var sawFadeIn = false
-            while Date().timeIntervalSince(clearWaitStart) < 0.30 {
-                let a = overlay.probeCurrentAlpha
-                if !sawFadeIn, a < 0.95 { sawFadeIn = true }
-                if sawFadeIn, a >= 0.15 { break }
-                try? await Task.sleep(nanoseconds: 12_000_000)
-            }
-            clearOnScreen()
-            try? await Task.sleep(nanoseconds: 1_100_000_000)
-
-            // 7) 直接切换：没有任何淡入淡出，也不保留老块
-            var cutStyle = st
-            cutStyle.transition.mode = .cut
-            styleStore.style = cutStyle
-            emitAnimPhase("cut")
-            currentSource = "Cut mode: sentence one."
-            currentTarget = "直接切换：第一句。"
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            pushCurrentUp()
-            currentSource = "Cut mode: sentence two replaces it in one frame."
-            currentTarget = "直接切换：第二句，同帧替换。"
-            try? await Task.sleep(nanoseconds: 600_000_000)
-
-            // 8) 切回 fade 后清屏（单块淡出）
-            emitAnimPhase("restore")
-            clearOnScreen()
-            styleStore.style = st
-            try? await Task.sleep(nanoseconds: 900_000_000)
-
-            // 9) 预览浮层：空屏→只淡入；预览结束只淡出
-            emitAnimPhase("preview")
-            previewOverlay(seconds: 1.2)
-            try? await Task.sleep(nanoseconds: 2_600_000_000)
-
-            clearOnScreen()
-            styleStore.style = orig
-            styleStore.flush()
-            try? await Task.sleep(nanoseconds: 80_000_000)
-            emitAnimPhase("done")
-        }
-    }
-
-    /// 「点击穿透命中区」验收探针（RTCAP_MOUSEPROBE=YES，2026-12-27）。
-    ///
-    /// 复现用户设置（鼠标穿透=关，要拖字幕）：画布是整块透明大窗口，只有落在字幕块上的鼠标才算命中。
-    /// 这里不走合成点击（会点到用户正在用的浮层），只做两件真实的事：
-    ///   1) 用浮层同一套几何问「画布空白点 / 字幕块中心点」算不算命中 → hitBlank 应为 0、hitBlock 应为 1；
-    ///   2) 等 30Hz 轮询跑起来后，核对面板真实的 ignoresMouseEvents == !命中(当前鼠标位置)。
-    private func runMouseProbe() {
-        Task { @MainActor in
-            let orig = styleStore.style
-            let wasCT = clickThrough
-            var st = orig
-            st.position.autoWidth = false
-            st.position.maxWidthRatio = 0.5
-            st.position.includeSystemBars = false
-            st.position.anchor = .bottomCenter
-            st.position.offsetX = 0.5
-            st.position.offsetY = 0.3
-            styleStore.style = st
-            if !overlayOn { overlayOn = true }
-            if !overlay.isVisible { overlay.show(model: self) }
-            clickThrough = false          // 用户的设置：要拖字幕 → 鼠标穿透关
-            currentSource = "Mouse probe: click on the block to drag it."
-            currentTarget = "鼠标探针：只有字幕块接收鼠标，画布空白处照常穿透。"
-            targetIsProvisional = false
-            try? await Task.sleep(nanoseconds: 600_000_000)
-
-            let canvas = overlay.canvasRectForProbe
-            let block = overlay.currentBlockRectForProbe ?? .zero
-            let blockPt = NSPoint(x: block.midX, y: block.midY)
-            // 画布左下角往里 12pt：在画布内、又离字幕块很远 → 应算空白（穿透）
-            let blankPt = NSPoint(x: canvas.minX + 12, y: canvas.minY + 12)
-            let hitBlock = overlay.probeMouseHits(blockPt)
-            let hitBlank = overlay.probeMouseHits(blankPt)
-
-            // 等轮询按当前鼠标位置接管一次，再核对面板真实状态
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            let mouse = NSEvent.mouseLocation
-            let mouseHit = overlay.probeMouseHits(mouse)
-            let ignores = overlay.ignoresMouseEventsForProbe
-            let expected = !mouseHit
-            trace("mouseprobe: hitBlock=\(hitBlock ? 1 : 0) hitBlank=\(hitBlank ? 1 : 0) canvas=\(Int(canvas.width))x\(Int(canvas.height)) block=\(Int(block.width))x\(Int(block.height))")
-            trace("mouseprobe: tick mouseHit=\(mouseHit ? 1 : 0) ignores=\(ignores ? 1 : 0) expected=\(expected ? 1 : 0) match=\(ignores == expected ? 1 : 0)")
-            trace("mouseprobe: ct=\(clickThrough ? 1 : 0) done")
-
-            clickThrough = wasCT
-            styleStore.style = orig
-            clearOnScreen()
-        }
-    }
-
-    /// 「九宫格定位」验收。
-    ///
-    /// 位置算法是纯几何,不需要真采集;这里把 9 个锚点 × 3 个格内位置全算一遍,
-    /// 由外部脚本断言:格不重叠且拼满、边列/边排能贴到边界、中心始终落在本格内。
-    /// 用固定尺寸,避免断言依赖当前字号。
-    private func runPositionProbe() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let visible = screen.visibleFrame
-        let full = screen.frame
-        let size = CGSize(width: 800, height: 120)
-
-        for bars in [false, true] {
-            let area = bars ? full : visible
-            var base = PositionStyle()
-            base.includeSystemBars = bars
-            for anchor in PositionStyle.Anchor.allCases {
-                base.anchor = anchor
-                let cell = base.cell(in: area)
-                for (ox, oy) in [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)] {
-                    var p = base
-                    p.offsetX = ox
-                    p.offsetY = oy
-                    let c = p.center(for: size, in: area)
-                    trace(String(format:
-                        "posprobe: bars=%d anchor=%@ ox=%.2f oy=%.2f "
-                        + "area=(%.1f,%.1f,%.1f,%.1f) cell=(%.1f,%.1f,%.1f,%.1f) "
-                        + "center=(%.1f,%.1f) size=(%.0f,%.0f) "
-                        + "visible=(%.1f,%.1f,%.1f,%.1f) full=(%.1f,%.1f,%.1f,%.1f)",
-                        bars ? 1 : 0, anchor.rawValue, ox, oy,
-                        area.minX, area.minY, area.width, area.height,
-                        cell.minX, cell.minY, cell.width, cell.height,
-                        c.x, c.y, size.width, size.height,
-                        visible.minX, visible.minY, visible.width, visible.height,
-                        full.minX, full.minY, full.width, full.height))
-                }
-            }
-        }
-        for bars in [false, true] {
-            let area = bars ? full : visible
-            var p = PositionStyle()
-            p.includeSystemBars = bars
-            let auto = p.maxWidth(forAreaWidth: area.width)
-            p.autoWidth = false
-            p.maxWidthRatio = 0.7
-            let manual = p.maxWidth(forAreaWidth: area.width)
-            trace(String(format: "posprobe: width bars=%d auto=%.1f manual=%.1f area=%.1f",
-                        bars ? 1 : 0, auto, manual, area.width))
-        }
-        trace("posprobe: done")
-    }
-
-    /// 「打断循环」探针。
-    ///
-    /// 真实故障:暂停/切桌面后识别器每 3–4 秒重吐同一句。3 秒墙钟窗口刚好过期,
-    /// 每次都放行一条 —— 日志里 1207 次"跳过重复定稿"都发生在窗口内,
-    /// 窗口一过期就漏。这里按 3.5 秒间隔重复提交,断言历史只留一条。
-    private func runLoopProbe() {
-        Task { @MainActor in
-            let text = "我活下来了，这句话会每隔三秒半被重复提交一次，用来验证打断后不会循环输出。"
-            for round in 1...4 {
-                self.currentSource = text
-                self.currentTarget = "我活下来了"
-                self.commitCurrent(final: false)
-                self.trace("loopprobe: round \(round) cues=\(self.cues.count)")
-                try? await Task.sleep(nanoseconds: 3_500_000_000)
-            }
-            self.trace("loopprobe: done cues=\(self.cues.count)")
-        }
-    }
-
-    /// 「近似重复」探针。
-    ///
-    /// 用户实测:同一句在播放中被识别两次,两条只差一个字(水缸/龟缸),
-    /// 文本相等与音频区间两道闸都挡不住。这里验判据,并验合并后历史只留一条。
-    private func runNearProbe() {
-        let a = "你知道吗？你真的可以看到老龙虾夫妇在他们的水缸里走来走去，你知道，拿着爪子，就像"
-        let b = "你知道吗？你真的可以看到老龙虾夫妇在他们的龟缸里走来走去，你知道，拿着爪子，就像..."
-        let c = "这是一句完全不同的话，和上面没有任何关系，用来确认不会误判。"
-        let d = "你知道吗？"
-        trace("nearprobe: 差一字 repeated=\(isNearDuplicate(a, b))")
-        trace("nearprobe: 完全不同 repeated=\(isNearDuplicate(a, c))")
-        trace("nearprobe: 长短悬殊 repeated=\(isNearDuplicate(a, d))")
-
-        Task { @MainActor in
-            self.enqueueSettled(a, translate: false)
-            let firstID = self.pending.last?.id ?? -1
-            self.completePending(id: firstID, target: "译文A")
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            self.enqueueSettled(b, translate: false)
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            self.trace("nearprobe: cues=\(self.cues.count) 末条字数=\(self.cues.last?.source.count ?? 0) pending=\(self.pending.count)")
-            self.trace("nearprobe: done")
-        }
-    }
-
-    /// 「音频区间判重」探针:只验判据本身。
-    ///
-    /// 真实故障:视频暂停后识别器每几秒重吐一次同样的结果,`rangeEnd` 不动,
-    /// 墙钟判重挡不住;按"音频有没有前进"判断才可靠。
-    private func runRangeProbe() {
-        lastSettledText = ""
-        lastSettledRangeEnd = .infinity
-        trace("rangeprobe: 首次 repeated=\(isRepeatedSettled("同一句", rangeEnd: 10.0))")
-
-        lastSettledText = "同一句"
-        lastSettledRangeEnd = 10.0
-        trace("rangeprobe: 同文本同区间 repeated=\(isRepeatedSettled("同一句", rangeEnd: 10.0))")
-        trace("rangeprobe: 同文本微漂 repeated=\(isRepeatedSettled("同一句", rangeEnd: 10.02))")
-        trace("rangeprobe: 同文本新音频 repeated=\(isRepeatedSettled("同一句", rangeEnd: 10.5))")
-        trace("rangeprobe: 新文本同区间 repeated=\(isRepeatedSettled("另一句", rangeEnd: 10.0))")
-        trace("rangeprobe: done")
-    }
-
-    /// 「排空速度」探针:五句一起就绪,看队列多久把它们放完。
-    ///
-    /// 这直接量的是"积压时每句要多等多久" —— 由 `queueTickInterval` 决定。
-    private func runBacklogProbe() {
-        Task { @MainActor in
-            for i in 1...5 {
-                self.enqueueSettled("积压第 \(i) 句,用于测量队列排空速度。", translate: false)
-            }
-            // 一次性把所有译文补齐,排除翻译耗时,只看队列本身
-            let ids = Array(self.pending.map(\.id))
-            for id in ids {
-                self.completePending(id: id, target: "译\(id)")
-            }
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            self.trace("backlogprobe: done pending=\(self.pending.count)")
-        }
-    }
-
-    /// 「端到端」探针:真实入队 + 真实翻译,量「定稿 → 上屏」。
-    ///
-    /// 这是 App 能负责的那一段(ASR 定稿之后);`lat:` 行由 advanceQueue 打印。
-    private func runEndToEndProbe() {
-        let texts = [
-            "第一句,用来量端到端延迟的短句。",
-            "第二句稍长一些,因为我们想看在真实翻译往返下,上屏要等多久,以及队列会不会额外增加等待。",
-            "第三句,继续观察。",
-        ]
-        Task { @MainActor in
-            await self.waitRemoteIfNeeded()
-            for t in texts {
-                self.enqueueSettled(t)
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
-            }
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            self.trace("endprobe: done")
-        }
-    }
-
-    /// 「延迟」探针:实测翻译往返,并按长度分三档,看耗时是否随句子变长。
-    ///
-    /// ASR 那一段(音频结束 → 定稿)由识别框架决定,App 改不了;能改的是
-    /// 「定稿 → 上屏」这一段的排队与渲染,以及翻译通道的往返。
-    private func runLatencyProbe() {
-        let samples = [
-            "I want you to understand something very clearly before we go any further, because what happened last night was not an accident and it was not something that anybody could have predicted, and if we are going to move forward together then you need to know exactly what you are agreeing to.",
-        ]
-        Task { @MainActor in
-            await self.waitRemoteIfNeeded()
-            for (i, text) in samples.enumerated() {
-                let t0 = now()
-                do {
-                    let (out, elapsed) = try await self.engine.translate(text)
-                    self.trace(String(format: "latprobe: #%d len=%d mt=%.0fms out(%d字)=%@",
-                                      i + 1, text.count, elapsed * 1000, out.count, String(out.suffix(40))))
-                } catch {
-                    self.trace("latprobe: #\(i + 1) 失败 \(error)")
-                }
-                self.trace(String(format: "latprobe: #%d 端到端 %.0fms", i + 1, (now() - t0) * 1000))
-                try? await Task.sleep(nanoseconds: 300_000_000)
-            }
-            self.trace("latprobe: done")
-        }
-    }
-
-    /// 「行组合」探针:只调 `lines()` 这个纯函数,不碰界面。
-    ///
-    /// 规则:先行句(上一句)只画主行;当前句按显示开关画译文/原文;
-    /// 译文缺失(target 退回原文)时不能把同一句画两遍。
-    private func runLineProbe() {
-        func dump(_ name: String, _ style: SubtitleStyle) {
-            let l = style.lines(target: "当前译文", source: "当前原文",
-                                previousTarget: "上一句译文", previousSource: "上一句原文")
-            trace("lineprobe: \(name) t=\(l.target) s=\(l.source) prev=\(l.previous) sMax=\(l.sourceMaxLines)")
-        }
-        var bilingual = SubtitleStyle()
-        bilingual.showTarget = true
-        bilingual.showSource = true
-        dump("双语", bilingual)
-
-        let same = bilingual.lines(target: "同一句", source: "同一句",
-                                   previousTarget: "上一句译文", previousSource: "上一句原文")
-        trace("lineprobe: 译文缺失 t=\(same.target) s=[\(same.source)]")
-
-        var targetOnly = SubtitleStyle()
-        targetOnly.showTarget = true
-        targetOnly.showSource = false
-        dump("只看译文", targetOnly)
-
-        var sourceOnly = SubtitleStyle()
-        sourceOnly.showTarget = false
-        sourceOnly.showSource = true
-        dump("只看原文", sourceOnly)
-
-        var noPrev = bilingual
-        noPrev.hold.keepPrevious = false
-        dump("双语不留上一句", noPrev)
-        trace("lineprobe: done")
-    }
-
-    /// 「保序队列」探针。
-    ///
-    /// 复现:五句连着定稿(200ms 一句),译文按乱序返回(B 最早、A 最晚)。
-    /// 断言:上屏顺序与说话顺序一致;每条译文落在自己那句上;积压 >3 时降不透明度。
-    private func runQueueProbe() {
-        Task { @MainActor in
-            let texts = ["甲句:第一句内容,用来验证队列顺序是否正确。",
-                         "乙句:第二句内容,它的译文最早返回。",
-                         "丙句:第三句内容。",
-                         "丁句:第四句内容。",
-                         "戊句:第五句内容。"]
-            for t in texts {
-                self.enqueueSettled(t, translate: false)
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
-            self.trace("queueprobe: 入队完毕 pending=\(self.pending.count) alpha=\(self.backlogAlpha)")
-
-            // 乱序回填:2→3→4→5→1
-            for (id, tr) in [(2, "乙译"), (3, "丙译"), (4, "丁译"), (5, "戊译"), (1, "甲译")] {
-                try? await Task.sleep(nanoseconds: 120_000_000)
-                self.completePending(id: id, target: tr)
-            }
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-
-            let order = self.cues.suffix(5).map { String($0.source.prefix(1)) }.joined()
-            let pairs = self.cues.suffix(5).map { "\($0.source.prefix(1))→\($0.target)" }.joined(separator: " ")
-            self.trace("queueprobe: 顺序=\(order) 配对=\(pairs)")
-            self.trace("queueprobe: 结束 pending=\(self.pending.count) alpha=\(self.backlogAlpha) cues=\(self.cues.count)")
-            self.trace("queueprobe: done")
-        }
-    }
-
-    /// 「记录上限」探针:灌 150 条互不相同的字幕。
-    ///
-    /// 断言两件事:内存只留 `maxCuesInMemory` 条;磁盘流水是全量。
-    /// 少了任何一条都说明"降内存"是以丢记录为代价换来的 —— 那不是需求。
-    private func runFloodProbe() {
-        Task { @MainActor in
-            let total = 150
-            for i in 1...total {
-                self.currentSource = "第 \(i) 条测试字幕,用于验证内存上限与磁盘流水是否对得上。"
-                self.currentTarget = "第 \(i) 条译文"
-                self.commitCurrent(final: true, leaveOnScreen: true)
-            }
-            let mem = self.cues.count
-            let disk = SubtitleLog.shared.lineCountOnDisk()
-            self.trace("floodprobe: 写入 \(total) 条,内存 \(mem),磁盘 \(disk),上限 \(Self.maxCuesInMemory)")
-            self.trace("floodprobe: done")
-        }
-    }
-
-    /// 「快语速抢占」探针。
-    ///
-    /// 真实时序:A 定稿 → 发出翻译(异步)→ B 的识别结果先到,把 `currentSource` 覆盖成 B
-    /// → A 的译文迟到,写进 `currentTarget` → `commitCurrent` 用「B 的原文 + A 的译文」提交。
-    /// 这里按同一顺序驱动状态,复现"前句被覆盖 + 后句拿到前句译文"。
-    private func runRaceProbe() {
-        let a = "第一句:我们原本以为这件事已经彻底过去了,直到那天晚上她把旧文件放回桌上。"
-        let b = "第二句:她什么也没说,只是把杯子推到一边,然后起身走向门口。"
-
-        trace("race: 开始 cues=\(cues.count)")
-        currentSource = a
-        currentTarget = ""
-        trace("race: A 定稿待译 cur=\(currentSource.prefix(6)) target空=\(currentTarget.isEmpty ? 1 : 0)")
-
-        // B 抢进来(A 的译文尚未返回)
-        currentSource = b
-        currentTarget = ""
-        trace("race: B 到达 cur=\(currentSource.prefix(6)) A是否还在=\(currentSource == a ? 1 : 0)")
-
-        // A 的译文迟到,直接写进全局 currentTarget
-        currentTarget = "A的译文(迟到)"
-        commitCurrent(final: true, leaveOnScreen: true)
-        if let last = cues.last {
-            trace("race: 迟到提交 cues=\(cues.count) 记录=\(last.source.prefix(6))→\(last.target.prefix(10))")
-        }
-
-        // B 自己的译文随后到达
-        currentTarget = "B的译文"
-        commitCurrent(final: true, leaveOnScreen: true)
-        if let last = cues.last {
-            trace("race: B译文提交 cues=\(cues.count) 记录=\(last.source.prefix(6))→\(last.target.prefix(10))")
-        }
-        trace("race: done cues=\(cues.count)")
-    }
-
-    /// 「重复定稿」探针。
-    ///
-    /// 复现方式:切到桌面、视频被打断后,识别器会把"最后一句"反复定稿。
-    /// 这里直接按最坏情况喂 10 次同一句的定稿,观察 `cues` 是否每条都记一次 ——
-    /// 记一次就说明 App 侧没有"同一句只提交一次"的保护,靠识别器自觉。
-    private func runDuplicateProbe() {
-        let sentence = "我们原本以为这件事已经彻底过去了,直到那天晚上她把那份旧文件重新放回桌上。"
-        trace("dupprobe: 开始 cues=\(cues.count)")
-        Task { @MainActor in
-            for round in 1...10 {
-                self.currentSource = sentence
-                self.currentTarget = sentence
-                self.commitCurrent(final: true, leaveOnScreen: true)
-                self.trace("dupprobe: round \(round) cues=\(self.cues.count) "
-                           + "prev=\(self.previousTarget.isEmpty ? 0 : 1) cur=\(self.currentTarget.isEmpty ? 0 : 1)")
-                try? await Task.sleep(nanoseconds: 150_000_000)
-            }
-            // 判重不能误杀真正的下一句:紧接着提交一句不同的,必须能落地
-            self.currentSource = "这是完全不同的一句,用来确认判重没有把正常换句也挡掉。"
-            self.currentTarget = self.currentSource
-            self.commitCurrent(final: true, leaveOnScreen: true)
-            self.trace("dupprobe: 换句后 cues=\(self.cues.count)")
-            self.trace("dupprobe: done cues=\(self.cues.count)")
-        }
-    }
-
-    /// 「连续长句」体验探针。
-    ///
-    /// 复现真实节奏:每句 3 个 partial(各 0.5s 递增)→ 定稿 → 0.7s 后下一句把它顶上去。
-    /// 全程每 60ms 采样一次面板 frame 与两侧字数,写 CSV 交给外部脚本统计抖动。
-    /// 走的是正式路径(`commitCurrent` / `pushCurrentUp` / `relayout`),不另写一套布局 ——
-    /// 否则测出来的不是用户看到的东西。
-    private func runLongSentenceProbe() {
-        // 探针要单独把浮层叫起来:正常流程里浮层由「开始翻译」或预览触发,
-        // 只跑探针时它不会自己出现,采样就会全是 nil(第一次跑就踩了这个)。
-        if !overlayOn { overlayOn = true }
-        if !overlay.isVisible { overlay.show(model: self) }
-        overlay.styleDidChange()
-
-        let path = "/tmp/rtcap-long.csv"
-        try? "t,x,y,w,h,cur,prev\n".write(toFile: path, atomically: true, encoding: .utf8)
-        guard let fh = FileHandle(forWritingAtPath: path) else { return }
-        let start = Date()
-
-        let sampler = Task { @MainActor in
-            while !Task.isCancelled {
-                if let s = self.overlay.debugSnapshot {
-                    let t = Date().timeIntervalSince(start)
-                    let line = String(format: "%.2f,%.1f,%.1f,%.1f,%.1f,%d,%d\n",
-                                      t, s.frame.minX, s.frame.minY, s.frame.width, s.frame.height,
-                                      s.curChars, s.prevChars)
-                    fh.write(line.data(using: .utf8) ?? Data())
-                }
-                try? await Task.sleep(nanoseconds: 60_000_000)
-            }
-        }
-
-        Task { @MainActor in
-            for (i, sentence) in Self.longSentences.enumerated() {
-                if self.currentCommitted { self.pushCurrentUp() }
-                for frac in [0.35, 0.7, 1.0] {
-                    let n = max(6, Int(Double(sentence.count) * frac))
-                    let text = String(sentence.prefix(n))
-                    // 双语模式下原文行用英文占位:真实场景里原文往往比译文长,
-                    // 拿中文当原文会低估行数与高度。
-                    let bilingual = UserDefaults.standard.bool(forKey: "RTCAP_LONGPROBE_BILINGUAL")
-                    self.currentTarget = text
-                    self.currentSource = bilingual
-                        ? String(Self.longEnglishPlaceholder.prefix(max(20, Int(Double(Self.longEnglishPlaceholder.count) * frac))))
-                        : text
-                    try? await Task.sleep(nanoseconds: 500_000_000)
-                }
-                self.commitCurrent(final: true, leaveOnScreen: true)
-                self.trace("longprobe: sentence \(i + 1) len=\(sentence.count)")
-                try? await Task.sleep(nanoseconds: 700_000_000)
-            }
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            sampler.cancel()
-            self.trace("longprobe: done")
-        }
-    }
-
-    /// 双语测试用的英文原文占位(≈100 字符,一行放不下,会折成两行)。
-    private static let longEnglishPlaceholder =
-        "We thought all of this had been over long ago, until she put that old file back on the table that night."
-
-    /// 测试语料:长度集中在 36–52 字,模拟翻译字幕的典型长句。
-    private static let longSentences: [String] = [
-        "我们原本以为这件事已经彻底过去了,直到那天晚上她把那份旧文件重新放回桌上。",
-        "如果你现在就走,我们之前商量好的所有安排都会作废,到时候没人能替你收拾这个局面。",
-        "他说这话的时候语气很平静,但手指一直在桌面上敲,那是我第一次觉得他在说谎。",
-        "整个房间安静了大概十秒钟,然后她轻声问我,是不是从一开始就知道结果会变成这样。",
-        "我知道你不想听这些,可我必须在你做决定之前把那天发生的事原原本本地讲一遍。",
-        "外面下着雨,车停在路边一直没有熄火,我们就那样坐着谁也不说话,等了将近半个小时。",
-        "那份清单上写着十二个名字,其中三个已经被划掉,而划掉它们的人此刻正坐在我对面。",
-        "你也许会觉得我反应过度,但换成任何一个人,在看到那封信的第二页时都会做出同样的选择。",
-        "后来我花了很长时间才明白,他那天之所以没有回头,并不是因为他不在乎,而是因为他不敢。",
-        "我们把所有的证据按时间顺序摆在桌上,才发现真正的问题从来不是谁撒了谎这么简单。",
-        "如果这段对话被第三个人听到,他大概会以为我们在争吵,其实我们只是在确认同一件事。",
-        "灯熄掉之后,走廊尽头那扇门开了一条缝,有人站在那里听了很久,然后又悄悄把门关上了。",
-    ]
-
-    /// 「字幕停留 / 保留上一句」验收。
-    ///
-    /// 这类逻辑有两种典型错法,都不是"看起来不对"能发现的:
-    /// a) 定稿即撤屏 —— 用户根本来不及看第二眼;
-    /// b) 计时器把**下一句**清掉 —— 表现为字幕偶发一闪就没了。
-    /// 所以除了停多久,还要走一遍换句:旧句上移、新句留下、旧计时不许误伤新句。
-    private func runHoldProbe() {
-        Task {
-            let original = styleStore.style
-            var st = original
-
-            // A 固定 2 秒:定稿后留在屏幕上,到点由计时器清掉
-            st.hold.mode = .fixed
-            st.hold.seconds = 2.0
-            st.hold.keepPrevious = true
-            styleStore.style = st
-            currentSource = "Hold probe A: fixed hold."
-            currentTarget = "停留探针 A:固定两秒,到点自动清屏。"
-            trace("holdprobe: A commit")
-            commitCurrent(final: true, announce: false, leaveOnScreen: true)
-            try? await Task.sleep(nanoseconds: 3_400_000_000)
-            trace("holdprobe: A after3.4s target=\(currentTarget.isEmpty ? 0 : 1)")
-
-            // B 自动:长句按字数估算,应当明显长于 A 的两秒
-            st.hold.mode = .auto
-            styleStore.style = st
-            currentSource = "Hold probe B: auto hold with a long sentence."
-            currentTarget = "停留探针 B:这一句故意写得很长,自动模式按字数估算阅读时间,字数越多停留越久,所以它应当明显长于 A 的两秒。"
-            trace("holdprobe: B commit chars=\(currentTarget.count)")
-            commitCurrent(final: true, announce: false, leaveOnScreen: true)
-
-            // B2 停留期内来新句:旧句上移,且旧计时不能把新句清掉
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            pushCurrentUp()
-            currentSource = "Hold probe B2: next sentence."
-            currentTarget = "停留探针 B2:新句顶上来。"
-            trace("holdprobe: B2 prev=\(previousTarget.isEmpty ? 0 : 1) cur=\(currentTarget.isEmpty ? 0 : 1)")
-            try? await Task.sleep(nanoseconds: 2_600_000_000)
-            trace("holdprobe: B2 after2.6s cur=\(currentTarget.isEmpty ? 0 : 1) prev=\(previousTarget.isEmpty ? 0 : 1)")
-
-            // C 关掉「保留上一句」:同一个动作不应再留上一句
-            var off = original
-            off.hold.keepPrevious = false
-            off.hold.mode = .fixed
-            off.hold.seconds = 6
-            styleStore.style = off
-            currentSource = "Hold probe C."
-            currentTarget = "停留探针 C:关掉保留上一句。"
-            pushCurrentUp()
-            trace("holdprobe: C keepPrev=0 prev=\(previousTarget.isEmpty ? 0 : 1) cur=\(currentTarget.isEmpty ? 0 : 1)")
-
-            // D 打开:应留下
-            var on = off
-            on.hold.keepPrevious = true
-            styleStore.style = on
-            currentSource = "Hold probe D."
-            currentTarget = "停留探针 D:打开保留上一句。"
-            pushCurrentUp()
-            trace("holdprobe: D keepPrev=1 prev=\(previousTarget.isEmpty ? 0 : 1)")
-
-            // E 落盘:改成一个可辨认的值并立刻刷盘,由外部脚本读 style.json 取证
-            var persisted = original
-            persisted.hold.mode = .fixed
-            persisted.hold.seconds = 6
-            styleStore.style = persisted
-            styleStore.flush()
-            trace("holdprobe: E persisted fixed=6.0")
-            // 留出窗口给外部脚本读 style.json(它在 App 之外看文件,不采信这行日志)
-            try? await Task.sleep(nanoseconds: 2_600_000_000)
-
-            clearOnScreen()
-            styleStore.style = original
-            styleStore.flush()
-            trace("holdprobe: done restored")
-        }
-    }
-
-    /// 模型管理的两条分支都要走一遍:
-    /// 已装 → `assetInstallationRequest` 返回 nil,必须报「本来就在本机」而不是「下载失败」;
-    /// 未装 → 才真去装。这里只跑前者(后者会真的往用户机器上装包)。
-    private func runModelProbe() {
-        Task {
-            await models.refresh(source: sourceLocale, target: targetLocale)
-            trace("modelprobe: refresh asr=\(models.asr.label) mt=\(models.mt.label)")
-
-            await models.downloadASR(source: sourceLocale)
-            trace("modelprobe: asr-download asr=\(models.asr.label) note=\(models.note)")
-
-            await models.downloadTranslation(source: sourceLocale, target: targetLocale)
-            trace("modelprobe: mt-download mt=\(models.mt.label) note=\(models.note)")
-            trace("modelprobe: done 翻译方式=\(translationMode.rawValue) 通道=\(engine.activeBackend)")
-        }
-    }
-
-    /// 「手动管理」是否真的拦住了下载 —— 用一个**一定没装**的语言跑到模型检查那一步。
-    ///
-    /// 为什么不直接看界面文案:文案只能证明"写了这句话",证明不了
-    /// `prepare()` 真的在下载前就返回。这里走 `makeTranscriber`(和正式启动同一个构造点),
-    /// 抛出的 `ModelUnavailable.manual` 就是"没装、按手动停下"的硬证据。
-    /// 自动模式只打印一行状态,不去试装:那会真往用户机器上下几十上百 MB。
-    private func runModelPolicyProbe() {
-        Task {
-            trace("modelpolicy: autoInstallModels=\(autoInstallModels ? 1 : 0)")
-            guard !autoInstallModels else {
-                trace("modelpolicy: auto=skipped(不试装)")
-                return
-            }
-            let probeLocale = Locale(identifier: "ja-JP")
-            let tr = makeTranscriber(locale: probeLocale)
-            do {
-                try await tr.prepare()
-                trace("modelpolicy: manual=prepared(意外:ja 竟然已装或自动下载了)")
-            } catch let e as StreamTranscriber.ModelUnavailable {
-                trace("modelpolicy: manual=stopped manual_flag=\(e.manual ? 1 : 0)")
-            } catch {
-                trace("modelpolicy: manual=other \(error)")
-            }
-        }
-    }
-
-    /// 把当前生效的设置在日志里打一行(sortedKeys,便于外部脚本逐项断言)。
-    private func dumpEffectiveSettings(reason: String) {
-        let s = styleStore.style
-        let dict: [String: Any] = [
-            "reason": reason,
-            "opacity": s.opacity,
-            "bgKind": s.background.kind.rawValue,
-            "cornerRadius": s.background.cornerRadius,
-            "fontFamily": s.font.family,
-            "fontWeight": s.font.weight,
-            "sourceScale": s.font.sourceScale,
-            "fontSize": s.size.fontSize,
-            "lineSpacing": s.size.lineSpacing,
-            "maxLines": s.size.maxLines,
-            "showTarget": s.showTarget,
-            "showSource": s.showSource,
-            "keepPrevious": s.hold.keepPrevious,
-            "holdMode": s.hold.mode.rawValue,
-            "holdSeconds": s.hold.seconds,
-            "anchor": s.position.anchor.rawValue,
-            "offsetX": s.position.offsetX,
-            "offsetY": s.position.offsetY,
-            "maxWidthRatio": s.position.maxWidthRatio,
-            "autoWidth": s.position.autoWidth,
-            "cuesCount": cues.count,
-            "maxCuesInMemory": Self.maxCuesInMemory,
-            "logLines": SubtitleLog.shared.lineCountOnDisk(),
-            "pendingCount": pendingCount,
-            "backlogAlpha": backlogAlpha,
-            "provisional": targetIsProvisional,
-            "cues": cues.map { ["s": String($0.source.prefix(40)), "t": String($0.target.prefix(40))] },
-            "transitionMode": s.transition.mode.rawValue,
-            "transitionDuration": s.transition.duration,
-            "overlayOn": overlayOn,
-            "clickThrough": clickThrough,
-            "alwaysOnTop": alwaysOnTop,
-            "translationMode": translationMode.rawValue,
-            "autoInstallModels": autoInstallModels,
-            "runMode": runMode.rawValue,
-            "asrTransformerModel": asrTransformerModel.rawValue,
-            "asrFallbackModel": asrFallbackModel.rawValue,
-            "mtTransformerModel": mtTransformerModel.rawValue,
-            "fallbackThresholdMs": fallbackThresholdMs,
-            "fallbackFailStreak": currentRoutingConfig().policy.failStreak,
-            "fallbackRecoverStreak": currentRoutingConfig().policy.recoverStreak,
-            "fallbackTrialIntervalSec": currentRoutingConfig().policy.trialIntervalSec,
-            "mtRoute": engine.routeText,
-            "asrActivePlan": asrActivePlan.tag,
-            "sourceLocale": sourceLocale,
-            "targetLocale": targetLocale,
-            "speechEnabled": speech.enabled,
-            "speechRate": speech.rate,
-            "speechVolume": speech.volume,
-            "speechVoice": speech.voiceID,
-            "presets": styleStore.presets.map { $0.name },
-            "presetIsCurrent": styleStore.presets.last.map { $0.style == styleStore.style } ?? false
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]),
-              let json = String(data: data, encoding: .utf8) else { return }
-        TranslationEngine.writeLog("settingsdump: \(json)")
-    }
-    /// 验收用:改一批设置(等价于用户拖滑块/点开关),不打开设置窗口,
-    /// 然后回读 style.json —— 证明落盘不依赖设置窗口是否活着。
-    private func runSettingsWriteProbe() {
-        var s = styleStore.style
-        s.opacity = 0.47
-        s.background.kind = .liquidGlass
-        s.background.cornerRadius = 21
-        s.font.family = "STKaiti"
-        s.font.weight = 7
-        s.font.sourceScale = 0.62
-        s.size.fontSize = 41
-        s.size.lineSpacing = 9
-        s.size.maxLines = 4
-        // 两个显示开关各自独立落盘:一个关、一个开,才验得出"独立"
-        s.showTarget = false
-        s.showSource = true
-        s.position.anchor = .topLeft
-        s.position.offsetX = 0.38
-        s.position.offsetY = 0.62
-        s.position.maxWidthRatio = 0.66
-        styleStore.style = s
-
-        // 预设也是用户数据:存一份当前样式,重启后应该还在
-        styleStore.presets.removeAll()
-        styleStore.addPreset(named: "验收预设A")
-
-        clickThrough = false
-        alwaysOnTop = false
-        speech.enabled = false
-        speech.rate = 0.61
-        speech.volume = 0.42
-        speech.voiceID = ""
-        trace("settingswrite: 已改样式与开关,等待防抖落盘")
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-            guard let self else { return }
-            let url = self.styleStore.fileURL
-            let data = (try? Data(contentsOf: url)) ?? Data()
-            let text = String(data: data, encoding: .utf8) ?? ""
-            let ok = text.contains("\"fontSize\":41") && text.contains("\"STKaiti\"")
-            self.trace("settingswrite: style.json 落盘=\(ok) bytes=\(data.count) path=\(url.path)")
-        }
-    }
-
-    /// 验收用:模拟用户在设置页拖滑块,确认样式链路(预览刷新 + 面板重排 + 存盘)通着。
-    private func runSettingsProbe() {
-        if !overlayOn { overlayOn = true }
-        previewOverlay(seconds: 120)
-
-        // 切到设置标签并把主窗口提到最前,验证预览时浮层会让位。
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            UserDefaults.standard.set("settings", forKey: "rootTab")
-            self.overlay.setSettingsVisible(true)
-            NSApp.windows.first { $0.title == "实时翻译" }?.makeKeyAndOrderFront(nil)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            guard let self else { return }
-            var s = self.styleStore.style
-            s.size.fontSize = 38
-            s.opacity = 0.55
-            s.background.color = RGBA(r: 0.12, g: 0.16, b: 0.30, a: 1)
-            s.position.anchor = .topCenter
-            s.position.offsetY = 0.4
-            self.styleStore.style = s
-            self.overlay.styleDidChange()
-            self.trace("settingstest: 样式已改 fontSize=38 opacity=0.55 anchor=topCenter")
-        }
-    }
-
-    // MARK: 回声自激对照实验
-
-    private final class Meter: @unchecked Sendable {
-        private let lock = NSLock()
-        private(set) var peak: Float = 0
-        private(set) var callbacks = 0
-
-        func feed(_ buffer: AVAudioPCMBuffer) {
-            var m: Float = 0
-            if let data = buffer.floatChannelData {
-                let ch = Int(buffer.format.channelCount)
-                let frames = Int(buffer.frameLength)
-                if buffer.format.isInterleaved {
-                    let p = data[0]
-                    for i in 0..<(frames * ch) { m = max(m, abs(p[i])) }
-                } else {
-                    for c in 0..<ch {
-                        let p = data[c]
-                        for i in 0..<frames { m = max(m, abs(p[i])) }
-                    }
-                }
-            }
-            lock.lock()
-            peak = max(peak, m)
-            callbacks += 1
-            lock.unlock()
-        }
-    }
-
-    private func runEchoTest() {
-        Task {
-            TranslationEngine.writeLog("echotest: 进程清单 \(AudioProcesses.describeAll())")
-
-            struct Case {
-                let name: String
-                let excluded: [AudioObjectID]
-                let external: Bool     // true = 由另一个进程发声,验证排除是否「只排自己」
-            }
-
-            let me = AudioProcesses.objectID(forPID: getpid())
-            var cases: [Case] = [Case(name: "不排除任何进程", excluded: [], external: false)]
-            if let me {
-                cases.append(Case(name: "只排除自己", excluded: [me], external: false))
-                // 关键对照:排掉自己之后,别的进程的声音必须还能采到,
-                // 否则「排除」可能把整个 tap 弄哑了,结论会被误读成成功。
-                cases.append(Case(name: "排除自己 + 外部进程 say", excluded: [me], external: true))
-            }
-            cases.append(Case(name: "排除自己 + 语音合成守护", excluded: AudioProcesses.selfAndSpeechSynthesisIDs(), external: false))
-
-            for c in cases {
-                let meter = Meter()
-                let tap = SystemAudioTap(excludedProcessIDs: c.excluded) { meter.feed($0) }
-                do { try tap.start() } catch {
-                    TranslationEngine.writeLog("echotest: \(c.name) 启动失败 \(error)")
-                    continue
-                }
-
-                var external: Process?
-                if c.external {
-                    let p = Process()
-                    p.executableURL = URL(fileURLWithPath: "/usr/bin/say")
-                    p.arguments = ["外部进程的声音也应该被采集到"]
-                    try? p.run()
-                    external = p
-                } else {
-                    speech.speak("这是一段回声测试语音,用来验证采集会不会拾取应用自身的声音。",
-                                 targetLocale: "zh-Hans", force: true)
-                }
-
-                try? await Task.sleep(nanoseconds: 6_000_000_000)
-                tap.stop()
-                external?.terminate()
-                TranslationEngine.writeLog(String(
-                    format: "echotest: %@ | excluded=%d peak=%.4f callbacks=%d",
-                    c.name, c.excluded.count, meter.peak, meter.callbacks))
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-            }
-            TranslationEngine.writeLog("echotest: done")
-        }
-    }
-
-    /// 验证「字幕定稿 → 朗读」这条真实链路,包括新句打断旧句。
-    private func runTTSProbe() {
-        Task {
-            TranslationEngine.writeLog("ttsprobe: 开始, enabled=\(speech.enabled) rate=\(speech.rate) speaking=\(speech.speaking)")
-
-            currentSource = "First line from the recognizer."
-            currentTarget = "第一句:这是一段相当长的译文,用来占住朗读通道,好观察下一句是否会把它打断。"
-            currentAsrMs = 500
-            currentMtMs = 300
-            commitCurrent(final: true)
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-
-            TranslationEngine.writeLog(String(
-                format: "ttsprobe: 第 1 句 speaking=%@ latency=%.0fms count=%d",
-                speech.speaking ? "yes" : "no", speech.startLatencyMs, speech.spokenCount))
-
-            currentSource = "Second line arrives before the first finishes."
-            currentTarget = "第二句来得比第一句念完更早,应该直接把第一句掐掉。"
-            commitCurrent(final: true)
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-
-            TranslationEngine.writeLog(String(
-                format: "ttsprobe: 第 2 句 speaking=%@ latency=%.0fms count=%d",
-                speech.speaking ? "yes" : "no", speech.startLatencyMs, speech.spokenCount))
-            TranslationEngine.writeLog("ttsprobe: done")
-        }
-    }
-
-    // MARK: 朗读停顿验收
-
-    /// 量「字幕出现 → 第一次出声」这段等待。
-    ///
-    /// 同一段模拟对白(partial 每 0.25 秒往前推一段,总长约 3 秒)跑两遍:
-    /// - 对照组 A:旧的「定稿才念」,partial 一律不念,等静音判据到了再一次性开口
-    /// - 实验组 B:新的「边说边念」,译文每推进一段就接念
-    ///
-    /// 只比这一件事,不掺 ASR/MT 的耗时 —— 停顿是朗读调度造成的,
-    /// 不是识别或翻译慢造成的,分开量才说得清。
-    private func runGapProbe() {
-        Task {
-            let wasEnabled = speech.enabled
-            speech.enabled = true
-            defer { speech.enabled = wasEnabled }
-
-            let partials = [
-                "我们需要",
-                "我们需要谈谈",
-                "我们需要谈谈昨晚",
-                "我们需要谈谈昨晚发生的事",
-                "我们需要谈谈昨晚发生的事,因为",
-                "我们需要谈谈昨晚发生的事,因为它改变",
-                "我们需要谈谈昨晚发生的事,因为它改变了我们所",
-                "我们需要谈谈昨晚发生的事,因为它改变了我们所以为"
-            ]
-            let step = 0.25
-
-            // A:定稿才念
-            speech.stop()
-            spokenText = ""
-            lastSpeakAt = -1
-            let a0 = Date()
-            for p in partials {
-                currentTarget = p
-                try? await Task.sleep(nanoseconds: UInt64(step * 1_000_000_000))
-            }
-            // 旧逻辑的开口条件就是这句静音判据
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            speech.speak(partials.last!, targetLocale: targetLocale)
-            let aSound = await firstSound(from: a0, timeout: 5)
-            let aGap = aSound.map { $0.timeIntervalSince(a0) * 1000 } ?? -1
-            TranslationEngine.writeLog(String(
-                format: "gapprobe: A 定稿才念 | 开口 %.0fms count=%d", aGap, speech.spokenCount))
-            speech.stop()
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-
-            // B:边说边念
-            speech.stop()
-            spokenText = ""
-            lastSpeakAt = -1
-            let b0 = Date()
-            var bSound: Date?
-            for p in partials {
-                currentTarget = p
-                speakIncrementally()
-                let until = Date().addingTimeInterval(step)
-                while Date() < until {
-                    if bSound == nil, speech.speaking { bSound = Date() }
-                    try? await Task.sleep(nanoseconds: 20_000_000)
-                }
-            }
-            if bSound == nil, speech.speaking { bSound = Date() }
-            let bGap = bSound.map { $0.timeIntervalSince(b0) * 1000 } ?? -1
-            TranslationEngine.writeLog(String(
-                format: "gapprobe: B 边说边念 | 开口 %.0fms count=%d backlog=%d",
-                bGap, speech.spokenCount, speech.backlogChars))
-
-            // 句子定稿时补齐尾巴,不该重复念已念部分
-            let dst = partials.last! + "的一切。"
-            let tail = unspokenTail(of: dst)
-            TranslationEngine.writeLog(String(
-                format: "gapprobe: 定稿尾部 %d 字(整句 %d 字,已念 %d 字)",
-                tail.count, dst.count, spokenText.count))
-            speech.append(tail, targetLocale: targetLocale)
-            spokenText = ""
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            speech.stop()
-            TranslationEngine.writeLog("gapprobe: done")
-        }
-    }
-
-    /// 等第一次真的出声,返回出声时刻。
-    private func firstSound(from t0: Date, timeout: Double) async -> Date? {
-        while Date().timeIntervalSince(t0) < timeout {
-            if speech.speaking { return Date() }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return nil
-    }
-
-    private var demoTick = 0
-    private var demoTimer: Timer?
-    private func startDemo() {
-        // 和正式采集同一条规则:关着「字幕」就不该冒出浮层。
-        // 原先这里无条件 show,于是「字幕关着、Demo 一跑浮层又出现」——
-        // 验收时表现为开关像没生效(调试通道也不该有自己的规矩)。
-        if overlayOn { overlay.show(model: self) }
-        let samples: [(String, String)] = [
-            ("I'll be there in five minutes.", "我五分钟后到。"),
-            ("The thing about this plan is that nobody actually read it before they signed it.",
-             "这个计划的问题在于,签字之前根本没有人真正读过它。"),
-            ("Look at that.", "你看那个。"),
-            ("We need to talk about what happened last night, because it changes everything we thought we knew.",
-             "我们得谈谈昨晚发生的事,因为它推翻了我们原本以为知道的一切。"),
-            ("And then, when everything had finally settled down, she turned to me and asked the one question I had been dreading all along.",
-             "然后,当一切终于尘埃落定的时候,她转过身来问了我那个我一直害怕被问到的问题,而我根本不知道该怎么回答她。")
-        ]
-        demoTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                let s = samples[self.demoTick % samples.count]
-                self.demoTick += 1
-                // 演示通道也走「顶上去」:调试路径和正式路径必须是同一条规矩,
-                // 否则又是「Demo 里看着好好的,真跑起来两码事」。
-                self.pushCurrentUp()
-                self.currentSource = s.0
-                self.currentTarget = s.1
-                TranslationEngine.writeLog("demo: \(self.demoTick) \(s.1.prefix(12))")
-            }
-        }
-        if let t = demoTimer { RunLoop.main.add(t, forMode: .common) }
-    }
+    // 演示模式状态（Probes/DemoProbe.swift 的 startDemo 使用；阶段 3 随探针收进状态对象）
+    var demoTick = 0
+    var demoTimer: Timer?
 
     @Published var isRunning = false
     @Published var status = "未启动"
@@ -1749,21 +129,21 @@ final class AppModel: ObservableObject {
     }
     /// 实时行换得快时,译文可能为已过期的文本返回;缓存起来,等这句再成为当前行时用,
     /// 既不错配也不浪费一次翻译。
-    private var previewCache: [String: String] = [:]
+    var previewCache: [String: String] = [:]
     /// 屏上这句已经补翻过几次(每句最多 3 次,避免刷接口)
-    private var completionTries = 0
-    private var lastCompletionAt: Double = 0
+    var completionTries = 0
+    var lastCompletionAt: Double = 0
 
     /// 待落库的句子(串行处理,保证顺序)。
-    private struct PendingRecord {
+    struct PendingRecord {
         let text: String
         var target: String
     }
-    private var recordQueue: [PendingRecord] = []
-    private var drainingRecords = false
+    var recordQueue: [PendingRecord] = []
+    var drainingRecords = false
 
     @Published var previousTarget = "" { didSet { overlay.contentDidChange() } }
-    private var previousTargetIsProvisional = false
+    var previousTargetIsProvisional = false
     /// 浮层读上一句（老块）的灰色状态：老句上移后补翻回来变白 → 原地换色（syncOldWithModel）。
     var previousProvisionalForOverlay: Bool { previousTargetIsProvisional }
     @Published var currentAsrMs: Double = 0
@@ -1915,7 +295,7 @@ final class AppModel: ObservableObject {
 
     /// 把界面上的选择拼成配置结构（不可编辑的 failStreak / recoverStreak / trialIntervalSec
     /// 从 UserDefaults 读回来，见 ModelRoutingConfig.Keys）
-    private func currentRoutingConfig() -> ModelRoutingConfig {
+    func currentRoutingConfig() -> ModelRoutingConfig {
         var c = ModelRoutingConfig.load()
         c.runMode = runMode
         c.asrTransformer = asrTransformerModel
@@ -1941,13 +321,13 @@ final class AppModel: ObservableObject {
     }
 
     /// 落盘（保留 defaults write 改过的 failStreak / recoverStreak / trialIntervalSec）
-    private func persistRoutingConfig() {
+    func persistRoutingConfig() {
         let c = currentRoutingConfig()
         c.save()
     }
 
     /// 设置变更：下发给翻译引擎；正在运行时识别侧也按新配置重建后端。
-    private func applyRoutingConfig() {
+    func applyRoutingConfig() {
         let c = currentRoutingConfig()
         asrSwitch.policy = c.policy
         engine.configure(runMode: c.runMode, model: c.mtTransformer, policy: c.policy)
@@ -1987,7 +367,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 当前运行模式 + 兜底状态决定「识别该用哪个后端」。
-    private func desiredASRPlan() -> ASRPlan {
+    func desiredASRPlan() -> ASRPlan {
         switch runMode {
         case .fallbackOnly: return .fallback(asrFallbackModel)
         case .transformer: return .transformer(asrTransformerModel)
@@ -1997,7 +377,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 识别侧跑起来之后：目标后端和当前不一致就切。
-    private func applyASRPlan(reason: String) {
+    func applyASRPlan(reason: String) {
         guard isRunning else { return }
         let plan = desiredASRPlan()
         guard plan != asrActivePlan else { return }
@@ -2005,7 +385,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 建一个识别后端（系统 SpeechTranscriber 或本地桥 Qwen3-ASR / SenseVoice / Zipformer），prepare 完才返回。
-    private func makeBackend(_ plan: ASRPlan) async throws -> ASRBackend {
+    func makeBackend(_ plan: ASRPlan) async throws -> ASRBackend {
         if case .fallback(.system) = plan {
             // 系统识别：复用 makeTranscriber（唯一构造点，事件已在闭包里转成 ASREvent → handle）。
             // 不起 Python 子进程；RTCore.StreamTranscriber 原样使用。
@@ -2029,7 +409,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 切识别后端：先把新后端 prepare 好，好了再换（换的瞬间旧后端 finish）。
-    private func switchASR(to plan: ASRPlan, reason: String) {
+    func switchASR(to plan: ASRPlan, reason: String) {
         guard plan != asrActivePlan else { return }
         asrGeneration += 1
         let gen = asrGeneration
@@ -2061,7 +441,7 @@ final class AppModel: ObservableObject {
 
     /// 识别侧 Transformer 每出一条结果就喂一次实测滞后；
     /// 只有 auto_fallback 且当前确实是 Transformer 后端时才参与兜底判定。
-    private func noteASRLatency(_ ms: Double) {
+    func noteASRLatency(_ ms: Double) {
         guard runMode == .autoFallback, asrActivePlan.isTransformer else { return }
         asrProbeNotes += 1
         switch asrSwitch.note(ms) {
@@ -2079,7 +459,7 @@ final class AppModel: ObservableObject {
 
     /// 0.25s 一次的自动兜底巡检（tickEndpoint 里调）：
     /// 识别侧兜底满 trialIntervalSec → 试切 Transformer；试切 12s 一条结果都没有 → 回兜底。
-    private func tickRouting() {
+    func tickRouting() {
         guard runMode == .autoFallback, isRunning else { return }
         let now = Date()
         switch asrSwitch.phase {
@@ -2103,7 +483,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 在线模式下等探活接上(首次冷连接最长 ~3.5s),避免探针错测到「会话未建立」。
-    private func waitRemoteIfNeeded() async {
+    func waitRemoteIfNeeded() async {
         guard translationMode == .online else { return }
         var waited = 0.0
         while !engine.hasRemote && waited < 6 {
@@ -2114,7 +494,7 @@ final class AppModel: ObservableObject {
 
     /// 探测在线通道。失败时把原因留在界面上,不静默降级到本地 ——
     /// 用户选了在线却拿到本地结果,是比报错更难排查的状态。
-    private func probeRemote() async {
+    func probeRemote() async {
         let remote = RemoteTranslator(sourceLocale: sourceLocale, targetLocale: targetLocale)
         do {
             let r = try await remote.probe()
@@ -2177,74 +557,74 @@ final class AppModel: ObservableObject {
     /// 过程验证第二层：Transformer 复核（2026-12-28；见 docs/program.md §18）。
     let processReviewer = ProcessReviewer()
     /// 已排过复核的 "句号#版本" 去重键（无句号不去重）；超过 256 清空。
-    private var reviewScheduledKeys: Set<String> = []
+    var reviewScheduledKeys: Set<String> = []
     /// 复核抽样计数（从 1 起；每 5 句抽 1 句）。
-    private var reviewIndexCounter = 0
+    var reviewIndexCounter = 0
     /// 本地模型的手动管理(查状态 / 主动下载)。
     /// 与 engine 分开放:一个管「用哪条通道」,一个管「通道背后的模型在不在」。
     let models = LocalModelManager()
 
-    private var tap: SystemAudioTap?
+    var tap: SystemAudioTap?
     /// 验收探针 RTCAP_FEEDWAV 用的文件回放状态（不走系统 tap，不触发 TCC 弹窗）
-    private var feedTimer: Timer?
-    private var feedFile: AVAudioFile?
-    private var feedConv: AVAudioConverter?
-    private var feedDst: AVAudioFormat?
+    var feedTimer: Timer?
+    var feedFile: AVAudioFile?
+    var feedConv: AVAudioConverter?
+    var feedDst: AVAudioFormat?
     /// 当前识别后端（本地 Qwen3-ASR / SenseVoice / Zipformer，或 RTCore 的系统识别）
-    private var transcriber: ASRBackend?
+    var transcriber: ASRBackend?
     /// tap 回调（音频线程）只认这个盒子；切后端时主线程换引用，不打断采集
-    private let asrFeed = ASRFeed()
+    let asrFeed = ASRFeed()
     /// 识别侧：当前在用的识别后端（界面显示）
     @Published private(set) var asrRouteText = "未启动"
     /// 识别侧：当前在用的识别后端
-    private var asrActivePlan: ASRPlan = .none {
+    var asrActivePlan: ASRPlan = .none {
         didSet { asrRouteText = asrActivePlan == .none ? "未启动" : asrActivePlan.label }
     }
     /// 识别侧自动兜底状态机（只 auto_fallback 用）
-    private var asrSwitch = AutoFallbackSwitch(side: "识别", policy: .default)
+    var asrSwitch = AutoFallbackSwitch(side: "识别", policy: .default)
     /// 试切开始的时刻 / 试切后收到过几条结果（超过 12s 一条都没有 → 判失败回兜底）
-    private var asrProbeAt: Date?
-    private var asrProbeNotes = 0
+    var asrProbeAt: Date?
+    var asrProbeNotes = 0
     /// 后端切换代号：准备新后端期间又切了一次，就丢掉旧的那次
-    private var asrGeneration = 0
-    private var lastFire = -1.0
-    private var lastTranslated = ""
-    private var busy = false
+    var asrGeneration = 0
+    var lastFire = -1.0
+    var lastTranslated = ""
+    var busy = false
     /// finishTranslate 去重：key = "sentenceID#revision"
     /// （tickEndpoint 每 0.25s 都会对屏上这句调一次补翻；不去重同一句会被重复翻译十几次，
     ///  把 llama 队列挤爆 → 单次延迟超阈值 → 把 auto_fallback 的判定拖成误报）
-    private var finishInflight: Set<String> = []
-    private var finishSettled: Set<String> = []
-    private var lastResultAt: Double = 0
-    private var cueStartedAt: Double = 0
+    var finishInflight: Set<String> = []
+    var finishSettled: Set<String> = []
+    var lastResultAt: Double = 0
+    var cueStartedAt: Double = 0
     /// 本句译文里**已经交给 TTS 念过**的前缀。定稿时只补念它之后的部分,
     /// 否则同一句会被从头念一遍。
-    private var spokenText = ""
-    private var lastSpeakAt = -1.0
-    private var endpointTimer: Timer?
+    var spokenText = ""
+    var lastSpeakAt = -1.0
+    var endpointTimer: Timer?
     /// 当前这句是否已经记进历史(定稿)。定稿后它还会在屏幕上停留,
     /// 此时再来识别结果就说明是下一句 —— 这是「把旧句顶上去」的判据。
-    private var currentCommitted = false
+    var currentCommitted = false
     /// 「这一句的完整文字上屏」的时刻（now() 基准，0 = 还没有）。
     /// 2026-12-27 第二版（老句上移）：换句时浮层要算「这一句已经完整显示了多久」——
     /// 老句上移后保持「读完所需时间 − 已显示多久」再淡出。灰色占位不算完整文字：
     /// 占位期间为 0；变成完整译文（targetIsProvisional true→false）或完整译文原地改写时刷新为 now()。
-    private var fullShownAt: Double = 0
+    var fullShownAt: Double = 0
     /// 动效探针（RTCAP_ANIMPROBE）运行中：屏蔽 pushCurrentUp 触发的补翻，避免帧采样期间老句文字被改写。
-    private var animProbeActive = false
+    var animProbeActive = false
     /// 体验验证「递进翻译」用：最近一次「从这句开口 → 第一份灰色渐进译文上屏」的延迟（毫秒；0 = 还没观测到）。
     @Published private(set) var progressiveLatencyMs: Double = 0
     /// 本句是否已经记过一次递进延迟（每句只记第一份灰色预览）
-    private var progressiveRecorded = false
+    var progressiveRecorded = false
     /// 过程验证（端点）：本句是否已经记过「多等一小段」/「超长强切标记」（每句只记一次）
-    private var endpointWaitLogged = false
-    private var endpointLongLogged = false
+    var endpointWaitLogged = false
+    var endpointLongLogged = false
     /// 过程验证（递进翻译）：同一句同一原因只记一条「最近修正」
-    private var procProgRejectLogged: Set<String> = []
+    var procProgRejectLogged: Set<String> = []
     /// 当前句的停留计时(到期清屏)
-    private var holdTask: Task<Void, Never>?
+    var holdTask: Task<Void, Never>?
     /// 计时令牌:新句一到就作废旧计时,否则旧 timer 会把新句清掉。
-    private var holdGeneration = 0
+    var holdGeneration = 0
 
     // MARK: 句子队列(保序)
 
@@ -2254,9 +634,9 @@ final class AppModel: ObservableObject {
     /// `currentSource` 这一个槽里,B 一到就把 A 覆盖掉 —— A 从此不存在,
     /// A 的译文回来又落到 B 头上。队列让"谁先说的谁先上",译文按 id 回填。
     /// 队首等译文超时后「先走兜底机翻」的小状态（2026-12-27 P1：超时不闪原文）
-    private enum QueueMachineFallback { case none, running, failed }
+    enum QueueMachineFallback { case none, running, failed }
 
-    private struct PendingSentence {
+    struct PendingSentence {
         let id: Int
         var source: String
         var target: String?
@@ -2267,19 +647,19 @@ final class AppModel: ObservableObject {
         var machineFallback: QueueMachineFallback = .none
     }
 
-    private var pending: [PendingSentence] = []
-    private var nextSentenceID = 1
+    var pending: [PendingSentence] = []
+    var nextSentenceID = 1
     /// 当前/上一句的稳定 ID。ASR、翻译和界面状态都沿用它,不再只靠文本猜归属。
-    private var currentSentenceID: Int?
-    private var previousSentenceID: Int?
+    var currentSentenceID: Int?
+    var previousSentenceID: Int?
     /// 同一句不断增长时递增。晚回的旧译文不能覆盖较新的译文版本。
-    private var currentSourceRevision = 0
-    private var currentTargetRevision = 0
-    private var previousSourceRevision = 0
-    private var previousTargetRevision = 0
+    var currentSourceRevision = 0
+    var currentTargetRevision = 0
+    var previousSourceRevision = 0
+    var previousTargetRevision = 0
     /// 当前已定稿字幕的 id(用于判断"同一句的重复定稿")
-    private var shownSentenceID: Int?
-    private var queueTick: Task<Void, Never>?
+    var shownSentenceID: Int?
+    var queueTick: Task<Void, Never>?
 
     /// 队列里还有多少句没上屏(不含屏上那句)
     @Published private(set) var pendingCount = 0
@@ -2300,16 +680,16 @@ final class AppModel: ObservableObject {
     ///
     /// 用来挡住"同一句被反复定稿" —— 切到桌面、视频被打断时,识别器会把最后一段
     /// 反复吐出 final 结果;没有这道闸,每一条都会变成一条历史记录、一次朗读、一次翻译。
-    private var lastCommittedSource = ""
-    private var lastCommittedAt: Double = 0
+    var lastCommittedSource = ""
+    var lastCommittedAt: Double = 0
 
     /// 上一次定稿对应的音频结束时间与文本。
     ///
     /// 无新音频时(视频暂停、切桌面、直播卡住),识别器会把同一段结果反复定稿 ——
     /// 实测 `asr` 延迟完全不变、`rangeEnd` 也不变,只是墙钟在走。
     /// 按墙钟判重(3 秒)挡不住间隔更长的重复,必须用"音频有没有前进"来判断。
-    private var lastSettledRangeEnd: Double = .infinity
-    private var lastSettledText = ""
+    var lastSettledRangeEnd: Double = .infinity
+    var lastSettledText = ""
     /// 判重时间窗。同一句在同一段对话里连续两次出现,间隔不会这么短;
     /// 而重复定稿是几十毫秒一条,窗口给 3 秒:重复定稿通常是几十毫秒一条,而真正的重复台词间隔更长。
     /// 同句判重窗口。
@@ -2317,18 +697,18 @@ final class AppModel: ObservableObject {
     /// 3 秒只够挡"几十毫秒连发";实测暂停播放时识别器每 3–4 秒重吐一次,
     /// 3 秒窗口刚好过期。放到 12 秒能覆盖暂停场景,而真正的重复台词(角色连说两遍)
     /// 通常也不会在 12 秒内一字不差地重来。
-    private static let duplicateWindow: Double = 12
+    static let duplicateWindow: Double = 12
 
     /// 最近真正写进历史的原文（最多 3 条）+ 时刻（2026-12-27 P0）。
     /// 以前判重只比对 `lastCommittedSource` 一条：ASR 0.5s 块把句子改写 A→B→A 时，
     /// B 夹在中间，「Hello everyone.」就又能落一条。现在时间窗内最近 3 条都算判重范围。
-    private var recentCommits: [(source: String, key: String, at: Double)] = []
-    private static let recentCommitLimit = 3
+    var recentCommits: [(source: String, key: String, at: Double)] = []
+    static let recentCommitLimit = 3
     /// 「短句被改写」合并的上限：上一条不超过这么多字才认为是同一句的碎片（如「Welcome.」）
-    private static let shortRewriteMaxChars = 24
+    static let shortRewriteMaxChars = 24
 
     /// 这句是不是最近 duplicateWindow 秒内已经落过库的句子（最近 3 条里任意一条）。
-    private func isRecentCommitted(_ source: String) -> Bool {
+    func isRecentCommitted(_ source: String) -> Bool {
         let key = Self.normalizedForCompare(source)
         let t = now()
         for r in recentCommits.reversed() where r.key == key {
@@ -2338,7 +718,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 记下一条真正写进历史的原文（判重基准）。
-    private func noteCommitted(_ source: String) {
+    func noteCommitted(_ source: String) {
         let key = Self.normalizedForCompare(source)
         recentCommits.removeAll { $0.key == key }
         recentCommits.append((source: source, key: key, at: now()))
@@ -2352,7 +732,7 @@ final class AppModel: ObservableObject {
     /// 上一条落库的句子是不是「这句的短片段」（0.5s 块把一句话切碎后再改写，
     /// 例如先落「Welcome.」又来了「Welcome to today's technology news.」）。
     /// 判据：上一条 ≤ 24 字、新句至少长 4 个字符、且新句以前一条开头（或 sentence fusion 认为是同一句续写）。
-    private func isShortPrefixRewrite(previous: String, incoming: String) -> Bool {
+    func isShortPrefixRewrite(previous: String, incoming: String) -> Bool {
         let p = Self.normalizedForCompare(previous)
         let n = Self.normalizedForCompare(incoming)
         guard p.count >= 2, p.count <= Self.shortRewriteMaxChars, n.count >= p.count + 4 else { return false }
@@ -2360,7 +740,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 改内存里某条 cue 的译文，并同步改磁盘流水的同一行（P0：落盘与内存一致，磁盘不留原文占位）。
-    private func updateCueTarget(_ idx: Int, _ target: String) {
+    func updateCueTarget(_ idx: Int, _ target: String) {
         guard cues.indices.contains(idx), cues[idx].target != target else { return }
         cues[idx].target = target
         if let row = cues[idx].logRow {
@@ -2368,7 +748,7 @@ final class AppModel: ObservableObject {
         }
     }
     /// 启动流程去重:prepare 期间 isRunning 还是 false,不加这个会被重复触发
-    private var preparing = false
+    var preparing = false
     /// 第一个音频缓冲到达的时刻。音频时间轴(识别结果里的 range)从这一刻开始算。
     final class AudioClockStart: @unchecked Sendable {
         private let lock = NSLock()
@@ -2393,19 +773,19 @@ final class AppModel: ObservableObject {
     /// 必须在**第一个缓冲到达时**取,不能在 tap.start() 之后取:
     /// 识别器的音频时间轴从它收到的第一个缓冲开始算,中间隔着模型加载与
     /// 线程调度,两者错开多少,算出来的识别延迟就偏多少(实测能差 6 秒)。
-    private let clockStart = AudioClockStart()
-    private var audioOffset: Double {
+    let clockStart = AudioClockStart()
+    var audioOffset: Double {
         guard let first = clockStart.date else { return now() }
         return first.timeIntervalSince(startedAt)
     }
-    private let startedAt = Date()
+    let startedAt = Date()
 
     /// 运行日志。语言包下载是否真的被系统受理,只能靠这条线索判断。
-    private func trace(_ s: String) {
+    func trace(_ s: String) {
         TranslationEngine.writeLog(s)
     }
 
-    private func now() -> Double { Date().timeIntervalSince(startedAt) }
+    func now() -> Double { Date().timeIntervalSince(startedAt) }
 
     var latencySummary: String {
         String(format: "识别 %.0fms · 翻译 %.0fms", currentAsrMs, currentMtMs)
@@ -2531,7 +911,7 @@ final class AppModel: ObservableObject {
     ///   fallback_only  只备兜底机翻（旧 translationMode 本地/在线）+ 兜底识别（SenseVoice/Zipformer）
     ///   transformer    只备 Transformer 翻译（Qwen3.5）+ Transformer 识别（Qwen3-ASR）
     ///   auto_fallback  两边都备；Transformer 起不来就启动即走兜底，并记日志
-    private func prepareThenRun() async {
+    func prepareThenRun() async {
         status = "检测翻译通道…"
         // 每次启动都从 Transformer 重新试起（自动兜底的切换状态不跨会话）
         engine.resetSwitch()
@@ -2611,7 +991,7 @@ final class AppModel: ObservableObject {
 
     /// 兜底机翻通道（沿用旧「翻译方式」：本地端侧 / 在线接口）。返回是否就绪。
     /// 失败时按旧行为设置 status / errorText。
-    private func prepareMachineChannel() async -> Bool {
+    func prepareMachineChannel() async -> Bool {
         switch translationMode {
         case .local:
             // 本地模式：不探测、不联网。语言包不在就明确失败，
@@ -2655,7 +1035,7 @@ final class AppModel: ObservableObject {
 
     /// 识别器的唯一构造点。「手动管理」开关就是在这里落到 `manualInstall` 上的 ——
     /// 只在这一处映射,验收探针也走同一个函数,才不会出现"探针测的是另一条路径"。
-    private func makeTranscriber(locale: Locale) -> StreamTranscriber {
+    func makeTranscriber(locale: Locale) -> StreamTranscriber {
         StreamTranscriber(
             locale: locale,
             manualInstall: !autoInstallModels
@@ -2709,7 +1089,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func beginCapture() {
+    func beginCapture() {
         // 验收探针：RTCAP_FEEDWAV 指定 WAV 文件时不走系统 tap（绕开 TCC 权限弹窗），
         // 按真实时间节奏把音频喂进当前识别后端，验证「本地识别 → 翻译 → 字幕」整条链路。
         if let wav = UserDefaults.standard.string(forKey: "RTCAP_FEEDWAV"), !wav.isEmpty {
@@ -2746,72 +1126,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: 文件回放探针（RTCAP_FEEDWAV）
-
-    private func beginFileFeed(_ path: String) {
-        guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else {
-            trace("feedwav: 打不开 \(path)")
-            errorText = "打不开音频文件 \(path)"
-            return
-        }
-        let src = file.processingFormat
-        guard let dst = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000,
-                                      channels: 2, interleaved: true),
-              let conv = AVAudioConverter(from: src, to: dst) else {
-            trace("feedwav: 转换器创建失败 \(src)")
-            return
-        }
-        feedFile = file
-        feedConv = conv
-        feedDst = dst
-        clockStart.reset()
-        clockStart.mark()
-        trace("feedwav: 开始喂 \(path) [\(src.sampleRate)Hz \(src.channelCount)ch → 48k 2ch 交错]")
-        isRunning = true
-        status = "监听中 · 文件回放"
-        startEndpoint()
-        if overlayOn { overlay.show(model: self) }
-        let t = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.feedTick() }
-        }
-        RunLoop.main.add(t, forMode: .common)
-        feedTimer = t
-    }
-
-    private func feedTick() {
-        guard let file = feedFile, let conv = feedConv, let dst = feedDst else { return }
-        let srcFmt = file.processingFormat
-        let n = AVAudioFrameCount(srcFmt.sampleRate * 0.1)
-        guard let buf = AVAudioPCMBuffer(pcmFormat: srcFmt, frameCapacity: n) else { return }
-        do {
-            try file.read(into: buf, frameCount: n)
-        } catch {
-            if (error as NSError).code == -39 {   // eofErr：正常读完
-                feedTimer?.invalidate(); feedTimer = nil
-                trace("feedwav: 读完")
-            } else {
-                trace("feedwav: 读失败 \(error)")
-                feedTimer?.invalidate(); feedTimer = nil
-            }
-            return
-        }
-        if buf.frameLength == 0 {
-            feedTimer?.invalidate(); feedTimer = nil
-            trace("feedwav: 读完")
-            return
-        }
-        let cap = AVAudioFrameCount(Double(buf.frameLength) * 48000 / srcFmt.sampleRate) + 64
-        guard let out = AVAudioPCMBuffer(pcmFormat: dst, frameCapacity: cap) else { return }
-        var err: NSError?
-        var fed = false
-        conv.convert(to: out, error: &err) { _, st in
-            if fed { st.pointee = .noDataNow; return nil }   // 流式：不能给 .endOfStream，否则转换器认为输入结束
-            fed = true
-            st.pointee = .haveData
-            return buf
-        }
-        if out.frameLength > 0 { asrFeed.ingest(out) }
-    }
 
     /// 停止时一定要留下原因。之前这里不打日志,试运行时出现过
     /// 「界面变成已停止、日志里却什么都没有」—— 无法判断是用户点的、
@@ -2856,7 +1170,7 @@ final class AppModel: ObservableObject {
 
     /// 识别器对连续语音几乎不给 final,只能靠「停顿」判断一句话说完。
     /// 没有这个兜底,字幕和朗读都要等下一句开头才刷新,整整慢一拍。
-    private func startEndpoint() {
+    func startEndpoint() {
         endpointTimer?.invalidate()
         lastResultAt = now()
         let timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -2866,7 +1180,7 @@ final class AppModel: ObservableObject {
         endpointTimer = timer
     }
 
-    private func tickEndpoint() {
+    func tickEndpoint() {
         tickRouting()   // 自动兜底巡检：识别侧到点试切 / 试切超时回兜底
         guard isRunning, !busy,
               !currentSource.isEmpty, !currentTarget.isEmpty else { return }
@@ -2937,7 +1251,7 @@ final class AppModel: ObservableObject {
     /// 1.2 秒太短:电影对白里句中换气常超过 1.2 秒,长句会被切成两段,
     /// 每段单独翻译 → 屏幕上永远是"半句译文"(用户反馈的"长句没有翻译")。
     /// 放宽到 2.2 秒,句子更完整,代价是断句判断晚 1 秒(不影响流式显示)。
-    private static let endpointSilence = 2.2
+    static let endpointSilence = 2.2
 
     /// 译文已经落在句末标点上时用更短的阈值 —— 语义已闭合,没什么可等的。
     /// 仍然要大于 partial 间隔,否则同一句的中间标点(逗号不会命中,但
@@ -2948,7 +1262,7 @@ final class AppModel: ObservableObject {
     /// 把整句切成碎片(Today is twelve. / Today is December 2. / Today is December 27th…)。
     /// 现在按当前激活的 Transformer 模型块长动态取:`max(1.2, chunkSec + 0.6)`
     /// (0.6B@0.5s → 1.2s;1.7B@1.0s → 1.6s);系统识别 / 兜底识别 / 未启动保持 1.2s 基线。
-    private var endpointSentenceSilence: Double {
+    var endpointSentenceSilence: Double {
         if case .transformer(let m) = asrActivePlan {
             return max(1.2, m.chunkSec + 0.6)
         }
@@ -2962,9 +1276,9 @@ final class AppModel: ObservableObject {
     /// 设短了会把正常的长对白从中间切断,朗读进度也跟着重置,同一句被念两遍。
     /// 单句最长时长。7 秒会强行切断长句(一段 20 秒的独白被切三段),
     /// 每段各自翻译,拼起来不是人话。放宽到 14 秒。
-    private static let maxCueAge = 14.0
+    static let maxCueAge = 14.0
 
-    private static func endsSentence(_ s: String) -> Bool {
+    static func endsSentence(_ s: String) -> Bool {
         guard let c = s.trimmingCharacters(in: .whitespacesAndNewlines).last else { return false }
         return "。！？!?…".contains(c)
     }
@@ -3014,7 +1328,7 @@ final class AppModel: ObservableObject {
     ///
     /// 只发一句极短的文本,不写任何状态、不影响队列 —— 目的是把 TCP/TLS 握手
     /// 与端上模型的首次加载挪到用户开口之前。
-    private func warmUpEngine() {
+    func warmUpEngine() {
         Task { @MainActor in
             // 按运行模式预热：fallback_only 只热兜底机翻；transformer 只热 Transformer；
             // auto_fallback 热兜底机翻（「engine: 预热完成 …ms」沿用旧口径）并在后台热 Transformer
@@ -3031,7 +1345,7 @@ final class AppModel: ObservableObject {
     /// 真实场景:同一句话被识别两次,第二次只差一个字(水缸 / 龟缸),或末尾多了省略号。
     /// 这种文本不相等、音频区间也可能前进,前两道闸都拦不住。
     /// 判据:去掉标点空白后,长度比 ≥ 0.85 且编辑距离 ≤ 3。
-    private func isNearDuplicate(_ a: String, _ b: String) -> Bool {
+    func isNearDuplicate(_ a: String, _ b: String) -> Bool {
         let x = Self.normalizedForCompare(a)
         let y = Self.normalizedForCompare(b)
         guard !x.isEmpty, !y.isEmpty else { return false }
@@ -3041,7 +1355,7 @@ final class AppModel: ObservableObject {
         return Self.editDistance(Array(x), Array(y)) <= 3
     }
 
-    private static func normalizedForCompare(_ s: String) -> String {
+    static func normalizedForCompare(_ s: String) -> String {
         s.unicodeScalars.filter { !CharacterSet.punctuationCharacters.contains($0)
             && !CharacterSet.whitespacesAndNewlines.contains($0) }
             .map(String.init).joined()
@@ -3049,7 +1363,7 @@ final class AppModel: ObservableObject {
 
     /// 判断异步补翻请求和屏幕字幕是否仍属于同一句。
     /// ASR 可能在请求返回前补上少量词或标点;仅要求字符串完全相等会漏掉这类更新。
-    private static func matchesSameCue(_ requested: String, _ displayed: String) -> Bool {
+    static func matchesSameCue(_ requested: String, _ displayed: String) -> Bool {
         let a = normalizedForCompare(requested)
         let b = normalizedForCompare(displayed)
         guard !a.isEmpty, !b.isEmpty else { return false }
@@ -3062,7 +1376,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 编辑距离(带提前退出):句子几十个字,朴素实现足够。
-    private static func editDistance(_ a: [Character], _ b: [Character]) -> Int {
+    static func editDistance(_ a: [Character], _ b: [Character]) -> Int {
         if a.isEmpty { return b.count }
         if b.isEmpty { return a.count }
         var prev = Array(0...b.count)
@@ -3082,7 +1396,7 @@ final class AppModel: ObservableObject {
     ///
     /// 有完整译文 → 立即落库;译文缺失或疑似截断 → 先补翻,拿到再落库(最多等 1.5 秒)。
     /// 队列串行,保证历史顺序与说话顺序一致。
-    private func enqueueForRecord(text: String, target: String) {
+    func enqueueForRecord(text: String, target: String) {
         recordQueue.append(PendingRecord(text: text, target: target))
         guard !drainingRecords else { return }
         drainingRecords = true
@@ -3106,7 +1420,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 落库专用翻译:一次完整句翻译,带 1.5 秒超时(超时返回 nil,由调用方退回原文)。
-    private func translateForRecord(_ text: String) async -> String? {
+    func translateForRecord(_ text: String) async -> String? {
         await withTaskGroup(of: String?.self) { group in
             group.addTask { @MainActor in
                 do {
@@ -3128,7 +1442,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 只负责"写一条历史":判重 + 追加 + 落盘。不碰屏幕、不朗读。
-    private func recordCue(source: String, target: String) {
+    func recordCue(source: String, target: String) {
         guard !source.isEmpty else { return }
         // 判重范围：最近 3 条 + duplicateWindow 时间窗（2026-12-27 P0）
         if isRecentCommitted(source) {
@@ -3144,7 +1458,7 @@ final class AppModel: ObservableObject {
 
     /// 屏上这句的译文是否明显不完整(中文通常 ≥ 原文的 1/3)。
     /// 是就再补翻一次 —— 渐进翻译可能停在半句,不能只靠"句子结束"那一次。
-    private func maybeCompleteOnScreen() {
+    func maybeCompleteOnScreen() {
         // 2026-12-27 P1：已有完整译文（非临时）就不再补翻；同一句最多补 1 次。
         // 以前按长度猜「偏短」反复补（每句第 1/2 次），和预览 / 定稿并发打同一个单槽 llama-server，延迟被放大。
         guard targetIsProvisional else { return }
@@ -3167,7 +1481,7 @@ final class AppModel: ObservableObject {
     ///
     /// 渐进翻译(4 字/0.55 秒)保证"跟得上",但记进历史的那一刻往往是半句;
     /// 这里对完整句再要一次译文,把历史里那条补成通顺的整句。
-    private func finishTranslate(_ text: String, sentenceID: Int? = nil,
+    func finishTranslate(_ text: String, sentenceID: Int? = nil,
                                  revision: Int? = nil) {
         let dedupeKey: String? = sentenceID.map { "\($0)#\(revision ?? -1)" }
         if let k = dedupeKey, finishInflight.contains(k) || finishSettled.contains(k) { return }
@@ -3279,7 +1593,7 @@ final class AppModel: ObservableObject {
     /// ASR 的文本是逐步变长的,缓存里存的是它各个前缀的译文。
     /// 换行时若只认精确匹配,新片段一开始永远找不到译文 —— 屏幕上只剩原文,
     /// 看起来就是"没有翻译"。这里取最长前缀,先把上一段译文顶上去,后续再刷新。
-    private func cachedTranslation(for text: String) -> String? {
+    func cachedTranslation(for text: String) -> String? {
         if let exact = previewCache[text], !exact.isEmpty { return exact }
         var bestKey = ""
         var bestValue: String?
@@ -3296,7 +1610,7 @@ final class AppModel: ObservableObject {
     ///
     /// 上移那一刻译文常常还没回来(记进去的是英文原文)。等它到了就把那条补成中文,
     /// 否则历史列表会留下一串"英文原文当译文"的记录。
-    private func backfillHistory(text: String, target: String, sentenceID: Int? = nil,
+    func backfillHistory(text: String, target: String, sentenceID: Int? = nil,
                                  revision: Int? = nil,
                                  replaceExisting: Bool = false) {
         guard !target.isEmpty else { return }
@@ -3353,7 +1667,7 @@ final class AppModel: ObservableObject {
     ///
     /// 判据用音频区间而不是墙钟:重复定稿的 `rangeEnd` 不动(或只漂移几毫秒),
     /// 而真正的新句子 rangeEnd 一定前进。
-    private func isRepeatedSettled(_ text: String, rangeEnd: Double) -> Bool {
+    func isRepeatedSettled(_ text: String, rangeEnd: Double) -> Bool {
         guard !lastSettledText.isEmpty else { return false }
         let sameText = text == lastSettledText
         let audioStuck = abs(rangeEnd - lastSettledRangeEnd) < 0.05
@@ -3365,7 +1679,7 @@ final class AppModel: ObservableObject {
     /// 定稿入队。
     ///
     /// 同一句被识别器连吐两次(打断时常见),在这里挡掉;与"屏上已经是这句"也算重复。
-    private func enqueueSettled(_ text: String, translate: Bool = true, presetTarget: String? = nil,
+    func enqueueSettled(_ text: String, translate: Bool = true, presetTarget: String? = nil,
                                 verify: Bool = true) {
         // 过程验证（断句）：碎句（<4 字无标点）暂不定稿、并到下一块；两句粘连按标点拆开
         if verify, processVerification.isActive {
@@ -3412,7 +1726,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 某句的译文回来了:按 id 回填,然后尝试推进队首。
-    private func completePending(id: Int, target: String, revision: Int? = nil) {
+    func completePending(id: Int, target: String, revision: Int? = nil) {
         guard let idx = pending.firstIndex(where: { $0.id == id }) else {
             // 已经因为超时用原文上屏了 —— 这句还在屏上就原地补上译文,
             // 不新增历史记录,也不改动别的句子。
@@ -3464,7 +1778,7 @@ final class AppModel: ObservableObject {
     /// 推进队首:译文就绪,或等待超过阈值(用原文先顶上)。
     ///
     /// 一次只上一句 —— 积压时连着刷屏,观众只会看到最后一句。
-    private func advanceQueue() {
+    func advanceQueue() {
         guard let first = pending.first else { refreshBacklog(); return }
         let ready = first.target != nil
             || now() - first.settledAt >= Self.queueTranslateTimeout
@@ -3537,7 +1851,7 @@ final class AppModel: ObservableObject {
     /// auto_fallback / fallback_only 下队首等 Transformer 译文超时后：先走兜底机翻顶一下（最多等 800ms），
     /// 拿到译文再上屏；只有兜底也失败才退回「原文占位」。
     /// （2026-12-27 P1：以前超时直接把原文顶上屏，70ms 后译文才回来，首句闪一下英文。）
-    private func machineFallbackForQueueHead(id: Int) async {
+    func machineFallbackForQueueHead(id: Int) async {
         guard let idx = pending.firstIndex(where: { $0.id == id }), pending[idx].target == nil else {
             advanceQueue()
             return
@@ -3563,7 +1877,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 更新积压计数与不透明度,并安排下一次定时检查。
-    private func refreshBacklog() {
+    func refreshBacklog() {
         pendingCount = pending.count
         let target = pending.count > Self.backlogThreshold ? Self.backlogAlphaValue : 1.0
         if abs(target - backlogAlpha) > 0.001 {
@@ -3585,7 +1899,7 @@ final class AppModel: ObservableObject {
     ///
     /// 这是「还没看清就被下一句替换」的直接对策:新句不抹掉旧句,而是把它顶上去。
     /// 关掉「保留上一句」时退化成老行为(直接清屏)。
-    private func pushCurrentUp() {
+    func pushCurrentUp() {
         // 2026-12-27 第三版（原地交叉淡化）：告诉浮层「屏上这一块要被新句替换了」——
         // 浮层冻结当前块为老块快照，等新句出现时：新块原地 0→1 淡入、老块原地 1→0 淡出，同时同长。
         // shownFor 仍按原样传（交叉淡化只拿它记探针日志）。不改变原有状态机。
@@ -3646,7 +1960,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 定稿后按「字幕停留」的设定把这一句留在屏幕上,到期才清。
-    private func scheduleHold() {
+    func scheduleHold() {
         holdTask?.cancel()
         holdGeneration += 1
         let gen = holdGeneration
@@ -3678,7 +1992,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 停掉停留计时并清空屏幕。
-    private func clearOnScreen() {
+    func clearOnScreen() {
         holdTask?.cancel(); holdTask = nil
         holdGeneration += 1
         currentSource = ""
@@ -3967,51 +2281,9 @@ final class AppModel: ObservableObject {
         return (screen, history)
     }
 
-    // MARK: Transformer 复核探针辅助（RTCAP_REVIEWPROBE 专用；不影响正常流程）
-
-    func reviewProbeResetIndex() { reviewIndexCounter = 0 }
-
-    func reviewProbeSetCurrent(source: String, translation: String, sentenceID: Int, revision: Int) {
-        currentSource = source
-        currentTarget = translation
-        currentSentenceID = sentenceID
-        currentSourceRevision = revision
-        currentTargetRevision = revision
-        targetIsProvisional = false
-    }
-
-    func reviewProbeClear() {
-        currentSource = ""
-        currentTarget = ""
-        currentSentenceID = nil
-        currentSourceRevision = 0
-        currentTargetRevision = 0
-        targetIsProvisional = false
-        previousSource = ""
-        previousTarget = ""
-        previousSentenceID = nil
-        previousSourceRevision = 0
-        previousTargetRevision = 0
-        previousTargetIsProvisional = false
-        cues = []
-        reviewScheduledKeys = []
-    }
-
-    func reviewProbeAppendCue(source: String, target: String, sentenceID: Int, revision: Int) {
-        cues.append(Cue(source: source, target: target, isFinal: true, sentenceID: sentenceID, revision: revision))
-    }
-
-    func reviewProbeCueTarget(sentenceID: Int) -> String? {
-        cues.first(where: { $0.sentenceID == sentenceID })?.target
-    }
-
-    func reviewProbeDropCue(sentenceID: Int) {
-        cues.removeAll { $0.sentenceID == sentenceID }
-    }
-
     // MARK: 事件处理
 
-    private func handle(_ event: ASREvent) {
+    func handle(_ event: ASREvent) {
         switch event {
         case .log(let msg):
             modelNote = msg
@@ -4158,7 +2430,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func requestTranslation(_ text: String, arrival: Double, audioEnd: Double,
+    func requestTranslation(_ text: String, arrival: Double, audioEnd: Double,
                                     final: Bool, sentenceID: Int? = nil,
                                     revision: Int? = nil) {
         if !final { busy = true }
@@ -4296,7 +2568,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func commitCurrent(final: Bool, announce: Bool = true, leaveOnScreen: Bool = false,
+    func commitCurrent(final: Bool, announce: Bool = true, leaveOnScreen: Bool = false,
                                recordHistory: Bool = true,
                                performScreenTransition: Bool = true) {
         let showIDSnapshot = currentSentenceID ?? shownSentenceID
@@ -4448,17 +2720,17 @@ final class AppModel: ObservableObject {
     // MARK: 边说边念
 
     /// 首个片段要够长才开口,否则会把「我们」这样的半截词单独念一句。
-    private static let speakFirstChars = 6
+    static let speakFirstChars = 6
     /// 后续追加片段的最小长度。太小会把一句话念成一顿一顿的碎词。
-    private static let speakChunkChars = 6
+    static let speakChunkChars = 6
     /// 两次追加之间的最小间隔,避免 partial 密集时把队列塞成碎片。
-    private static let speakMinGap = 0.45
+    static let speakMinGap = 0.45
 
     /// 译文每往前推一段,就把新增部分接进朗读队列。
     ///
     /// 这是「停顿太久」的根因修复:朗读时机不再由断句判据决定,
     /// 而是由字幕本身决定 —— 字幕显示到哪,声音就念到哪。
-    private func speakIncrementally() {
+    func speakIncrementally() {
         guard speech.enabled else { return }
         let t = currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
@@ -4490,7 +2762,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 这句里还没念过的部分。
-    private func unspokenTail(of dst: String) -> String {
+    func unspokenTail(of dst: String) -> String {
         guard !spokenText.isEmpty else { return dst }
         if dst.hasPrefix(spokenText) {
             return String(dst.dropFirst(spokenText.count))
@@ -4498,38 +2770,5 @@ final class AppModel: ObservableObject {
         // 中段被改写过:重念只会让观众听到重复,从已念长度接着念。
         guard dst.count > spokenText.count else { return "" }
         return String(dst.dropFirst(spokenText.count))
-    }
-}
-
-
-// MARK: - 验证页用的只读快照（2026-12-27 新增，不改原有逻辑）
-
-/// 「断句与端点」那一步要核对的判据与阈值（只读快照）。
-struct VerifyEndpointSnapshot {
-    let punctuationSplits: Bool        // 句号/感叹号结尾 → 算句末
-    let plainTextNotEnded: Bool        // 普通文本 → 不算句末
-    let fusionContinues: Bool          // 同一句的续写 → 判为同一句
-    let fusionSeparate: Bool           // 另一句 → 判为不同句
-    let endpointSilence: Double        // 普通停顿多少秒断句
-    let endpointSentenceSilence: Double // 句末阈值（按当前识别块长动态算）
-    let maxCueAge: Double              // 单句最长寿命（秒）
-}
-
-extension AppModel {
-    /// 验证页用：当前运行模式 / 配置下「识别」这一步该用的后端计划（只算计划，不启动采集）。
-    var verifyASRPlan: ASRPlan { desiredASRPlan() }
-
-    /// 验证页用：断句 / 端点判据与阈值的只读快照（直接调 AppModel 自己的判据函数，不另写一份）。
-    var verifyEndpointSnapshot: VerifyEndpointSnapshot {
-        VerifyEndpointSnapshot(
-            punctuationSplits: Self.endsSentence("今天天气不错。"),
-            plainTextNotEnded: !Self.endsSentence("hello everyone"),
-            fusionContinues: ASRSentenceFusion.continues(current: "Hello everyone.",
-                                                         incoming: "Hello everyone, welcome to today's technology news."),
-            fusionSeparate: !ASRSentenceFusion.continues(current: "Hello everyone.",
-                                                         incoming: "Please subscribe to our channel."),
-            endpointSilence: Self.endpointSilence,
-            endpointSentenceSilence: endpointSentenceSilence,
-            maxCueAge: Self.maxCueAge)
     }
 }
