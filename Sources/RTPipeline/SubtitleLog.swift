@@ -30,7 +30,22 @@ public final class SubtitleLog {
         public let stamp: String
         public let source: String
         public let target: String
+        /// 分开识别模式下来源标签（电脑/现场）；合并/单源为 nil，落盘格式与老版本逐字一致。
+        public let origin: CaptureSourceTag?
+        /// C：历史标记 id（进历史必非 nil；旧行/旧调用兼容为 nil）
+        public let markID: Int64?
+
+        public init(stamp: String, source: String, target: String, origin: CaptureSourceTag? = nil,
+                    markID: Int64? = nil) {
+            self.stamp = stamp; self.source = source; self.target = target; self.origin = origin
+            self.markID = markID
+        }
     }
+
+    /// 会议模式镜像钩子（由 SessionController 接到当前 MeetingRecordWriter；nil 时不写）。
+    public var onAppend: ((Int, Date, String, String, CaptureSourceTag?, Int64?) -> Void)?
+    public var onUpdateTarget: ((Int, String) -> Void)?
+    public var onReplaceRow: ((Int, String, String) -> Void)?
 
     /// 会话文件路径
     public let url: URL
@@ -54,6 +69,18 @@ public final class SubtitleLog {
         formatter.dateFormat = "HH:mm:ss.SSS"
     }
 
+    /// 单测用：独立临时文件实例（不碰用户真实流水）。
+    public static func testing(url: URL) -> SubtitleLog {
+        let log = SubtitleLog(url: url)
+        return log
+    }
+
+    private init(url: URL) {
+        self.url = url
+        formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss.SSS"
+    }
+
     /// 开始一次会话。
     ///
     /// **先删后建**:上一次如果是崩溃/强杀退出,`endSession` 没跑到,文件会残留;
@@ -63,9 +90,11 @@ public final class SubtitleLog {
         queue.sync {
             let fm = FileManager.default
             try? fm.createDirectory(at: url.deletingLastPathComponent(),
-                                    withIntermediateDirectories: true)
+                                    withIntermediateDirectories: true,
+                                    attributes: [.posixPermissions: 0o700])
             try? fm.removeItem(at: url)
-            fm.createFile(atPath: url.path, contents: nil)
+            fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             handle = try? FileHandle(forWritingTo: url)
             rows = []
         }
@@ -74,7 +103,8 @@ public final class SubtitleLog {
     /// 追加一条。时间戳 + 原文 + 译文,制表符分隔,便于事后用脚本核对。
     /// 返回这一条的行号(会话内从 0 起,后续 `updateTarget(row:target:)` / `replaceRow` 用它定位)。
     @discardableResult
-    public func append(source: String, target: String) -> Int {
+    public func append(source: String, target: String, origin: CaptureSourceTag? = nil,
+                       markID: Int64? = nil) -> Int {
         indexLock.lock()
         let row = nextRow
         nextRow += 1
@@ -84,26 +114,28 @@ public final class SubtitleLog {
             // DateFormatter is mutable and not thread-safe. Use it on the same
             // serial queue that owns the file handle.
             let stamp = self.formatter.string(from: Date())
-            let line = Row(stamp: stamp, source: source, target: target)
+            let line = Row(stamp: stamp, source: source, target: target, origin: origin, markID: markID)
             // 行号是同步分配的、串行队列按序消费 —— 不齐时按行号补齐（正常不会发生）。
             while self.rows.count < row { self.rows.append(Row(stamp: "", source: "", target: "")) }
             if self.rows.count == row { self.rows.append(line) } else { self.rows[row] = line }
-            let text = "\(stamp)\t\(source)\t\(target)\n"
+            let text = Self.lineText(line)
             guard let data = text.data(using: .utf8) else { return }
             handle.write(data)
         }
+        onAppend?(row, Date(), source, target, origin, markID)
         return row
     }
 
     /// 按行号回填/替换译文（补翻、迟到译文、重复定稿拿到更完整译文时用）。
     /// 行号越界或内容没变时静默跳过。
     public func updateTarget(row: Int, target: String) {
+        onUpdateTarget?(row, target)
         queue.async { [weak self] in
             guard let self, self.rows.indices.contains(row) else { return }
             guard self.rows[row].target != target else { return }
-            let stamp = self.rows[row].stamp
-            let source = self.rows[row].source
-            self.rows[row] = Row(stamp: stamp, source: source, target: target)
+            let old = self.rows[row]
+            // C：回填/替换译文保留原历史标记 id
+            self.rows[row] = Row(stamp: old.stamp, source: old.source, target: target, origin: old.origin, markID: old.markID)
             self.rewriteOnQueue()
         }
     }
@@ -111,11 +143,12 @@ public final class SubtitleLog {
     /// 整行替换：碎句被改写合并（「Welcome.」→「Welcome to today's technology news.」）时，
     /// 把上一行换成完整句的原文和译文，不新开一行。
     public func replaceRow(row: Int, source: String, target: String) {
+        onReplaceRow?(row, source, target)
         queue.async { [weak self] in
             guard let self, self.rows.indices.contains(row) else { return }
             let old = self.rows[row]
             guard old.source != source || old.target != target else { return }
-            self.rows[row] = Row(stamp: old.stamp, source: source, target: target)
+            self.rows[row] = Row(stamp: old.stamp, source: source, target: target, origin: old.origin, markID: old.markID)
             self.rewriteOnQueue()
         }
     }
@@ -123,7 +156,7 @@ public final class SubtitleLog {
     /// 把内存里的流水整体重写回文件（回填/替换后调用；会话流水最多几百行，开销可忽略）。
     private func rewriteOnQueue() {
         guard let handle else { return }
-        let text = rows.map { "\($0.stamp)\t\($0.source)\t\($0.target)\n" }.joined()
+        let text = rows.map { Self.lineText($0) }.joined()
         guard let data = text.data(using: .utf8) else { return }
         do {
             try handle.truncate(atOffset: 0)
@@ -132,6 +165,38 @@ public final class SubtitleLog {
         } catch {
             Log.write("subtitlelog: 重写流水失败 \(error)")
         }
+    }
+
+    private static func lineText(_ row: Row) -> String {
+        let markSuffix = row.markID.map { "\t#mark=\($0)" } ?? ""
+        if let origin = row.origin {
+            return "[\(origin.displayName)]\t\(row.stamp)\t\(row.source)\t\(row.target)\(markSuffix)\n"
+        }
+        return "\(row.stamp)\t\(row.source)\t\(row.target)\(markSuffix)\n"
+    }
+
+    /// 兼容旧行（无 #mark 字段）：解析一行得到 Row（验收/恢复历史用）。
+    public static func parseLine(_ raw: String) -> Row? {
+        let line = raw.trimmingCharacters(in: .newlines)
+        guard !line.isEmpty else { return nil }
+        var fields = line.components(separatedBy: "\t")
+        var origin: CaptureSourceTag? = nil
+        if let first = fields.first, first.hasPrefix("["), first.hasSuffix("]") {
+            let name = String(first.dropFirst().dropLast())
+            origin = CaptureSourceTag.allCases.first(where: { $0.displayName == name })
+            fields.removeFirst()
+        }
+        guard fields.count >= 3 else { return nil }
+        var markID: Int64? = nil
+        if let last = fields.last, last.hasPrefix("#mark=") {
+            markID = Int64(last.dropFirst("#mark=".count))
+            fields.removeLast()
+        }
+        guard fields.count >= 3 else { return nil }
+        let stamp = fields.removeFirst()
+        let source = fields.removeFirst()
+        let target = fields.joined(separator: "\t")
+        return Row(stamp: stamp, source: source, target: target, origin: origin, markID: markID)
     }
 
     /// 正常退出:关句柄,并删掉文件(记录不保留)。

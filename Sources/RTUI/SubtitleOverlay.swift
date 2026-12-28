@@ -39,8 +39,12 @@ import RTTranslation
 public struct OverlayBlockSpec: Equatable {
     /// 当前块 / 老块冻结快照自己的两行（老块用切换那一刻的整块快照，不读 previous 字段）。
     public var lines: SubtitleStyle.Lines
+    /// 分开识别模式的来源标签（电脑/现场）；合并/单源为 nil，不画标签。
+    public var origin: CaptureSourceTag? = nil
     /// 译文是否还是投机结果（灰色）。
     public var provisional: Bool
+    /// 过程验证定稿降级（F6：块左上角显示很小的「降级」标签；不参与块尺寸/布局计算）
+    public var degraded: Bool = false
     /// 积压时只降低底色透明度用的系数（= 旧 backlogAlpha）。
     public var backgroundOpacityMultiplier: Double
     /// 样式快照。老块冻结在切换那一刻，不随后续设置/新句变化。
@@ -100,6 +104,14 @@ public struct SubtitleBlockView: View {
         }
     }
 
+    private var badgeAlignment: Alignment {
+        switch style.position.anchor.alignX {
+        case .leading: return .topLeading
+        case .trailing: return .topTrailing
+        default: return .top
+        }
+    }
+
     private var backgroundOpacity: Double {
         style.opacity * backgroundAlphaForLineCount * spec.backgroundOpacityMultiplier
     }
@@ -120,7 +132,8 @@ public struct SubtitleBlockView: View {
                 .shadow(color: .black, radius: 0, x: w * 0.7, y: -w * 0.7)
                 .shadow(color: .black, radius: 0, x: -w * 0.7, y: -w * 0.7)
         } else {
-            text
+            // 液态玻璃 / 毛玻璃：极轻的深色文字阴影保证亮背景可读（方案 4.3；半径 2、y 1）
+            text.shadow(color: .black.opacity(0.32), radius: 2, x: 0, y: 1)
         }
     }
 
@@ -151,10 +164,35 @@ public struct SubtitleBlockView: View {
         .padding(.vertical, style.background.paddingV)
         // 固定块框：高度写死（测量值），内容贴底。短句时留白落在文字上方，不会把文字推向中间。
         .frame(width: size.width, height: size.height, alignment: .bottom)
-        // 背景只作用在底色上：文字始终保持清晰。
-        .background(background.opacity(backgroundOpacity))
-        // 裁到圆角：每块内容裁剪在自己的圆角框内，不能画到框外。
-        .clipShape(RoundedRectangle(cornerRadius: style.background.cornerRadius, style: .continuous))
+        // 背景只作用在底色上：文字始终保持清晰（毛玻璃/液态玻璃内部各自按语义处理透明度，
+        // 液态玻璃不整体 attenuation 系统玻璃视图，只让染色层随滑块变化）。
+        .background(background)
+        // 分开识别模式来源标签 + 过程验证降级小标签（左上角，不占文字排版高度）
+        .overlay(alignment: badgeAlignment) {
+            if spec.origin != nil || spec.degraded {
+                HStack(spacing: 4) {
+                    if let origin = spec.origin {
+                        Text(origin.displayName)
+                            .font(.system(size: max(11, fontSize * 0.42), weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Capsule(style: .continuous).fill(Color.black.opacity(0.58)))
+                    }
+                    if spec.degraded {
+                        Text("降级")
+                            .font(.system(size: max(10, fontSize * 0.38), weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule(style: .continuous).fill(Color.orange.opacity(0.82)))
+                    }
+                }
+                .padding(6)
+                .allowsHitTesting(false)
+            }
+        }
+        // 不再在最外层 clipShape 整块：背景自己画圆角形状，外圈高光/系统玻璃/投影不能被裁掉。
     }
 
     private func materialFor(_ level: MaterialLevel) -> Material {
@@ -175,11 +213,13 @@ public struct SubtitleBlockView: View {
                 .fill(materialFor(style.background.effectiveMaterial))
                 .overlay(shape.fill(Color.black
                     .opacity(style.background.effectiveOverlayAlpha / max(RGBA.black.a, 0.001))))
+                .opacity(backgroundOpacity)
         case .liquidGlass:
-            // 系统 Liquid Glass（macOS 26+）：只调系统材质，不写任何自绘高光 / 渐变。
-            shape
-                .fill(Color.clear)
-                .glassEffect(.regular.tint(Color.black.opacity(0.55 * backgroundOpacity)), in: shape)
+            // 路线 A：AppKit 系统玻璃（NSGlassEffectView）做底，能采窗口后面的桌面/视频；
+            // 背景不透明度改语义为底色浓度（0.2→黑 5%，1.0→黑 25%），不再乘 0.55 黑、不整体衰减玻璃。
+            LiquidGlassBackground(
+                cornerRadius: CGFloat(style.background.cornerRadius),
+                tintAlpha: LiquidGlassMetrics.tintAlpha(forOpacity: backgroundOpacity))
         case .none:
             Color.clear
         }
@@ -697,9 +737,10 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         didSet { applyLevel() }
     }
 
-    /// 用户在设置标签里调样式时,浮层必须让位,避免盖住同一窗口里的预览。
+    /// 设置窗口聚焦时浮层要让位（不被设置窗口/预览卡挡住）；显式点「预览」时例外，预览结束再恢复让位。
     private var loweredForSettings = false
     private var settingsVisible = false
+    private var previewing = false
 
     private var desiredLevel: NSWindow.Level { alwaysOnTop ? .screenSaver : .floating }
 
@@ -707,27 +748,50 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         panel?.level = loweredForSettings ? .normal : desiredLevel
     }
 
-    private var mainWindow: NSWindow? {
-        NSApp.windows.first { $0.title == "实时翻译" && $0 !== panel }
+    /// 独立设置窗口（Window id: "settings"）。只认可见的那个，已关闭的窗口 Object 不算。
+    private var settingsWindow: NSWindow? {
+        NSApp.windows.first { $0.title == "设置" && $0 !== panel }
+    }
+    private var visibleSettingsWindow: NSWindow? {
+        guard let w = settingsWindow, w.isVisible else { return nil }
+        return w
+    }
+    private func isSettingsWindow(_ w: NSWindow) -> Bool { w.title == "设置" && w !== panel }
+
+    /// 浮层上有没有实际字幕（实时识别/翻译、演示或预览）。有字幕时即使设置窗口在前台也必须压在最上面；
+    /// 只有空浮层才给设置窗口让位（避免挡住设置界面里的预览卡）。
+    private var hasDisplayableContent: Bool {
+        let c = content
+        return !(c.target.isEmpty && c.source.isEmpty && c.previousTarget.isEmpty && c.previousSource.isEmpty)
     }
 
-    private func watchMainWindow() {
+    private func watchSettingsWindow() {
         let c = NotificationCenter.default
-        c.addObserver(self, selector: #selector(mainWindowBecameKey(_:)),
+        c.addObserver(self, selector: #selector(windowBecameKey(_:)),
                       name: NSWindow.didBecomeKeyNotification, object: nil)
-        c.addObserver(self, selector: #selector(mainWindowResignedKey(_:)),
+        c.addObserver(self, selector: #selector(windowResignedKey(_:)),
                       name: NSWindow.didResignKeyNotification, object: nil)
+        c.addObserver(self, selector: #selector(windowWillClose(_:)),
+                      name: NSWindow.willCloseNotification, object: nil)
         c.addObserver(self, selector: #selector(screensChanged),
                       name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
-    @objc private func mainWindowBecameKey(_ n: Notification) {
-        guard let w = n.object as? NSWindow, w === mainWindow, settingsVisible else { return }
+    @objc private func windowBecameKey(_ n: Notification) {
+        guard let w = n.object as? NSWindow, isSettingsWindow(w), !previewing else { return }
+        settingsVisible = true
         lowerBelowSettings()
     }
 
-    @objc private func mainWindowResignedKey(_ n: Notification) {
-        guard let w = n.object as? NSWindow, w === mainWindow, settingsVisible else { return }
+    @objc private func windowResignedKey(_ n: Notification) {
+        guard let w = n.object as? NSWindow, isSettingsWindow(w) else { return }
+        // 设置窗口失焦（用户切回视频/浏览器）：立刻恢复浮层置顶，别让字幕消失在设置窗口后面。
+        restoreLevel()
+    }
+
+    @objc private func windowWillClose(_ n: Notification) {
+        guard let w = n.object as? NSWindow, isSettingsWindow(w) else { return }
+        settingsVisible = false
         restoreLevel()
     }
 
@@ -737,14 +801,31 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         scheduleReconcile()
     }
 
-    /// 与窗口内页面选择同步;设置页面可见时把浮层压在主窗口下方。
+    /// 设置窗口可见/聚焦状态同步。设置窗口在前台时把浮层压到设置窗口下方；失焦或关闭恢复置顶。
     public func setSettingsVisible(_ visible: Bool) {
         settingsVisible = visible
-        if visible { lowerBelowSettings() } else { restoreLevel() }
+        if visible {
+            if !previewing && !hasDisplayableContent { lowerBelowSettings() }
+        } else {
+            restoreLevel()
+        }
+    }
+
+    /// 显式预览（预览浮层 / 菜单「预览字幕样式」）：压到最上层并显示；结束恢复设置让位规则。
+    public func setPreviewing(_ active: Bool) {
+        previewing = active
+        if active {
+            raiseAboveSettings()
+        } else if settingsVisible, let w = visibleSettingsWindow, w.isKeyWindow {
+            lowerBelowSettings()
+        }
     }
 
     private func lowerBelowSettings() {
-        guard let panel, let w = mainWindow, panel.isVisible else { return }
+        // 正在显示字幕（翻译中、演示、预览）时不让位：用户要求翻译过程中的字幕要能压在设置窗口之上。
+        guard !previewing, !hasDisplayableContent,
+              let panel, panel.isVisible,
+              let w = visibleSettingsWindow, w.isKeyWindow else { return }
         guard !loweredForSettings else { return }
         loweredForSettings = true
         applyLevel()
@@ -758,11 +839,17 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         panel?.orderFrontRegardless()
     }
 
+    private func raiseAboveSettings() {
+        loweredForSettings = false
+        applyLevel()
+        panel?.orderFrontRegardless()
+    }
+
     // MARK: 生命周期
 
     public override init() {
         super.init()
-        watchMainWindow()
+        watchSettingsWindow()
     }
 
     public func show() {
@@ -771,8 +858,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         applyLevel()
         updateCanvas(force: true)
         panel.orderFrontRegardless()
-        // 从设置页点「预览」时,字幕浮层仍需给当前窗口让位。
-        if settingsVisible { lowerBelowSettings() }
+        // 设置窗口聚焦且不是显式预览时，只有空浮层才让位；有字幕（翻译中）始终压在最上层。
+        if settingsVisible && !previewing && !hasDisplayableContent { lowerBelowSettings() }
         syncHitTimer()
         scheduleReconcile()
     }
@@ -792,7 +879,12 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     /// 上一句（老块）的补翻/复核回填也走这里：文字变了原地换字并重新计可读时间。
     public func apply(_ content: OverlayContent) {
         guard self.content != content else { return }
+        let hadContent = hasDisplayableContent
         self.content = content
+        // 翻译中从「空屏」变成有新字幕：立刻从设置窗口后面抬回来置顶，不能等下一次失焦。
+        if !hadContent && hasDisplayableContent && settingsVisible && !previewing {
+            raiseAboveSettings()
+        }
         syncOldWithContent()
         contentDidChange()
     }
@@ -806,10 +898,12 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         guard !(c.previousTarget.isEmpty && c.previousSource.isEmpty) else { return }
         var updated = old
         updated.lines = old.style.lines(target: c.previousTarget, source: c.previousSource)
+        updated.origin = c.previousOrigin
         updated.provisional = c.previousProvisional
+        updated.degraded = c.previousDegraded
         guard !updated.isEmpty else { return }
-        let linesChanged = updated.lines != old.lines
-        let colorChanged = updated.provisional != old.provisional
+        let linesChanged = updated.lines != old.lines || updated.origin != old.origin
+        let colorChanged = updated.provisional != old.provisional || updated.degraded != old.degraded
         if linesChanged {
             let now = Date()
             let need = updated.style.holdSeconds(target: updated.lines.target,
@@ -898,7 +992,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         let lines = style.lines(target: content.target, source: content.source)
         guard !(lines.target.isEmpty && lines.source.isEmpty) else { return nil }
         return OverlayBlockSpec(lines: lines,
+                                origin: content.origin,
                                 provisional: content.targetIsProvisional,
+                                degraded: content.degraded,
                                 backgroundOpacityMultiplier: content.backlogAlpha,
                                 style: style,
                                 screenWidth: canvasWidth())
@@ -1326,7 +1422,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
            let match = NSScreen.screens.first(where: { displayID($0) == saved.uint32Value }) {
             return match
         }
-        return NSScreen.screens.first!
+        // P3-4：极端无显示器 / 远程会话下不崩溃（之前 first! 强解包）
+        return NSScreen.screens.first ?? NSScreen.main ?? NSScreen()
     }
 
     private func displayID(_ screen: NSScreen) -> UInt32? {

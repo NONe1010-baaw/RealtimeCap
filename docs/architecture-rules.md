@@ -1,8 +1,8 @@
 # 低耦合模块化开发规范（架构红线）
 
 > 2026-12-28 解耦与模块化改造（阶段 0–5）完成后生效。**任何改代码的人（含 AI 助手）在动第一行代码前必须先读本文件。**
-> 来源方案：`文档/07-解耦与模块化/项目解耦-模块化改造方案.md`（交接包）；实施报告：`docs/refactor-phase0-baseline.md` ～ `docs/refactor-phase5-report.md`。
-> 权威版本文件是本文件；交接包 `文档/07-解耦与模块化/低耦合模块化开发规范.md` 为同内容副本，修改两处同步。
+> 来源方案：`docs/项目日志.md` 第 15 条（原《项目解耦-模块化改造方案》）；实施报告：`docs/refactor-phase0-baseline.md` ～ `docs/refactor-phase5-report.md`。
+> 权威版本文件是本文件（`docs/architecture-rules.md`）；`docs/项目日志.md` 第 19 条保留了合并前的同内容副本。
 
 ---
 
@@ -22,7 +22,7 @@
            ▼                                   ▼
 ┌──────────────────────┐              ┌────────────────────────┐
 │ RTUI                 │              │ RTProbes               │
-│ 视图 / 浮层 / 验证页  │              │ 57 个验收探针 + 注册表  │
+│ 视图 / 浮层 / 验证页  │              │ 39 项验收探针 + 注册表  │
 └──┬────┬────┬─────────┘              └───────────┬────────────┘
    ▼    ▼    ▼                                    │（只读调用全部模块）
 RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
@@ -46,7 +46,7 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 | `RTCapApp` | `@main` + 装配根 + `AppModel` 门面 | `RealtimeCapApp` `AppDelegate` `AppModel` `AppModel+PipelineForwarding` `AppModel+VerifySnapshot` `AppModel+Conformances` | 全部 target |
 | `rtcap` | 命令行延迟基准 | `main.swift` | `RTCore` |
 
-现有 72 个源文件 / 约 16.6k 行；`Tests/RealtimeCapTests` 43 个单测。
+现有 82 个源文件 / 19883 行；`Tests/RealtimeCapTests` 48 个单测。
 
 ---
 
@@ -76,7 +76,7 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 
 ### 规则 2 · `AppModel` 只是门面 + 装配根，业务模块不许认识它
 - `AppModel` 只允许出现在 `Sources/RTCapApp/` 与 `Sources/RTProbes/`；`RTCore / RTModel / RTASR / RTTranslation / RTStyle / RTVerify / RTPipeline / RTUI` 的**代码行**（注释除外）出现 `AppModel` 一律违规。
-- 门面不许长胖：`Sources/RTCapApp/AppModel.swift` ≤ **300 行**，`Sources/RTCapApp/` 整个 target ≤ **900 行**（现状 142 / 698）。新功能属于流水线或模块，不属于门面。
+- 门面不许长胖：`Sources/RTCapApp/AppModel.swift` ≤ **300 行**，`Sources/RTCapApp/` 整个 target ≤ **900 行**（现状 142 / 720）。新功能属于流水线或模块，不属于门面。
 - 视图不认识 `AppModel`：`RTUI` 只通过 `AppFacade` 协议（`Sources/RTUI/AppFacade.swift`）读状态、调命令；`AppModel` 在装配层声明 `extension AppModel: AppFacade {}`（`AppModel+Conformances.swift`）。
 - 探针通过 `ProbeHost` 协议拿能力（`Sources/RTProbes/ProbeHost.swift`），不直接抓具体类。
 
@@ -109,10 +109,10 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 ### 规则 6 · 探针只在 `RTProbes`
 - 业务模块不写探针、不认 `RTCAP_*` 键（新增探针键 → 加到 `RTProbes/ProbeRegistry.swift` 的注册表，键名与延迟格式照抄现有约定）。
 - 探针需要业务模块的能力 → 在 `ProbeHost` 协议补只读成员（由装配层转发），不许让业务模块 import `RTProbes`。
-- `RTCAP_*` 探针键名、`asyncAfter` 延迟（1.0/1.2/1.5/2.0/2.5/3.0s）、日志格式一旦发布不得改动（18 个 `verify-*.sh` 按它们断言）。
+- `RTCAP_*` 探针键名、`asyncAfter` 延迟（1.0/1.2/1.5/2.0/2.5/3.0s）、日志格式一旦发布不得改动（22 个 `verify-*.sh`，其中 20 个进入 `preflight.sh --full` 按它们断言）。
 
 ### 规则 7 · 文件大小与拆分惯例（防上帝类回流）
-- 单文件上限 **2000 行**（现状最大 `RTUI/SubtitleOverlay.swift` 1526 行）；单文件新增逻辑超过 ~200 行优先新建文件（一文件一主题）。
+- 单文件上限 **2000 行**（现状最大 `RTUI/SubtitleOverlay.swift` 1551 行）；单文件新增逻辑超过 ~200 行优先新建文件（一文件一主题）。
 - 新文件必须落在 `Sources/<Target>/` 目录下（`Sources/` 顶层不许有散落 `.swift`）。
 - 新增类型先问「它属于哪个 target」，答案只能是 §1 的表里那 11 个之一；找不到 → 说明该加目录/提方案，不许塞进现有大文件凑合。
 
@@ -121,7 +121,7 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 
 ### 规则 9 · 行为不变原则（重构/解耦时）
 - 纯搬迁：方法体逐字复制，不改语义、不改 UI、不改阈值、不改日志；改名/改接口只在「去反向依赖」步骤发生，且调用点一次改完。
-- 每步以现有 43 个 `swift test` + 18 个 `verify-*.sh` 为回归基准：先跑基线 → 改 → 再跑对比。
+- 每步以现有 48 个 `swift test` + 20 个 `preflight --full` 脚本（22 个 `verify-*.sh`）为回归基准：先跑基线 → 改 → 再跑对比。
 
 ---
 
@@ -130,12 +130,12 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 1. **定位**：要改的东西属于哪个 target/对象？查 §1 表 + `docs/change-checklist.md` 影响面矩阵。不知道 → 先读 `docs/program.md` §2。
 2. **查红线**：这次会不会加新的 import / 新的 UserDefaults 键 / 动 AppModel？会不会把两个模块连起来？→ 只能按规则 1–3 走端口或快照。
 3. **改**：小步、单对象、一次一件事；新功能优先新文件。
-4. **跑门禁 + 自查**（在 `GitHub项目/实时翻译/` 下）：
+4. **跑门禁 + 自查**（在仓库根目录下）：
    ```bash
-   swift test                 # 43 个纯逻辑单测（约 6 秒）
+   swift test                 # 48 个纯逻辑单测（约 6 秒）
    ./scripts/check-imports.sh # 依赖方向门禁（自动）
    ./preflight.sh             # 快检（开头含依赖门禁 + 6 个核心验收）
-   ./preflight.sh --full      # 全量验收（18 个脚本）
+   ./preflight.sh --full      # 全量验收（20 个脚本）
    ```
    自动门禁 FAIL → 不许提交、不许安装，先修。同时按 §2 逐条自查（AppModel 引用/行数、UserDefaults 白名单、单文件大小、探针归属）。
 5. **验收**：按 `docs/change-checklist.md` 的矩阵跑对应 `verify-*.sh`，并写清判定（语义变化 vs 回归）。
@@ -183,7 +183,7 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 | 在 `RTPipeline` 新文件里写 `AppModel.shared.xxx` | 业务模块认识门面，破坏单向 | 构造注入，或用端口协议 |
 | 业务模块里 `UserDefaults.standard.bool(forKey: "newSetting")` | 设置散落、无法注入、无法测 | 加到 `SettingsStore` |
 | 给 `SubtitleStage` 加 `var onCommit: (AppModel) -> Void` | 又把上层对象塞回来 | 回调只传值/只读快照 |
-| 把新逻辑直接写进 `SubtitleOverlay.swift`（已 1526 行） | 大文件回流 | 新文件 + 明确所属模块 |
+| 把新逻辑直接写进 `SubtitleOverlay.swift`（已 1551 行） | 大文件回流 | 新文件 + 明确所属模块 |
 | 新探针写进 `RTPipeline/PipelineCoordinator.swift` | 业务依赖探针 | 放 `RTProbes/`，`ProbeRegistry` 注册 |
 | 新代码 `TranslationEngine.writeLog(...)` | 日志入口陈旧 | `Log.write(...)` |
 | `RTModel` 里 `import SwiftUI` / `import RTCore` | 底层模型被上层污染 | 纯 Foundation |
@@ -196,12 +196,12 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 
 | 检查 | 方式 | 查什么 | 当前基线 |
 |---|---|---|---|
-| 依赖方向（自动） | `scripts/check-imports.sh`（`preflight.sh` 开头自动跑） | 每个文件 `import` 的内部模块是否在允许表；只有 RTCapApp 能 import RTCapApp；只有 RTProbes/RTUI/RTCapApp 能 import RTProbes | PASS（72 文件） |
-| 单测（自动） | `swift test` | 5 个纯逻辑对象 43 用例 | 43/43 |
-| 端到端验收（自动） | `verify-*.sh`（18 个） | 见 `docs/change-checklist.md` | 全绿 |
+| 依赖方向（自动） | `scripts/check-imports.sh`（`preflight.sh` 开头自动跑） | 每个文件 `import` 的内部模块是否在允许表；只有 RTCapApp 能 import RTCapApp；只有 RTProbes/RTUI/RTCapApp 能 import RTProbes | PASS（82 文件） |
+| 单测（自动） | `swift test` | 纯逻辑对象 48 用例 | 48/48 |
+| 端到端验收（自动） | `verify-*.sh`（22 个，`--full` 跑 20 个） | 见 `docs/change-checklist.md` | 全绿 |
 | 架构红线（人工/评审自查） | 按 §2 规则 2–9 逐条核对，见下表 | 见下 | — |
 
-**红线自查命令（改完代码在 `GitHub项目/实时翻译/` 下跑，结果必须符合预期）**：
+**红线自查命令（改完代码在仓库根目录下跑，结果必须符合预期）**：
 
 ```bash
 # ① 业务模块的代码行不得出现 AppModel（只应有注释命中；RTCapApp / RTProbes 除外）

@@ -18,13 +18,14 @@ public enum ProbeRegistry {
 
     /// 旧探针断言的是「原流程逐字一致」的输出：带这些键启动的实例临时挂起过程验证（不改 enabled、不落盘，动完即弃）。
     /// 特例：RTCAP_PROCPROBE / RTCAP_REVIEWPROBE 不挂起；RTCAP_REVIEWLIVE 只给实机复核冒烟用（AUTOSTART+FEEDWAV+过程验证/复核都开）。
-    public static let probeKeys: [String] = ["RTCAP_ANIMPROBE", "RTCAP_DUPPROBE", "RTCAP_QUEUEPROBE", "RTCAP_CUEPROBE", "RTCAP_LLMPROBE",
+    public static let probeKeys: [String] = ["RTCAP_RATESPROBE", "RTCAP_ANIMPROBE", "RTCAP_DUPPROBE", "RTCAP_QUEUEPROBE", "RTCAP_CUEPROBE", "RTCAP_LLMPROBE",
                                       "RTCAP_SCREENPROBE", "RTCAP_LONGPROBE", "RTCAP_LONGPROBE_BILINGUAL", "RTCAP_FLOODPROBE",
                                       "RTCAP_RACEPROBE", "RTCAP_GAPPROBE", "RTCAP_TTSPROBE", "RTCAP_ECHOTEST", "RTCAP_MOUSEPROBE",
                                       "RTCAP_POSPROBE", "RTCAP_MODELPROBE", "RTCAP_MODEPROBE", "RTCAP_DISPLAYPROBE", "RTCAP_HOLDPROBE",
                                       "RTCAP_BACKLOGPROBE", "RTCAP_ENDPROBE", "RTCAP_LINEPROBE", "RTCAP_LATPROBE", "RTCAP_QPROBE",
                                       "RTCAP_NEARPROBE", "RTCAP_RANGEPROBE", "RTCAP_LOOPPROBE", "RTCAP_REPEATPROBE", "RTCAP_DUPUXPROBE",
-                                      "RTCAP_FEEDWAV", "RTCAP_VERIFYPROBE", "RTCAP_AUTOSTART", "RTCAP_SETTINGSWRITE", "RTCAP_SETTINGSDUMP"]
+                                      "RTCAP_FEEDWAV", "RTCAP_VERIFYPROBE", "RTCAP_AUTOSTART", "RTCAP_SETTINGSWRITE", "RTCAP_SETTINGSDUMP",
+                                      "RTCAP_CAPTUREPROBE", "RTCAP_MEETINGPROBE", "RTCAP_PAUSEPROBE", "RTCAP_ECHOPROBE"]
 
     public struct Entry {
         let key: String
@@ -105,17 +106,25 @@ public enum ProbeRegistry {
         Entry(key: "RTCAP_PROCPROBE", delay: 1.2) { $0.runProcProbe() },
         // Transformer 复核探针
         Entry(key: "RTCAP_REVIEWPROBE", delay: 1.2) { $0.runReviewProbe() },
+        // B-4 验证前/后率对照探针
+        Entry(key: "RTCAP_RATESPROBE", delay: 1.2) { $0.runRatesProbe() },
         // 「点击穿透命中区」验收探针
         Entry(key: "RTCAP_MOUSEPROBE", delay: 1.5) { $0.runMouseProbe() },
         // 「模型模式」验收探针
         Entry(key: "RTCAP_MODEPROBE", delay: 2.0) { $0.runModeProbe() },
+        // 采集来源 / 会议模式 / 暂停 / 抗干扰 / 分开识别（2026-12-28）
+        Entry(key: "RTCAP_CAPTUREPROBE", delay: 1.5) { $0.runCaptureProbe() },
+        Entry(key: "RTCAP_MEETINGPROBE", delay: 1.5) { $0.runMeetingProbe() },
+        Entry(key: "RTCAP_PAUSEPROBE", delay: 1.5) { $0.runPauseProbe() },
+        Entry(key: "RTCAP_ECHOPROBE", delay: 1.5) { $0.runEchoProbe() },
     ]
 
     /// 过程验证挂起判定（与改造前逐字等价：特例键不挂起；命中任一旧探针键 → suspendedForProbe = true）。
     public static func suspendProcessVerificationIfNeeded(_ model: ProbeHost) {
         if !UserDefaults.standard.bool(forKey: "RTCAP_PROCPROBE"),
            !UserDefaults.standard.bool(forKey: "RTCAP_REVIEWPROBE"),
-           !UserDefaults.standard.bool(forKey: "RTCAP_REVIEWLIVE") {
+           !UserDefaults.standard.bool(forKey: "RTCAP_REVIEWLIVE"),
+           !UserDefaults.standard.bool(forKey: "RTCAP_RATESPROBE") {
             if probeKeys.contains(where: { UserDefaults.standard.bool(forKey: $0) }) {
                 model.processVerification.suspendedForProbe = true
             }

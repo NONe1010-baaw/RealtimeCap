@@ -122,10 +122,10 @@ if ! /usr/bin/swiftc -O "$TMP/ax.swift" -o "$TMP/ax" 2>"$TMP/cc.log" \
 fi
 
 ax() { "$TMP/ax" "$@"; }
-# 浮层窗口:无标题、比辅助窗口高。上界给到 700:固定画框按 5 行预留,
-# 字号调大后高度会到 350+ —— 以前写死 300,一改版面就误报"没有浮层"。
+# 浮层窗口:无标题、比状态项高。现在是整屏透明固定画布(高度=visibleFrame,常 800+),
+# 所以只设下限 40,不再限制上界(旧上界 700 在 1470x956 屏上会误报「没有浮层」)。
 # (菜单栏图标那侧的),它跟字幕没关系,算进来会误判成「浮层还在」。
-overlay_count() { "$TMP/win" | awk -F'\t' '$1=="" && $2+0 >= 40 && $2+0 < 700 {n++} END{print n+0}'; }
+overlay_count() { "$TMP/win" | awk -F'\t' '$1=="" && $2+0 >= 40 {n++} END{print n+0}'; }
 value() { defaults read "$DOMAIN" "$1" 2>/dev/null; }
 
 check() { # $1=项 $2=期望 $3=实际

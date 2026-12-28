@@ -114,8 +114,21 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     public static let port8088 = 8088
     public static let port8089 = 8089
-    public static let key8088 = "llama-b00f3cee65daa9e7c515486c3c9de0c5"
-    public static let key8089 = "rtcap-local"
+    /// 本地回环非密凭据说明（B-5）：
+    /// 8088 是用户/外部脚本常驻的 0.8B llama-server，沿用既有启动参数里的本机回环 key，
+    /// 不是保密凭据（只监听 127.0.0.1，仅用于避免误连）。新起进程优先使用环境变量覆盖。
+    public static let legacyLoopbackKey8088 = "llama-b00f3cee65daa9e7c515486c3c9de0c5"
+    /// 8089 复核服务每次进程启动随机生成的本地回环 key（不再源码常驻固定值）。
+    /// 由 spawnIfNeeded 通过 --api-key 传给本进程拉起的 llama-server，请求 Authorization 用同一值。
+    public static let processReviewKey8089: String = {
+        if let env = ProcessInfo.processInfo.environment["RTCAP_REVIEW_KEY"], !env.isEmpty { return env }
+        return "rtcap-review-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }()
+    public static var key8088: String {
+        if let env = ProcessInfo.processInfo.environment["RTCAP_LOOPBACK_KEY_8088"], !env.isEmpty { return env }
+        return legacyLoopbackKey8088
+    }
+    public static var key8089: String { processReviewKey8089 }
 
     /// 验收钩子：>0 时每次调用只按这个毫秒数睡一觉，然后直接返回固定译文 —— **不请求真实 llama-server**
     /// （模拟延迟的语义；键 RTCAP_SIM_TRANSFORMER_MS，默认不设置，读出来是 0）。
@@ -218,6 +231,9 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     public init(model: TranslateTransformerModel) {
         self.model = model
+        Self.lock.lock()
+        Self.currentTranslationModel = model
+        Self.lock.unlock()
     }
 
     private func cacheLookup(_ text: String) -> String? {
@@ -348,6 +364,38 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
+    /// F2 真重译：绕过翻译缓存 / 单飞，直接用更严格提示词重打一次模型（定稿校验失败后的重试用）。
+    /// 走独立的 gate + busy 计数（不挡翻译并发上限），不写缓存；模拟延迟模式下按原模拟输出返回。
+    public func translateStrict(_ text: String) async throws -> (String, Double) {
+        let t0 = Date()
+        let sim = Self.simulatedLatencyMs
+        if sim > 0 {
+            try await Task.sleep(nanoseconds: UInt64(sim * 1_000_000))
+            return (Self.simulatedOutput, Date().timeIntervalSince(t0) * 1000)
+        }
+        try Task.checkCancellation()
+        fireTranslationStart()
+        bumpBusy(1)
+        defer { bumpBusy(-1) }
+        try await gate.acquire()
+        do {
+            Self.countRequest()
+            try await Self.ensureServer(for: model)
+            Log.write("llm: 定稿严格重译（绕过翻译缓存，strictPrompt） \(String(text.prefix(24)))")
+            let target = targetLocale
+            let out = Self.clean(try await call(model: model, text: text,
+                                                prompt: Self.strictPrompt(target: target),
+                                                temperature: 0.0,
+                                                maxTokens: min(256, max(96, text.count * 2 + 64))))
+            await gate.release()
+            guard !out.isEmpty else { throw LLMError.empty }
+            return (out, Date().timeIntervalSince(t0) * 1000)
+        } catch {
+            await gate.release()
+            throw error
+        }
+    }
+
     /// 真实网络请求 + 数字/时间校验（不通过用更严格提示词重试 1 次）。
     private func performNetwork(_ text: String) async throws -> String {
         Self.countRequest()
@@ -371,13 +419,49 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         return first
     }
 
-    // MARK: Transformer 复核（过程验证第二层：复用同一个模型 / 同一个 llama-server，2026-12-28）
+    // MARK: Transformer 复核（过程验证第二层，2026-12-28）
+    //
+    // F1 根因修复：复核不再用「产生译文的同一个 0.8B 自查」——
+    // 默认让 4B 模型跑在它自己的 8089 服务端上做独立审校（和翻译的 0.8B/8088 互不抢槽），
+    // 翻译开始也不会取消复核；4B 模型文件不存在时才退回当前模型（共用服务端，由 hook 取消保证翻译优先）。
 
-    /// 复核用系统提示词（按当前目标语言填语言名）。
+    /// 4B 模型 GGUF 是否在本机模型目录里（复核优先用它）。
+    public static var hasReviewBigModel: Bool {
+        guard let dir = RuntimePaths.translateModelsDir() else { return false }
+        let url = dir.appendingPathComponent(modelFile(for: .qwen3_4b))
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// 复核模型选择来源（默认读 UserDefaults `processReviewModel`；单测/探针可注入覆盖）。
+    public var reviewChoiceProvider: () -> ProcessReviewModelChoice = { ProcessReviewModelChoice.load() }
+
+    /// 复核模型解析结果（选择 + 当前翻译模型 + 4B 文件是否存在 → 实际模型/是否独立/是否缺失回退）。
+    public var reviewResolution: ReviewModelService.Resolution {
+        ReviewModelService.current(choice: reviewChoiceProvider(), translationModel: model)
+    }
+
+    /// 复核实际使用的模型：由 ReviewModelService 按 `processReviewModel` 解析，不再写死 4B。
+    public var reviewModel: TranslateTransformerModel { reviewResolution.model }
+
+    /// 复核是否与翻译共用同一个 llama-server（共用时翻译开始要取消在途复核；独立 4B 服务端则互不打断）。
+    public var reviewSharesTranslationServer: Bool { reviewResolution.sharesTranslationServer }
+
+    /// 复核用系统提示词（按当前目标语言填语言名；F1 强化：明确只输出 OK 或修正译文）。
     public static func reviewSystemPrompt(target: String) -> String {
         let lang = targetLanguageName(target)
-        return "你是实时字幕翻译的质检员。对照原文检查译文：意思是否完整、准确，有没有漏译、错译、多译或明显语病。"
-            + "没有问题只回复：OK。有问题只回复修正后的完整\(lang)译文，不要解释，不要加引号，不要写「译文：」。"
+        if lang.contains("中文") {
+            // 4B 实测：带「OK / 修正译文」对照示例的提示词才能稳定在漏译时给出修正、好译文回 OK
+            return "你是严格的字幕翻译质检员。逐词对照原文和\(lang)译文："
+                + "\n- 完全准确、没有漏词或错译：只回复 OK"
+                + "\n- 只要漏了任何信息（数字、时间、地点、人名、动作）或译错：只回复修正后的完整\(lang)译文"
+                + "\n示例：\n原文：Good morning.\n译文：早上好。\n回复：OK"
+                + "\n原文：The meeting starts at 3:30.\n译文：会议开始。\n回复：会议 3:30 开始。"
+                + "\n不要解释，不要加前缀或引号。"
+        }
+        return "你是严格的字幕翻译质检员。逐词对照原文和\(lang)译文："
+            + "\n- 完全准确、没有漏词或错译：只回复 OK"
+            + "\n- 只要漏了任何信息（数字、时间、地点、人名、动作）或译错：只回复修正后的完整\(lang)译文"
+            + "\n不要解释，不要加前缀或引号。"
     }
 
     /// 复核用 user 消息。
@@ -385,23 +469,35 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         "原文：\(source)\n译文：\(translation)"
     }
 
-    /// 复核一条定稿译文：复用当前翻译模型（同一个 llm 实例、同一个目标语言、同一个 llama-server）。
-    ///  - 不走翻译缓存（cacheLookup/cacheStore 不碰）、不参与 in-flight 合并（flights 不碰）、不占并发闸门（gate 不碰）；
-    ///  - 不计入 transformerLatencyMs / lastRoute / mtSwitch 统计，不会触发 auto_fallback；
-    ///  - 服务不在线（/health 1s 探活失败）直接抛 `notReady` —— 绝不为复核拉起 llama-server（不调 ensureServer）；
+    /// 复核一条定稿译文：优先用独立的 4B 模型（8089 服务端；不存在时退回当前翻译模型）。
+    ///  - 不走翻译缓存 / in-flight 合并 / 并发闸门，不计延迟与 auto_fallback 统计；
+    ///  - 独立 4B 服务端不在线时会按需拉起（不依赖翻译的 0.8B 服务端，不抢它的槽）；
+    ///    退回共用当前模型时仍只做 1s 探活（不额外拉起，翻译优先）；
     ///  - `RTCAP_SIM_TRANSFORMER_MS > 0`（模拟延迟验收）直接抛 `simMode` 跳过，旧验收脚本不受影响。
     /// 返回模型原始回复文本与耗时（毫秒）。
     public func review(source: String, translation: String) async throws -> (raw: String, ms: Double) {
         if Self.simulatedLatencyMs > 0 { throw ReviewError.simMode }
-        let port = Self.port(for: model)
-        guard await Self.portReady(port, timeout: 1.0) else {
-            throw ReviewError.notReady("健康检查 1s 未通过")
+        Self.scheduleReviewIdleShutdown()
+        let resolution = reviewResolution
+        let rm = resolution.model
+        let separate = !resolution.sharesTranslationServer
+        if separate {
+            do {
+                try await Self.ensureServer(for: rm)
+            } catch {
+                throw ReviewError.notReady("\(rm.label) 服务未就绪：\(error)")
+            }
+        } else {
+            let port = Self.port(for: rm)
+            guard await Self.portReady(port, timeout: 1.0) else {
+                throw ReviewError.notReady("健康检查 1s 未通过")
+            }
         }
         try Task.checkCancellation()
         let target = targetLocale
-        let maxTokens = min(256, max(96, translation.count * 2 + 48))
+        let maxTokens = min(320, max(120, translation.count * 2 + 64))
         let t0 = Date()
-        let raw = try await call(model: model,
+        let raw = try await call(model: rm,
                                  text: Self.reviewUserMessage(source: source, translation: translation),
                                  prompt: Self.reviewSystemPrompt(target: target),
                                  temperature: 0.0, maxTokens: maxTokens)
@@ -425,7 +521,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     public static func numberMismatch(source: String, translation: String) -> String? {
         let ns = source as NSString
         let t = translation
-        let timeRe = try! NSRegularExpression(pattern: #"(\d{1,2})[:：](\d{2})"#)
+        guard let timeRe = try? NSRegularExpression(pattern: #"(\d{1,2})[:：](\d{2})"#) else { return nil }
         let timeMatches = timeRe.matches(in: source, range: NSRange(location: 0, length: ns.length))
         var timeRanges: [NSRange] = []
         for m in timeMatches {
@@ -437,7 +533,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                 return "时间 \(h):\(String(format: "%02d", mm)) 在译文里没有对应表达"
             }
         }
-        let numRe = try! NSRegularExpression(pattern: #"\d+(?:\.\d+)?"#)
+        guard let numRe = try? NSRegularExpression(pattern: #"\d+(?:\.\d+)?"#) else { return nil }
         for m in numRe.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
             if timeRanges.contains(where: { NSLocationInRange(m.range.location, $0) }) { continue }
             let token = ns.substring(with: m.range)
@@ -585,6 +681,28 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     private static let lock = NSLock()
     /// 本进程拉起的 llama-server（按端口记，避免重复拉起）
     private static var spawned: [Int: Process] = [:]
+    /// 当前翻译引擎正在用的模型（P2-3：避免关复核时误杀翻译用的 4B 服务 8089）
+    private static var currentTranslationModel: TranslateTransformerModel = .qwen3_0_8b
+    /// 复核空闲自动停 4B 的计时（P2-3）
+    public static let reviewIdleTimeout: TimeInterval = 180
+    private static var reviewIdleGeneration = 0
+    private static var reviewIdleWorkItem: DispatchWorkItem?
+    /// llama-server 日志私有目录（P2-3：~/Library/Application Support/RealtimeCap/logs，目录 0700、文件 0600）
+    public static func llamaLogURL(port: Int) -> URL {
+        let dir: URL
+        if let override = ProcessInfo.processInfo.environment["RTCAP_LLAMA_LOG_DIR"], !override.isEmpty {
+            dir = URL(fileURLWithPath: override)
+        } else {
+            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+            dir = base.appendingPathComponent("RealtimeCap", isDirectory: true)
+                .appendingPathComponent("logs", isDirectory: true)
+        }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        return dir.appendingPathComponent("llama-\(port).log")
+    }
 
     public static func port(for model: TranslateTransformerModel) -> Int {
         model == .qwen3_0_8b ? port8088 : port8089
@@ -658,13 +776,15 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     ///     期限内没就绪、或进程提前退出 → 清掉自己拉起的子进程并记原因。
     public static func ensureServer(for model: TranslateTransformerModel) async throws {
         let port = Self.port(for: model)
-        if await probeHealthy(port) { return }
+        // P2-3：先快速看健康（1s）；端口在监听但还在加载时直接进入「复用已有服务」轮询，
+        // 不再先做 3×5s 的 probeHealthy 把首次 4B 冷启动复核的 25s 预算耗光。
+        if await portReady(port, timeout: 1.0) { return }
         if portListening(port) {
             TranslationEngine.writeLog("llm: 复用已有服务 port=\(port)（端口已监听，等 /health 就绪，不再另起进程）")
             let deadline = Date().addingTimeInterval(120)
             while Date() < deadline {
-                if await portReady(port) { return }
-                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch {
+                if await portReady(port, timeout: 2.0) { return }
+                do { try await Task.sleep(nanoseconds: 500_000_000) } catch {
                     // 被取消（例如外层超时）：等待中止。进程不是我们起的，不用管。
                     throw error
                 }
@@ -677,7 +797,8 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             if await portReady(port) { return }
             if let proc, !proc.isRunning {
                 terminateSpawned(port: port, reason: "进程提前退出 code=\(proc.terminationStatus)")
-                throw LLMError.serverNotReady("llama-server(\(port)) 启动后提前退出（code \(proc.terminationStatus)），见 /tmp/rtcap-llama-\(port).log")
+                let logPath = llamaLogURL(port: port).path
+                throw LLMError.serverNotReady("llama-server(\(port)) 启动后提前退出（code \(proc.terminationStatus)），见 \(logPath)")
             }
             do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch {
                 // 被取消（例如外层超时）：等待中止。自己拉起的进程留着继续加载（spawned 表里还记着），下次调用复用。
@@ -700,7 +821,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             throw LLMError.serverNotReady("找不到 llama-server（~/LocalEngines/llama-b13171/llama-server）")
         }
         guard let dir = RuntimePaths.translateModelsDir() else {
-            throw LLMError.serverNotReady("找不到「翻译模型」目录")
+            throw LLMError.serverNotReady("找不到翻译模型目录（models/mt）")
         }
         let gguf = dir.appendingPathComponent(modelFile(for: model))
         guard FileManager.default.fileExists(atPath: gguf.path) else {
@@ -716,9 +837,13 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             "--alias", model.serverModelID, "--reasoning", "off",
             "--api-key", key(for: model), "--no-webui",
         ]
-        let logPath = "/tmp/rtcap-llama-\(port).log"
-        FileManager.default.createFile(atPath: logPath, contents: nil)
-        if let fh = try? FileHandle(forWritingTo: URL(fileURLWithPath: logPath)) {
+        let logURL = llamaLogURL(port: port)
+        // 每次重新拉起先截断旧日志，权限 0600（同机其他用户不可读）
+        FileManager.default.createFile(atPath: logURL.path, contents: nil,
+                                       attributes: [.posixPermissions: 0o600])
+        if let fh = try? FileHandle(forWritingTo: logURL) {
+            try? fh.truncate(atOffset: 0)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: logURL.path)
             p.standardOutput = fh
             p.standardError = fh
         }
@@ -733,6 +858,52 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     }
 
     /// 清理本进程自己拉起、却没能在期限内就绪的 llama-server，并记下原因。
+    /// 复核空闲 N 秒自动停 4B 服务端（每次复核开始重新计时；P2-3）。
+    private static func scheduleReviewIdleShutdown() {
+        lock.lock()
+        reviewIdleGeneration += 1
+        let gen = reviewIdleGeneration
+        reviewIdleWorkItem?.cancel()
+        let item = DispatchWorkItem {
+            lock.lock()
+            let stillCurrent = (gen == reviewIdleGeneration)
+            if stillCurrent { reviewIdleWorkItem = nil }
+            lock.unlock()
+            if stillCurrent {
+                shutdownReviewServer(reason: "复核空闲 \(Int(reviewIdleTimeout))s，停 4B 服务释放内存")
+            }
+        }
+        reviewIdleWorkItem = item
+        lock.unlock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + reviewIdleTimeout, execute: item)
+    }
+
+    /// 退出应用 / 关闭复核 / 切到非 Transformer 通道 / 空闲超时时，停掉本进程为复核拉起的 4B 服务端。
+    /// 不碰用户原本就在跑的 0.8B 服务；若当前翻译模型本身是 4B（共用 8089），也不能停（翻译还要用）。
+    public static func shutdownReviewServer(reason: String = "退出应用") {
+        let port = port8089
+        lock.lock()
+        reviewIdleGeneration += 1
+        reviewIdleWorkItem?.cancel()
+        reviewIdleWorkItem = nil
+        let sharedWithTranslation = (currentTranslationModel == .qwen3_4b)
+        if sharedWithTranslation {
+            lock.unlock()
+            TranslationEngine.writeLog("llm: 4B 服务当前兼作翻译通道，保留 port=\(port)（\(reason)）")
+            return
+        }
+        let p = spawned[port]
+        spawned[port] = nil
+        lock.unlock()
+        guard let p, p.isRunning else { return }
+        let pid = p.processIdentifier
+        p.terminate()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
+            if p.isRunning { kill(pid, SIGKILL) }
+        }
+        TranslationEngine.writeLog("llm: 停止 4B 复核服务 port=\(port) pid=\(pid)（\(reason)）")
+    }
+
     private static func terminateSpawned(port: Int, reason: String) {
         lock.lock()
         let p = spawned.removeValue(forKey: port)

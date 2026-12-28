@@ -10,21 +10,23 @@ import RTVerify
 import RTPipeline
 import RTTranslation
 
-// MARK: - 设置「验证」页 = 过程验证（2026-12-27 第四版，按设计截图）
+// MARK: - 设置「验证」页 = 过程验证（2026-12-28 去记录版）
 //
-// 顶部：过程验证 + 副标题 + 总开关（默认开）；统计：已校验 N 句 / 自动修正 N 处；
-// 最近修正（最近 10 条，人话）：阶段徽标 + 内容 + 时间；空时显示「还没有需要修正的地方 —— 过程验证正在后台盯着」。
+// 只保留：标题 + 副标题 + 总开关；Transformer 复核二级开关卡片；底部 3 行说明。
+// 页面不显示任何统计数字、记录列表（已校验 / 自动修正 / 复核 / 采纳 / 最近修正全部移除）；
+// 后台统计与 procverify 日志仍保留，供探针与排查使用。
 // **没有**开始检查按钮 / 未测·正常·注意·异常检测列表 / 勾选步骤 / 复制报告 / 模拟延迟 / 「体验正常可以放心用」结论。
-// 旧 VerifyCenter（体验验证 5 步）与 RTCAP_VERIFYPROBE 保留在本文件下方，只给探针用、界面不再显示。
+// 旧 VerifyCenter（体验验证 5 步）与 RTCAP_VERIFYPROBE 保留给探针用、界面不再显示。
 
 public struct VerifyPaneView: View {
     @ObservedObject public var proc: ProcessVerificationLog
+    /// 运行中禁用复核模型 Picker（与模型页一致：运行中不能改模型，先停止再切换）
+    public var isRunning: Bool
 
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f
-    }()
+    public init(proc: ProcessVerificationLog, isRunning: Bool = false) {
+        self.proc = proc
+        self.isRunning = isRunning
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -49,25 +51,61 @@ public struct VerifyPaneView: View {
                 }
             }
 
-            // 二级开关：Transformer 复核（2026-12-28，过程验证第二层）
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Transformer 复核")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Text("复用当前 Transformer 翻译模型，翻译空闲时对疑点句旁路复核；有修正且通过校验才原位换字")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            // 二级开关：Transformer 复核（2026-12-28，过程验证第二层）+ 独立选复核模型 Picker
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Transformer 复核")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text("对疑点句旁路复核；有修正且通过校验才原位换字")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        Text(proc.reviewEnabled ? "开启" : "关闭")
+                            .font(.callout)
+                            .foregroundStyle(proc.reviewEnabled ? Color.primary : Color.secondary)
+                        Toggle("", isOn: $proc.reviewEnabled)
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .accessibilityLabel("Transformer 复核")
+                    }
                 }
-                Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    Text(proc.reviewEnabled ? "开启" : "关闭")
-                        .font(.callout)
-                        .foregroundStyle(proc.reviewEnabled ? Color.primary : Color.secondary)
-                    Toggle("", isOn: $proc.reviewEnabled)
-                        .toggleStyle(.switch)
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .accessibilityLabel("Transformer 复核")
+
+                Divider().opacity(0.5)
+
+                HStack(alignment: .center, spacing: 12) {
+                    Text("复核模型")
+                        .font(.system(size: 13.5, weight: .semibold))
+                    Spacer(minLength: 8)
+                    Picker("复核模型", selection: $proc.reviewModelChoice) {
+                        ForEach(ProcessReviewModelChoice.allCases) { choice in
+                            Text(choice.label).tag(choice)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 280, alignment: .trailing)
+                    .disabled(!proc.enabled || !proc.reviewEnabled || isRunning)
+                    .accessibilityLabel("复核模型")
+                    .accessibilityValue(proc.reviewModelChoice.label)
+                }
+                .opacity(proc.reviewEnabled ? 1 : 0.45)
+
+                if proc.reviewModelFallbackWarning {
+                    Text("模型文件缺失，将退回当前翻译模型")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel("模型文件缺失，将退回当前翻译模型")
+                }
+                if !proc.enabled || !proc.reviewEnabled {
+                    Text(proc.enabled ? "开启「Transformer 复核」后可选择复核模型" : "开启「过程验证」后可选择复核模型")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if isRunning {
+                    Text("运行中不能改复核模型，先停止再切换。")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 14)
@@ -80,60 +118,9 @@ public struct VerifyPaneView: View {
                     .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
             .opacity(proc.enabled ? 1 : 0.45)
 
-            // 统计
-            VStack(spacing: 0) {
-                statRow(title: "已校验", value: "\(proc.checkedCount)", unit: "句",
-                        tint: .primary)
-                Divider().opacity(0.45)
-                statRow(title: "自动修正", value: "\(proc.fixedCount)", unit: "处",
-                        tint: proc.fixedCount > 0 ? .green : .primary)
-                Divider().opacity(0.45)
-                statRow(title: "复核", value: "\(proc.reviewedCount)", unit: "句",
-                        tint: .primary)
-                Divider().opacity(0.45)
-                statRow(title: "采纳", value: "\(proc.adoptedCount)", unit: "处",
-                        tint: proc.adoptedCount > 0 ? .green : .primary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(0.045)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
-
-            // 最近修正
-            Text("最近修正")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 0) {
-                if proc.recent.isEmpty {
-                    Text("还没有需要修正的地方 —— 过程验证正在后台盯着")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .padding(.vertical, 12)
-                } else {
-                    ForEach(Array(proc.recent.enumerated()), id: \.element.id) { idx, rec in
-                        recentRow(rec)
-                        if idx < proc.recent.count - 1 {
-                            Divider().opacity(0.4)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(0.045)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
-
             VStack(alignment: .leading, spacing: 4) {
                 Text("关掉开关 = 完全按原流程直出，不做任何拦截修正。")
-                Text("复核 / 采纳 = 复用当前 Transformer 翻译模型对疑点句做旁路复核（只在翻译空闲时发，不影响翻译延迟）。")
+                Text("复核模型可单独选择；选 Qwen3.5 4B 时使用独立服务（8089），不与翻译抢槽；选与当前翻译模型相同则翻译优先，复核只在空档进行。")
                 Text("没有「开始检查 / 检测列表 / 复制报告」—— 验证是翻译过程的一部分，不是工具。")
             }
             .font(.callout)
@@ -146,56 +133,5 @@ public struct VerifyPaneView: View {
         .padding(.top, 12)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func statRow(title: String, value: String, unit: String, tint: Color) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(title)
-                .font(.body)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(tint)
-                .monospacedDigit()
-            Text(unit)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 10)
-    }
-
-    private func badgeColor(_ stage: String) -> Color {
-        switch stage {
-        case "定稿翻译": return .blue
-        case "断句": return .teal
-        case "递进翻译": return .indigo
-        case "端点": return .orange
-        case "识别": return .teal
-        case "Transformer 复核": return .purple
-        default: return .gray
-        }
-    }
-
-    private func recentRow(_ rec: CorrectionRecord) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(rec.stage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(badgeColor(rec.stage).opacity(0.85)))
-            Text(rec.text)
-                .font(.callout)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Text(Self.timeFormatter.string(from: rec.time))
-                .font(.system(size: 11.5).monospacedDigit())
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 8)
     }
 }

@@ -63,6 +63,7 @@ final class FakeOverlay: OverlayRendering {
     var styles: [SubtitleStyle] = []
     var replaceBlocks: [Double] = []
     var settingsVisibleValues: [Bool] = []
+    var previewingValues: [Bool] = []
     var onPositionEdited: ((Double, Double) -> Void)?
     var onPositionEditEnded: (() -> Void)?
 
@@ -79,6 +80,11 @@ final class FakeOverlay: OverlayRendering {
     func setSettingsVisible(_ visible: Bool) {
         settingsVisibleValues.append(visible)
         events.append("settingsVisible")
+    }
+
+    func setPreviewing(_ active: Bool) {
+        previewingValues.append(active)
+        events.append("previewing")
     }
 
     func apply(_ content: OverlayContent) {

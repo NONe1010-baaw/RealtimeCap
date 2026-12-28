@@ -49,8 +49,25 @@ public final class EndpointSplitter {
 
     /// 句末标点判定（原 AppModel.endsSentence 逐字照搬）。
     public static func endsSentence(_ s: String) -> Bool {
-        guard let c = s.trimmingCharacters(in: .whitespacesAndNewlines).last else { return false }
-        return "。！？!?…".contains(c)
+        // HV-33 统一词法：句号/问号/感叹号与英文句点（省略号/缩写除外）均算句末；
+        // 仅用于显示/翻译辅助判断，不再决定源句子边界。
+        var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        let closers = "”’」』）)]\"'"
+        while let c = t.last, closers.contains(c) { t.removeLast(); t = t.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard let c = t.last else { return false }
+        if "。！？!?".contains(c) { return true }
+        if c == "." {
+            if t.hasSuffix("..") || t.hasSuffix("…") { return false }
+            // 缩写/姓名首字母/编号（Mr. / Dr. / U.S. / No. 5）不算句末
+            let token = t.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).last.map(String.init) ?? ""
+            let low = token.lowercased()
+            let abbr: Set<String> = ["mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.", "st.", "vs.", "etc.",
+                                     "e.g.", "i.e.", "no.", "u.s.", "u.k.", "a.m.", "p.m.", "fig.", "mt."]
+            if abbr.contains(low) { return false }
+            if low.count == 2, low.hasSuffix("."), low.first.map({ $0.isLetter && $0.isUppercase }) == true { return false }
+            return true
+        }
+        return false
     }
 
     /// 译文已经落在句末标点上时用更短的阈值（原 AppModel.endpointSentenceSilence 逐字照搬）。

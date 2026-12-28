@@ -27,6 +27,18 @@ public struct RGBA: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+// MARK: - 液态玻璃底色浓度（《液态玻璃-程序坞效果修复方案》2026-12-28）
+//
+// 背景不透明度在液态玻璃下语义为「底色浓度」：0.2 → 黑 0%，1.0 → 黑 12%（线性 (opacity-0.2)/0.8 × 0.12）。
+// 2026-12-28 用户反馈「背景灰蒙蒙」后下调上限并让 0.2 档完全清透；只影响系统玻璃的 tint 层，不衰减玻璃本体。
+public enum LiquidGlassMetrics {
+    public static let maxTintAlpha: Double = 0.12
+    public static func tintAlpha(forOpacity opacity: Double) -> Double {
+        let clamped = min(max(opacity, 0.2), 1.0)
+        return (clamped - 0.2) / 0.8 * maxTintAlpha
+    }
+}
+
 // MARK: - 样式
 
 /// 字幕块背景类型（2026-12-27 设置精简：毛玻璃 / 液态玻璃 / 无背景）。
@@ -66,7 +78,9 @@ public enum MaterialLevel: String, Codable, CaseIterable, Sendable {
 public struct BackgroundStyle: Codable, Equatable, Sendable {
     public var kind: BackgroundKind = .blur
     public var color: RGBA = .black
-    public var cornerRadius: Double = 10
+    /// 2026-12-28《液态玻璃-程序坞效果修复方案》：新用户默认圆角 22（接近胶囊/Dock 玻璃条）；
+    /// 旧配置里已存的 cornerRadius 照常解码，不强制改，可在设置里调 / 恢复默认。
+    public var cornerRadius: Double = 22
     public var paddingH: Double = 14
     public var paddingV: Double = 8
     /// 「模糊与透光」:越高越模糊、越不透光。映射到系统材质档位,
@@ -427,7 +441,9 @@ public struct TransitionStyle: Codable, Equatable, Sendable {
 /// 旧 style.json 加载不报错。
 public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// 底色(背景)的不透明度。只影响背景,不影响文字。
-    public var opacity: Double = 1.0
+    /// 2026-12-28：新用户默认 0.35（液态玻璃下语义为底色浓度：0.2→黑 5%，1.0→黑 25%）。
+    /// 旧配置里已存的值照常解码，不强制改。
+    public var opacity: Double = 0.35
     public var background = BackgroundStyle()
     public var font = FontStyle()
     public var position = PositionStyle()
@@ -656,7 +672,9 @@ public final class StyleStore: ObservableObject {
                                                      withIntermediateDirectories: true)
             return url
         }
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        // P3-4：极端环境取不到 Application Support 目录时不崩溃
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         let dir = base.appendingPathComponent("RealtimeCap", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("style.json")

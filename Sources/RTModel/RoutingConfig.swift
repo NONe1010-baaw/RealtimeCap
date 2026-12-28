@@ -60,7 +60,7 @@ public enum ASRTransformerModel: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 模型目录名：实时翻译-交接包/识别模型/<dirName>
+    /// 模型目录名：仓库 models/asr/<dirName>
     public var dirName: String {
         switch self {
         case .qwen3_0_6b: return "qwen3-asr-mlx-8bit"
@@ -87,7 +87,7 @@ public enum ASRFallbackModel: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 模型目录名：实时翻译-交接包/识别模型/<dirName>（系统识别不读目录，返回空串）
+    /// 模型目录名：仓库 models/asr/<dirName>（系统识别不读目录，返回空串）
     public var dirName: String {
         switch self {
         case .senseVoice: return "sense-voice"
@@ -100,7 +100,7 @@ public enum ASRFallbackModel: String, CaseIterable, Identifiable {
 // MARK: - 翻译模型（Transformer 侧）
 
 /// 本机两个翻译服务都是 llama-server（OpenAI 兼容 /v1/chat/completions）。
-/// 0.8B 是常驻的 8088；4B 由 App 按需在 8089 拉起（项目 翻译模型/qwen3.5-4b-abliterated 的 GGUF）。
+/// 0.8B 是常驻的 8088；4B 由 App 按需在 8089 拉起（仓库 models/mt/qwen3.5-4b-abliterated 的 GGUF）。
 public enum LLMService: String {
     case llamaServer8088 = "llama-8088"
     case llamaServer8089 = "llama-8089"
@@ -132,6 +132,45 @@ public enum TranslateTransformerModel: String, CaseIterable, Identifiable {
         case .qwen3_0_8b: return .llamaServer8088
         case .qwen3_4b: return .llamaServer8089
         }
+    }
+}
+
+// MARK: - 验证/复核模型选择（设置 › 验证 › Transformer 复核）
+
+/// 复核独立选模型：默认自动（有 4B 文件用 4B，否则当前翻译模型）；可显式选 4B 或与当前翻译模型相同。
+/// UserDefaults 键 `processReviewModel`（rawValue: auto / qwen3.5-4b / same-as-translation）。
+public enum ProcessReviewModelChoice: String, CaseIterable, Identifiable, Sendable {
+    case auto = "auto"
+    case qwen3_4b = "qwen3.5-4b"
+    case sameAsTranslation = "same-as-translation"
+
+    public static let defaultsKey = "processReviewModel"
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .auto: return "自动（优先 4B，没有则用当前翻译模型）"
+        case .qwen3_4b: return "Qwen3.5 4B"
+        case .sameAsTranslation: return "与当前翻译模型相同"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .auto: return "自动"
+        case .qwen3_4b: return "Qwen3.5 4B"
+        case .sameAsTranslation: return "与当前翻译模型相同"
+        }
+    }
+
+    public static func load(_ d: UserDefaults = .standard) -> ProcessReviewModelChoice {
+        guard let raw = d.string(forKey: defaultsKey), let v = Self(rawValue: raw) else { return .auto }
+        return v
+    }
+
+    public func save(_ d: UserDefaults = .standard) {
+        d.set(rawValue, forKey: Self.defaultsKey)
     }
 }
 
@@ -180,8 +219,8 @@ public struct FallbackPolicy: Equatable, Sendable {
     public var trialIntervalSec: Double
 
     public static let `default` = FallbackPolicy(
-        thresholdMs: 1500,
-        failStreak: 2,
+        thresholdMs: 1800,   // B-4：1500 擦线放宽到 1800ms
+        failStreak: 3,       // B-4：连续 2 次改 3 次，避免冷启动/瞬时高负载误切
         recoverStreak: 3,
         trialIntervalSec: 15)
 

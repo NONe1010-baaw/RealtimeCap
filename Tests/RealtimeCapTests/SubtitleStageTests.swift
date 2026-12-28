@@ -201,6 +201,39 @@ final class SubtitleStageTests: XCTestCase {
         XCTAssertTrue(overlay.isVisible)
     }
 
+    func testPreviewSignalsPreviewingSoOverlayRaisesAboveSettings() async {
+        let f = Fixture()
+        defer { f.cleanup() }
+        let stage = f.stage
+        let overlay = f.overlay
+        f.settings.overlayOn = false
+
+        stage.previewOverlay(seconds: 0.06)
+        // 显式预览必须通知浮层「压过设置窗口」，否则设置窗口在前台时点预览看不到任何东西。
+        XCTAssertEqual(overlay.previewingValues, [true])
+        XCTAssertTrue(overlay.isVisible)
+
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        XCTAssertNil(stage.previewSample)
+        XCTAssertEqual(overlay.previewingValues, [true, false])
+        XCTAssertEqual(overlay.contents.last?.target, "")
+    }
+
+    func testRepeatedPreviewKeepsLatestPreviewUntilItsOwnDeadline() async {
+        let f = Fixture()
+        defer { f.cleanup() }
+        let stage = f.stage
+
+        stage.previewOverlay(seconds: 0.2)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        stage.previewOverlay(seconds: 0.2)
+        // 第一次预览的 0.2s 到期时，不应该把第二次预览提前清掉。
+        try? await Task.sleep(nanoseconds: 160_000_000)
+        XCTAssertNotNil(stage.previewSample)
+        try? await Task.sleep(nanoseconds: 140_000_000)
+        XCTAssertNil(stage.previewSample)
+    }
+
     func testScheduleHoldClearsOnExpiry() async {
         let f = Fixture(holdSeconds: 1.5)
         defer { f.cleanup() }

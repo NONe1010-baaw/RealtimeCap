@@ -31,7 +31,16 @@ public final class SpeechOutput: NSObject, ObservableObject {
         }
     }
 
-    @Published public private(set) var speaking = false
+    /// 供外部采集抗干扰 L4 读取的朗读窗口（线程安全）。
+    public let activity = TTSActivityLight()
+    /// C：历史标记闸门（由 PipelineCoordinator 注入共享 HistoryMarkStore 查询闭包）；
+    /// 带标/同指纹已入历史的文本一律不朗读。
+    public var markedTextFilter: ((String) -> Bool)?
+    /// C：被历史闸门拒收未朗读的累计次数（验收/单测用）
+    public private(set) var historyRejectedCount = 0
+    @Published public private(set) var speaking = false {
+        didSet { activity.setSpeaking(speaking) }
+    }
     /// speak() 调用到真正出声的间隔。TTS 冷启动会有一次明显的初始化开销,
     /// 这个数字要落到 UI 上,用户才知道那 2 秒预算花在哪。
     @Published public private(set) var startLatencyMs: Double = 0
@@ -88,10 +97,16 @@ public final class SpeechOutput: NSObject, ObservableObject {
     // MARK: 播报
 
     /// 打断式朗读:清空队列,从这句重新开始。试听、重新对齐时用。
-    public func speak(_ text: String, targetLocale: String, force: Bool = false) {
+    public func speak(_ text: String, targetLocale: String, force: Bool = false,
+                      historyMarked: Bool = false) {
         guard enabled || force else { return }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if historyMarked || markedTextFilter?(t) == true {
+            historyRejectedCount += 1
+            Log.write("history-gate: 拒收已标记句 [SpeechOutput.speak] [\(String(t.prefix(24)))]")
+            return
+        }
 
         // 识别器偶尔会把同一句重复提交,2 秒内的完全相同内容不重复念
         if t == lastText && Date().timeIntervalSince(lastSpokeAt) < 2.0 { return }
@@ -108,10 +123,15 @@ public final class SpeechOutput: NSObject, ObservableObject {
     ///
     /// 这是「边说边念」的主通道 —— 字幕每往前推一段就调一次,
     /// 声音因此能和字幕基本同步,而不是攒到整句定稿才响。
-    public func append(_ text: String, targetLocale: String) {
+    public func append(_ text: String, targetLocale: String, historyMarked: Bool = false) {
         guard enabled else { return }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if historyMarked || markedTextFilter?(t) == true {
+            historyRejectedCount += 1
+            Log.write("history-gate: 拒收已标记句 [SpeechOutput.append] [\(String(t.prefix(24)))]")
+            return
+        }
 
         if backlogChars + t.count > Self.maxBacklogChars {
             Log.write("speech: 积压 \(backlogChars) 字,丢弃 \(t.count) 字片段")

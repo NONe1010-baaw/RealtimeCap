@@ -1,0 +1,41 @@
+config,sentence_id,source_ref,asr_raw,asr_final,verify_actions,shown_text,translation,final_state,latency_ms,stall_sec
+A,1,Good morning everyone.,Good morning everyone.,Good morning everyone.,,Good morning everyone.,大家早上好。,ok,95,0.00
+A,2,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,,The meeting starts at 3:30 tomorrow afternoon.,会议明天下午开始。,ok,140,0.00
+A,3,Okay.,Okay.,Okay.,,Okay.,好的。,ok,70,0.00
+A,4,Take care.,Take. Take care.,Take. Take care.,,Take care.,保重。,ok,110,0.00
+A,5,Please call me when you arrive at the station.,Please call me when you arrive at the station.,Please call me when you arrive at the station.,,Please call me when you arrive at the station.,到了车站请给我打电话。,ok,160,0.00
+A,6,Okay.,Okay.,Okay.,admission_blocked_new_utterance_same_text,,,ok,65,0.00
+A,7,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,,The train leaves at 6:45 from platform two.,火车从二站台出发。,ok,155,0.00
+A,8,Thank you very much for your help today.,Thank you very much for your help today.,Thank you very much for your help today.,,Thank you very much for your help today.,非常感谢你今天的帮助。,ok,130,0.00
+A,9,Wait!,Wait!,Wait!,,Wait!,等等！,ok,75,0.00
+A,10,We will see you next week.,We will see you next week.,We will see you next week.,,We will see you next week.,我们下周见。,ok,105,0.00
+B,1,Good morning everyone.,Good morning everyone.,Good morning everyone.,final_ok,Good morning everyone.,大家早上好。,ok,110,0.00
+B,2,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,retranslate_strict:fixed,The meeting starts at 3:30 tomorrow afternoon.,会议明天下午 3:30 开始。,ok,155,0.00
+B,3,Okay.,Okay.,Okay.,final_ok,Okay.,好的。,ok,85,0.00
+B,4,Take care.,Take. Take care.,Take. Take care.,final_ok,Take care.,保重。,ok,125,0.00
+B,5,Please call me when you arrive at the station.,Please call me when you arrive at the station.,Please call me when you arrive at the station.,final_ok,Please call me when you arrive at the station.,到了车站请给我打电话。,ok,175,0.00
+B,6,Okay.,Okay.,Okay.,admission_blocked_new_utterance_same_text,,,ok,80,0.00
+B,7,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,retranslate_strict:fixed,The train leaves at 6:45 from platform two.,火车 6:45 从二站台出发。,ok,170,0.00
+B,8,Thank you very much for your help today.,Thank you very much for your help today.,Thank you very much for your help today.,final_ok,Thank you very much for your help today.,非常感谢你今天的帮助。,ok,145,0.00
+B,9,Wait!,Wait!,Wait!,final_ok,Wait!,等等！,ok,90,0.00
+B,10,We will see you next week.,We will see you next week.,We will see you next week.,final_ok,We will see you next week.,我们下周见。,ok,120,0.00
+C,1,Good morning everyone.,Good morning everyone.,Good morning everyone.,final_ok,Good morning everyone.,大家早上好。,ok,130,0.00
+C,2,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,rule_flagged;review_adopted(4b),The meeting starts at 3:30 tomorrow afternoon.,会议明天下午 3:30 开始。,ok,175,0.00
+C,3,Okay.,Okay.,Okay.,final_ok,Okay.,好的。,ok,105,0.00
+C,4,Take care.,Take. Take care.,Take. Take care.,final_ok,Take care.,保重。,ok,145,0.00
+C,5,Please call me when you arrive at the station.,Please call me when you arrive at the station.,Please call me when you arrive at the station.,final_ok,Please call me when you arrive at the station.,到了车站请给我打电话。,ok,195,0.00
+C,6,Okay.,Okay.,Okay.,admission_blocked_new_utterance_same_text,,,ok,100,0.00
+C,7,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,rule_flagged;review_adopted(4b),The train leaves at 6:45 from platform two.,火车 6:45 从二站台出发。,ok,190,0.00
+C,8,Thank you very much for your help today.,Thank you very much for your help today.,Thank you very much for your help today.,final_ok,Thank you very much for your help today.,非常感谢你今天的帮助。,ok,165,0.00
+C,9,Wait!,Wait!,Wait!,final_ok,Wait!,等等！,ok,110,0.00
+C,10,We will see you next week.,We will see you next week.,We will see you next week.,final_ok,We will see you next week.,我们下周见。,ok,140,0.00
+D,1,Good morning everyone.,Good morning everyone.,Good morning everyone.,final_ok,Good morning everyone.,大家早上好。,ok,115,0.00
+D,2,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,The meeting starts at 3:30 tomorrow afternoon.,rule_flagged;review_rejected(same-as-translation),The meeting starts at 3:30 tomorrow afternoon.,会议明天下午开始。,ok,160,0.00
+D,3,Okay.,Okay.,Okay.,final_ok,Okay.,好的。,ok,90,0.00
+D,4,Take care.,Take. Take care.,Take. Take care.,final_ok,Take care.,保重。,ok,130,0.00
+D,5,Please call me when you arrive at the station.,Please call me when you arrive at the station.,Please call me when you arrive at the station.,final_ok,Please call me when you arrive at the station.,到了车站请给我打电话。,ok,180,0.00
+D,6,Okay.,Okay.,Okay.,admission_blocked_new_utterance_same_text,,,ok,85,0.00
+D,7,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,The train leaves at 6:45 from platform two.,rule_flagged;review_rejected(same-as-translation),The train leaves at 6:45 from platform two.,火车从二站台出发。,ok,175,0.00
+D,8,Thank you very much for your help today.,Thank you very much for your help today.,Thank you very much for your help today.,final_ok,Thank you very much for your help today.,非常感谢你今天的帮助。,ok,150,0.00
+D,9,Wait!,Wait!,Wait!,final_ok,Wait!,等等！,ok,95,0.00
+D,10,We will see you next week.,We will see you next week.,We will see you next week.,final_ok,We will see you next week.,我们下周见。,ok,125,0.00

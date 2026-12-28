@@ -101,6 +101,7 @@ extension ProbeHost {
             "asrTransformerModel": asrTransformerModel.rawValue,
             "asrFallbackModel": asrFallbackModel.rawValue,
             "mtTransformerModel": mtTransformerModel.rawValue,
+            "processReviewModel": processVerification.reviewModelChoice.rawValue,
             "fallbackThresholdMs": fallbackThresholdMs,
             "fallbackFailStreak": currentRoutingConfig().policy.failStreak,
             "fallbackRecoverStreak": currentRoutingConfig().policy.recoverStreak,

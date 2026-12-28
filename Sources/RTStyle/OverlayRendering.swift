@@ -10,6 +10,8 @@ public protocol OverlayRendering: AnyObject {
     func show()
     func hide()
     func setSettingsVisible(_ visible: Bool)
+    /// 显式预览（「预览浮层 / 预览字幕样式」）：期间即使设置窗口在前台也要压到最上层，结束恢复让位。
+    func setPreviewing(_ active: Bool)
     func apply(_ content: OverlayContent)          // 文本 / 临时态 / 积压透明度
     func applyStyle(_ style: SubtitleStyle)        // 样式变化
     func beginReplaceBlock(shownFor: Double)       // 换块动画开始

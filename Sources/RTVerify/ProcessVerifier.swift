@@ -37,6 +37,8 @@ public struct ProcessVerdict: Equatable {
     public var action: Action
     /// 修正后的文本（仅 `fixed` 时可能携带；nil = 沿用原文本）
     public var output: String? = nil
+    /// 超长段落截尾前的折叠后总句数（供 Gate 计算丢弃句数，与提示里的 N 句同口径）
+    public var splitTotal: Int? = nil
 
     public static let ok = ProcessVerdict(action: .ok)
 
@@ -70,6 +72,8 @@ public final class ProcessVerificationLog: ObservableObject {
     public static let enabledKey = "processVerificationEnabled"
     /// 二级开关「Transformer 复核」（2026-12-28，过程验证第二层）：默认开；只停第二层，总开关关掉时两层都停。
     public static let reviewKey = "processReviewEnabled"
+    /// 复核独立选模型键（auto / qwen3.5-4b / same-as-translation，默认 auto）
+    public static let reviewModelKey = ProcessReviewModelChoice.defaultsKey
     public static let maxRecent = 10
 
     /// 总开关（默认开）。关掉 = 完全按原流程直出，不做任何拦截修正。
@@ -79,7 +83,8 @@ public final class ProcessVerificationLog: ObservableObject {
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
             Log.write("procverify: 总开关 → \(enabled ? "开" : "关")")
             if !enabled {
-                // 关掉后统计与记录保留到最后一次监听结束；这里不动数据，方便用户对比。
+                // P2-3：关掉总开关释放 4B 复核服务端内存（0.8B 翻译服务不动）
+                LocalLLMTranslator.shutdownReviewServer(reason: "过程验证总开关关闭")
             }
         }
     }
@@ -91,19 +96,113 @@ public final class ProcessVerificationLog: ObservableObject {
             guard oldValue != reviewEnabled else { return }
             UserDefaults.standard.set(reviewEnabled, forKey: Self.reviewKey)
             Log.write("procverify: Transformer 复核开关 → \(reviewEnabled ? "开" : "关")")
+            if !reviewEnabled {
+                // P2-3：关闭二级开关立即停掉 4B 复核服务端，释放约 2.5–3GB 内存
+                LocalLLMTranslator.shutdownReviewServer(reason: "Transformer 复核开关关闭")
+            }
         }
+    }
+
+    /// 验证流程独立选模型（设置 › 验证 › Transformer 复核卡片内 Picker）。
+    /// 默认 auto（与旧行为一致）；变更即持久化并写 `procverify: 复核模型 → …` 日志；离开 4B 时释放 8089。
+    @Published public var reviewModelChoice: ProcessReviewModelChoice {
+        didSet {
+            guard oldValue != reviewModelChoice else { return }
+            reviewModelChoice.save()
+            Log.write("procverify: 复核模型 → \(reviewModelChoice.label)")
+            ReviewModelService.didChangeChoice(from: oldValue, to: reviewModelChoice)
+        }
+    }
+
+    /// 显式选 Qwen3.5 4B 但本机模型文件缺失 → 界面橙字 + 复核时自动回退并写日志。
+    public var reviewModelFallbackWarning: Bool {
+        reviewModelChoice == .qwen3_4b && !LocalLLMTranslator.hasReviewBigModel
+    }
+
+    /// 记录事件的口径（F3：只有真正改动了文本才算「修正」；失败 / 忽略 / 丢弃 / 暂缓 / 仅提示分开计）。
+    public enum RecordKind: String, Sendable {
+        /// 真正改动了输出文本（去重复、拆句、定稿重译/兜底补全、复核采纳换字）
+        case fixed
+        /// 尝试修正但失败 / 降级 / 只能取最好结果
+        case failed
+        /// 复核给出的修改未通过校验，已忽略
+        case ignored
+        /// 坏结果被丢弃 / 压回（识别丢弃、递进草稿拦截）
+        case discarded
+        /// 暂缓到下一块 / 下一次再判（碎句并句、端点多等一段）
+        case deferred
+        /// 只做标记、不改文本也不改流程（超长强切标记、超长段落不拆）
+        case info
     }
 
     /// 已校验句数（每走完一次定稿校验 +1，监听使用中实时累加）
     @Published public private(set) var checkedCount = 0
-    /// 自动修正处数（命中瑕疵并动手修正的次数）
+    /// 自动修正处数：只统计真正改动了文本的修正（`RecordKind.fixed`）
     @Published public private(set) var fixedCount = 0
+    /// 尝试修正但失败 / 降级 / 取最好结果的次数
+    @Published public private(set) var failedCount = 0
+    /// 复核修改未通过校验、被忽略的次数
+    @Published public private(set) var ignoredCount = 0
+    /// 坏结果被丢弃 / 压回的次数
+    @Published public private(set) var discardedCount = 0
+    /// 暂缓处理（并句 / 端点多等）的次数
+    @Published public private(set) var deferredCount = 0
+    /// 只做标记 / 只提示（不改文本）的次数
+    @Published public private(set) var infoCount = 0
     /// Transformer 复核句数（通过 + 采纳 + 未采纳；跳过 / 超时不算）
     @Published public private(set) var reviewedCount = 0
     /// 采纳修正处数（复核给出修正译文并通过二次校验、已原位换字）
     @Published public private(set) var adoptedCount = 0
-    /// 最近修正（最新在前，最多 10 条）
+    /// 最近事件记录（最新在前，最多 10 条；包含非修正事件，仅排错用）
     @Published public private(set) var recent: [CorrectionRecord] = []
+
+    // MARK: B-4 统一指标埋点（领域事件；供 verify-rates 对照与日志统计）
+    /// 原始 ASR 产出（识别结果条数，进入过程验证之前）
+    @Published public private(set) var rawASRCount = 0
+    /// 经过程验证规则后保留条数
+    @Published public private(set) var keptASRCount = 0
+    /// 通过单一字幕准入层的条数
+    @Published public private(set) var admittedCount = 0
+    /// 真正上屏句数
+    @Published public private(set) var shownCount = 0
+    /// 译文非空且非原文句数
+    @Published public private(set) var translatedNonEmptyCount = 0
+    /// 通过 verifyFinalTranslation 的句数
+    @Published public private(set) var translatedValidCount = 0
+    /// 标降级/退回原文句数
+    @Published public private(set) var degradedCount = 0
+    /// 走兜底机翻句数
+    @Published public private(set) var machineFallbackCount = 0
+    /// 严格重译次数
+    @Published public private(set) var retranslateStrictCount = 0
+    /// 复核拒绝/未采纳次数
+    @Published public private(set) var reviewRejectedCount = 0
+    /// 断句器停滞/看门狗告警累计秒数
+    @Published public private(set) var cutterStallSeconds: Double = 0
+
+    private func bumpMetric(_ keyPath: ReferenceWritableKeyPath<ProcessVerificationLog, Int>, _ n: Int = 1) {
+        self[keyPath: keyPath] += max(0, n)
+    }
+    public func recordRawASR(_ n: Int = 1) { bumpMetric(\.rawASRCount, n) }
+    public func recordKeptASR(_ n: Int = 1) { bumpMetric(\.keptASRCount, n) }
+    public func recordAdmitted(_ n: Int = 1) { bumpMetric(\.admittedCount, n) }
+    public func recordShown(_ n: Int = 1) { bumpMetric(\.shownCount, n) }
+    public func recordTranslatedNonEmpty(_ n: Int = 1) { bumpMetric(\.translatedNonEmptyCount, n) }
+    public func recordTranslatedValid(_ n: Int = 1) { bumpMetric(\.translatedValidCount, n) }
+    public func recordDegraded(_ n: Int = 1) { bumpMetric(\.degradedCount, n) }
+    public func recordMachineFallback(_ n: Int = 1) { bumpMetric(\.machineFallbackCount, n) }
+    public func recordRetranslateStrict(_ n: Int = 1) { bumpMetric(\.retranslateStrictCount, n) }
+    public func recordReviewRejected(_ n: Int = 1) { bumpMetric(\.reviewRejectedCount, n) }
+    public func recordCutterStall(seconds: Double) { cutterStallSeconds += max(0, seconds) }
+
+    public var metricsLine: String {
+        "raw_asr=\(rawASRCount) kept_asr=\(keptASRCount) admitted=\(admittedCount) shown=\(shownCount)"
+            + " translated_nonempty=\(translatedNonEmptyCount) translated_valid=\(translatedValidCount)"
+            + " degraded=\(degradedCount) machine_fallback=\(machineFallbackCount)"
+            + " retranslate_strict=\(retranslateStrictCount) review_reviewed=\(reviewedCount)"
+            + " review_adopted=\(adoptedCount) review_rejected=\(reviewRejectedCount)"
+            + " cutter_stall_sec=\(String(format: "%.2f", cutterStallSeconds))"
+    }
 
     /// 旧探针（非过程验证类）实例里临时挂起：不改写 `enabled`、不落盘，保证老探针断言「原流程逐字一致」。
     public var suspendedForProbe = false
@@ -125,6 +224,7 @@ public final class ProcessVerificationLog: ObservableObject {
         } else {
             reviewEnabled = true
         }
+        reviewModelChoice = ProcessReviewModelChoice.load()
     }
 
     /// 记一次「已校验句」。
@@ -142,23 +242,58 @@ public final class ProcessVerificationLog: ObservableObject {
         adoptedCount += n
     }
 
-    /// 记一条修正（`fixed: false` 只进「最近修正」不计入自动修正数，比如超过 14s 的强切标记）。
-    public func record(stage: String, text: String, fixed: Bool = true) {
-        if fixed { fixedCount += 1 }
+    /// 记一条过程验证事件。`kind` 决定计入哪个口径（默认 `.fixed` 只给「确实改了文本」的调用点；
+    /// 失败 / 忽略 / 丢弃 / 暂缓 / 仅标记必须显式传对应 kind，不能再默认算成修正）。
+    public func record(stage: String, text: String, kind: RecordKind = .fixed) {
+        switch kind {
+        case .fixed: fixedCount += 1
+        case .failed: failedCount += 1
+        case .ignored: ignoredCount += 1
+        case .discarded: discardedCount += 1
+        case .deferred: deferredCount += 1
+        case .info: infoCount += 1
+        }
         recent.insert(CorrectionRecord(time: Date(), stage: stage, text: text), at: 0)
         if recent.count > Self.maxRecent {
             recent.removeLast(recent.count - Self.maxRecent)
         }
-        Log.write("procverify: 修正记录 [\(stage)] \(text)")
+        Log.write("procverify: 事件记录 [\(stage)] (\(kind.rawValue)) \(text)")
+    }
+
+    /// 兼容旧调用：`fixed: false` 视为仅提示（不计修正）。
+    public func record(stage: String, text: String, fixed: Bool) {
+        record(stage: stage, text: text, kind: fixed ? .fixed : .info)
+    }
+
+    /// 统计快照（探针 / 日志用，一行看清各口径）。
+    public var statsLine: String {
+        "fixed=\(fixedCount) failed=\(failedCount) ignored=\(ignoredCount) discarded=\(discardedCount)"
+            + " deferred=\(deferredCount) info=\(infoCount)"
     }
 
     /// 探针用：清空统计与记录。
     public func resetForProbe() {
         checkedCount = 0
         fixedCount = 0
+        failedCount = 0
+        ignoredCount = 0
+        discardedCount = 0
+        deferredCount = 0
+        infoCount = 0
         reviewedCount = 0
         adoptedCount = 0
         recent = []
+        rawASRCount = 0
+        keptASRCount = 0
+        admittedCount = 0
+        shownCount = 0
+        translatedNonEmptyCount = 0
+        translatedValidCount = 0
+        degradedCount = 0
+        machineFallbackCount = 0
+        retranslateStrictCount = 0
+        reviewRejectedCount = 0
+        cutterStallSeconds = 0
     }
 }
 
@@ -168,6 +303,8 @@ public enum ProcessVerifier {
     // ---- 阈值（集中常量） ----
     /// 碎句阈值：有效字数不足 4 且没有句末标点 → 暂不定稿、并到下一块
     public static let minSentenceChars = 4
+    /// 粘在一起的整段最多拆成几句：超过只保留最后 6 句（F4：防止一段被判成 70 句灌爆队列）
+    public static let maxSplitSentences = 6
     /// 同一字符连续出现 ≥ 6 次视为重复循环
     public static let repeatRunLimit = 6
     /// 短片段连续重复 ≥ 3 次视为循环
@@ -221,25 +358,22 @@ public enum ProcessVerifier {
 
     // MARK: 2) 断句
 
-    /// 验：句子是否完整：防碎句、不粘两句。
-    /// 修：碎句（< 4 字且无句末标点）→ 暂不定稿、并到下一块；粘连两句 → 按标点拆开（output 用 \n 分隔）。
+    /// 验：句子是否完整：防碎句、不粘两句、防识别循环把一整段灌成一堆碎句。
+    /// 修：
+    ///  · 碎句（< 4 字且无句末标点）→ 暂不定稿、并到下一块；
+    ///  · 先折叠重复循环，再按标点拆粘在一起的句子；
+    ///  · 拆出来超过 `maxSplitSentences` 句 → 视为超长段落，只保留最后 `maxSplitSentences` 句（最新优先，不灌爆队列）。
     public static func verifySegmentation(_ seg: String, hasTerminalPunct: Bool) -> ProcessVerdict {
+        // HV-33 B-4：句子边界唯一由桥端句子槽状态机决定。
+        // 这里只做质量观测/提示：不再延后碎句、不再按标点拆句、不再折叠重复、不再超长截尾。
         let s = seg.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty else { return .ok }
-
-        let core = coreText(s)
-        if core.count < minSentenceChars, !hasTerminalPunct {
-            return ProcessVerdict(action: .deferUntilNextBlock("\(core.count) 字碎句「\(core)」"))
+        guard !s.isEmpty else { return ProcessVerdict(action: .ok) }
+        if !hasTerminalPunct, s.count < 4 {
+            // 兼容旧调用方读取提示字段；action 固定 ok，绝不触发 deferred。
+            return ProcessVerdict(action: .ok)
         }
-
-        let pieces = splitSentences(s)
-        if pieces.count >= 2 {
-            return ProcessVerdict(action: .fixed("两句粘连"), output: pieces.joined(separator: "\n"))
-        }
-        return .ok
+        return ProcessVerdict(action: .ok)
     }
-
-    // MARK: 3) 端点
 
     /// 验：判停是否过早（没标点刚过静音阈值）/ 超长强切。
     /// 修：过早 → 多等 `endpointWaitExtra`（只拦一次，之后照旧判停）；超长 → 强切照旧，只标记。
@@ -387,69 +521,28 @@ public enum ProcessVerifier {
     /// 重复循环检测：同一字符连续 ≥ repeatRunLimit 或 短片段连续重复 ≥ repeatUnitRepeats 次 → 折叠成一份。
     /// 返回（修正后的文本, 「重复循环「…」」说明）；没命中返回 nil。
     public static func collapseRepetition(_ s: String) -> (String, String)? {
-        var arr = Array(s)
-        var changed = false
-        var sample = ""
+        // HV-33 B-4：真实重复（"好的好的好的"、"哈哈哈哈"）是用户原话，禁止折叠改写文本；
+        // 仅保留检测口径供告警使用（返回 nil = 不改写）。重复检测另见 detectRepetition。
+        return nil
+    }
 
-        // (a) 同一字符连续 ≥ repeatRunLimit（只对文字/数字，不碰标点空格）
-        var out: [Character] = []
-        var i = 0
-        while i < arr.count {
-            var j = i
-            while j < arr.count, arr[j] == arr[i] { j += 1 }
-            let run = j - i
-            let ch = arr[i]
-            if (ch.isLetter || ch.isNumber) && run >= repeatRunLimit {
-                out.append(ch)
-                out.append(ch)
-                if sample.isEmpty {
-                    sample = "「" + String(repeating: ch, count: min(run, 6)) + "…」"
+    /// 只告警、不改文本：检测明显的整段重复循环（供过程验证记录 info，不影响字幕/历史）。
+    public static func detectRepetition(_ s: String) -> String? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count >= 8 else { return nil }
+        let chars = Array(t)
+        let n = chars.count
+        for unit in 2...max(2, min(12, n / 3)) {
+            if n % unit == 0 {
+                let pat = Array(chars[0..<unit])
+                var ok = true
+                for i in stride(from: unit, to: n, by: unit) {
+                    if Array(chars[i..<min(i + unit, n)]) != pat { ok = false; break }
                 }
-                changed = true
-            } else {
-                out.append(contentsOf: arr[i..<j])
-            }
-            i = j
-        }
-        arr = out
-
-        // (b) 短片段连续重复 ≥ repeatUnitRepeats 次
-        if arr.count >= repeatUnitRepeats {
-            var found: (String, Int, Int)?
-            var p = 1
-            while p <= arr.count / repeatUnitRepeats, found == nil {
-                var k = 0
-                while k + p <= arr.count {
-                    let seg = arr[k..<(k + p)]
-                    let hasContent = seg.contains { $0.isLetter || $0.isNumber }
-                    if hasContent {
-                        var reps = 1
-                        while k + (reps + 1) * p <= arr.count,
-                              arr[(k + reps * p)..<(k + (reps + 1) * p)] == seg {
-                            reps += 1
-                        }
-                        if reps >= repeatUnitRepeats {
-                            found = (String(seg), k, k + reps * p)
-                            break
-                        }
-                    }
-                    k += 1
-                }
-                p += 1
-            }
-            if let (unit, a, b) = found {
-                let head = String(arr[0..<a])
-                let tail = b < arr.count ? String(arr[b...]) : ""
-                arr = Array(head + unit + tail)
-                if sample.isEmpty {
-                    sample = "「" + String((unit + unit + unit).prefix(8)) + "…」"
-                }
-                changed = true
+                if ok { return "检测到重复循环尾段（仅告警，不折叠）" }
             }
         }
-
-        guard changed else { return nil }
-        return (String(arr), "重复循环\(sample)")
+        return nil
     }
 
     /// 按句末标点粗切句子（用于「两句粘连」检测 / 拆开）。
@@ -457,8 +550,37 @@ public enum ProcessVerifier {
         var out: [String] = []
         var cur = ""
         let chars = Array(text)
-        let enders: Set<Character> = ["。", "！", "？", "!", "?", "；", ";"]
+        let enders: Set<Character> = ["。", "！", "？", "!", "?"] // HV-33：分号/省略号不直接切句
+        // P3-1：常见英文缩写（含带点缩写）不在点号处断句
+        let abbreviations: Set<String> = [
+            "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc",
+            "eg", "ie", "no", "fig", "mt", "u.s", "u.k", "a.m", "p.m", "e.g", "i.e",
+        ]
+        func endsWithAbbreviation(_ i: Int) -> Bool {
+            var token = ""
+            var j = i - 1
+            while j >= 0 {
+                let c = chars[j]
+                if c.isLetter || c == "." { token.insert(c, at: token.startIndex); j -= 1 }
+                else { break }
+            }
+            let low = token.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            // "No." 只在后面跟数字时算缩写（No. 5）；普通句末 "said no." 仍正常断句
+            if low == "no" {
+                var k = i + 1
+                while k < chars.count, chars[k] == " " || chars[k] == "\t" { k += 1 }
+                return k < chars.count && chars[k].isNumber
+            }
+            if abbreviations.contains(low) { return true }
+            // 单个大写字母 + 点（J. K. Rowling 这类姓名首字母）也不拆
+            if low.count == 1, let ch = low.first, ch.isLetter { return true }
+            return false
+        }
         func periodEnds(_ i: Int) -> Bool {
+            if endsWithAbbreviation(i) { return false }
+            // 省略号（...）与连续点号不切句；小数/时间（3.14、3:30）由“点后非空白”排除。
+            if i > 0, chars[i - 1] == "." { return false }
+            if i + 1 < chars.count, chars[i + 1] == "." { return false }
             let next = i + 1
             if next >= chars.count { return true }
             let c = chars[next]

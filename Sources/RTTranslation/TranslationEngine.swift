@@ -15,6 +15,12 @@ import RTModel
 public final class TranslationEngine: ObservableObject {
     public init() {}
 
+    /// P2-2：机翻通道没有“绕过缓存的严格重译能力”，直接抛错让上层立刻跳到兜底/降级，不再白等一次缓存命中。
+    public enum RetranslateError: Error, CustomStringConvertible {
+        case machineRoute
+        public var description: String { "机翻通道不重复请求同一份缓存译文" }
+    }
+
     public enum EngineError: Error, CustomStringConvertible {
         case noSession
         case notReady
@@ -73,6 +79,11 @@ public final class TranslationEngine: ObservableObject {
     private var policy: FallbackPolicy = .default
     private var mtSwitch = AutoFallbackSwitch(side: "翻译", policy: .default)
     private var llm = LocalLLMTranslator(model: .qwen3_0_8b)
+
+    /// B-4：Transformer 翻译预热是否完成（auto_fallback 冷启动期间超时不计数失败，避免误切兜底）。
+    public private(set) var transformerWarmedUp = false
+    /// 机翻兜底发生回调（过程验证指标埋点用）
+    public var onMachineFallback: (() -> Void)?
 
     /// 当前目标语言（翻译侧 mtLanguages id）。2026-12-27：Transformer 提示词跟着它走，
     /// 由 AppModel 在启动 / 切语言 / 改路由时下发。
@@ -321,9 +332,12 @@ public final class TranslationEngine: ObservableObject {
         let modeChanged = runMode != self.runMode || model != self.mtModel
         self.runMode = runMode
         if model != self.mtModel {
+            let oldProvider = llm.reviewChoiceProvider
             mtModel = model
             llm = LocalLLMTranslator(model: model)
             llm.onTranslationStart = onTranslationStartHook
+            llm.reviewChoiceProvider = oldProvider
+            transformerWarmedUp = false
         }
         llm.targetLocale = targetLocale
         self.policy = policy
@@ -333,14 +347,21 @@ public final class TranslationEngine: ObservableObject {
         trace("routing: runMode=\(runMode.rawValue) mtModel=\(model.rawValue)"
             + " thresholdMs=\(Int(policy.thresholdMs)) failStreak=\(policy.failStreak)"
             + " recoverStreak=\(policy.recoverStreak) trialIntervalSec=\(Int(policy.trialIntervalSec))")
+        // P2-3：非 Transformer 路由（如 fallback_only / 已兜底）立即停 4B 复核服务端
+        if !transformerRouteActive {
+            LocalLLMTranslator.shutdownReviewServer(reason: "翻译路由不使用 Transformer")
+        }
     }
 
     /// 翻译侧：切换 Transformer 翻译模型（0.8B / 4B）。运行中立即生效。
     public func selectTranslateModel(_ m: TranslateTransformerModel) {
         guard m != mtModel else { return }
+        let oldProvider = llm.reviewChoiceProvider
         mtModel = m
         llm = LocalLLMTranslator(model: m)
         llm.onTranslationStart = onTranslationStartHook
+        llm.reviewChoiceProvider = oldProvider
+        transformerWarmedUp = false
         llm.targetLocale = targetLocale
         trace("model: select_translate_model -> \(m.rawValue)")
         refreshRouteText()
@@ -368,25 +389,34 @@ public final class TranslationEngine: ObservableObject {
     public func warmUp() async -> (String, Double)? {
         switch runMode {
         case .fallbackOnly:
-            return try? await translateMachine("ok")
+            let r = try? await translateMachine("ok")
+            transformerWarmedUp = true
+            return r
         case .transformer:
-            return try? await translateTransformer("ok", timeout: nil)
+            let r = try? await translateTransformer("ok", timeout: nil)
+            transformerWarmedUp = true
+            return r
         case .autoFallback:
             let llm = self.llm
-            Task.detached {
+            Task { @MainActor [weak self] in
                 if let (_, ms) = try? await llm.translate("ok") {
                     Self.writeLog(String(format: "engine: Transformer 预热 %.0fms", ms))
                 } else {
                     Self.writeLog("engine: Transformer 预热失败")
                 }
+                self?.transformerWarmedUp = true
             }
             return try? await translateMachine("ok")
         }
     }
 
+    /// 验收/探针用：直接标记 Transformer 预热完成或重置冷启动门。
+    public func setTransformerWarmedUpForProbe(_ v: Bool) { transformerWarmedUp = v }
+
     /// 每次启动从 Transformer 重新试起（自动兜底状态不跨会话）。
     public func resetSwitch() {
         mtSwitch.reset(phase: .transformer)
+        transformerWarmedUp = false
         refreshRouteText()
     }
 
@@ -397,6 +427,9 @@ public final class TranslationEngine: ObservableObject {
         if changed {
             trace("fallback: 翻译 手动\(on ? "切到兜底" : "切回 Transformer")")
             refreshRouteText()
+            if on {
+                LocalLLMTranslator.shutdownReviewServer(reason: "翻译已手动切到兜底机翻")
+            }
         }
         return changed
     }
@@ -445,15 +478,52 @@ public final class TranslationEngine: ObservableObject {
         llm.onTranslationStart = h
     }
 
-    /// 复核用：调当前翻译模型（同一个 llm 实例 / 同一个目标语言 / 同一个 llama-server）。
-    /// 不走翻译缓存 / 单飞 / 并发闸门，不计延迟与 auto_fallback 统计；服务不在线直接抛错（不拉起服务）。
+    /// 复核用：优先调独立 4B 复核模型（没有 4B 文件时退回当前翻译模型 / 同一目标语言）。
+    /// 不走翻译缓存 / 单飞 / 并发闸门，不计延迟与 auto_fallback 统计。
     public func reviewTranslation(source: String, translation: String) async throws -> (raw: String, ms: Double) {
         try await llm.review(source: source, translation: translation)
     }
 
+    /// 复核是否使用更大的 4B 模型（决定超时阈值：4B 给足时间）。
+    public var reviewerUsesBigModel: Bool { llm.reviewResolution.usesBigModel }
+
+    /// 设置 › 验证 › 复核模型选择变化时下发（LocalLLMTranslator 每次解析时读它）。
+    public func setReviewModelChoice(_ choice: ProcessReviewModelChoice) {
+        let old = llm.reviewChoiceProvider()
+        llm.reviewChoiceProvider = { choice }
+        if old != choice {
+            ReviewModelService.didChangeChoice(from: old, to: choice, translationModel: mtModel)
+            trace("procverify: 复核模型 → \(choice.label)")
+        }
+    }
+
+    /// 探针/单测用：注入自定义复核模型选择（不改 UserDefaults）。
+    public func setReviewModelChoiceProviderForProbe(_ provider: @escaping () -> ProcessReviewModelChoice) {
+        llm.reviewChoiceProvider = provider
+    }
+
+    /// 复核是否与翻译共用同一个 llama-server（共用时翻译开始要取消在途复核）。
+    public var reviewSharesTranslationServer: Bool { llm.reviewSharesTranslationServer }
+
+    /// F2 真重译：定稿校验失败后的「重试一次」必须绕过缓存 + 用严格提示词。
+    /// 走当前运行模式对应的翻译通道（机翻模式用机翻；Transformer / auto 未兜底时用严格重译）。
+    public func retranslateStrict(_ text: String) async throws -> (String, Double) {
+        switch runMode {
+        case .fallbackOnly:
+            // P2-2：机翻通道的 RemoteTranslator.translate 会命中缓存原样返回，严格重译在机翻下没有意义
+            throw RetranslateError.machineRoute
+        case .transformer:
+            return try await llm.translateStrict(text)
+        case .autoFallback:
+            if mtSwitch.phase == .fallback { throw RetranslateError.machineRoute }
+            return try await llm.translateStrict(text)
+        }
+    }
+
     /// 兜底机翻（旧通道：在线接口 / 端侧语言包）
     private func translateMachine(_ text: String) async throws -> (String, Double) {
-        try await translateSingle(text)
+        onMachineFallback?()
+        return try await translateSingle(text)
     }
 
     /// Transformer 翻译（Qwen3.5，本机 llama-server）。
@@ -482,18 +552,30 @@ public final class TranslationEngine: ObservableObject {
         }
         lastTried = "transformer"
         let t0 = Date()
+        // B-4 冷启动门：预热完成前不计失败（避免启动瞬间 1.5s 擦线误切兜底）；
+        // 模拟延迟验收模式（RTCAP_SIM_TRANSFORMER_MS>0）视为已就绪，保持旧探针行为。
+        let warmed = transformerWarmedUp || runMode != .autoFallback
+            || LocalLLMTranslator.simulatedLatencyMs > 0
         do {
             let (out, secs) = try await translateTransformer(text, timeout: policy.thresholdMs / 1000)
             let ms = secs * 1000
             transformerLatencyMs = ms
-            logTransition(mtSwitch.note(ms))
+            if warmed {
+                logTransition(mtSwitch.note(ms))
+            } else {
+                trace(String(format: "fallback: 翻译 Transformer 预热未完成，本次 %.0fms 不计失败", ms))
+            }
             lastRoute = "transformer"
             refreshRouteText()
             return (out, secs)
         } catch {
             // 超阈值（被取消）或 Transformer 挂了：本次立刻用兜底机翻，译文不中断
             let ms = max(Date().timeIntervalSince(t0) * 1000, policy.thresholdMs + 1)
-            logTransition(mtSwitch.note(ms))
+            if warmed {
+                logTransition(mtSwitch.note(ms))
+            } else {
+                trace(String(format: "fallback: 翻译 Transformer 预热未完成，本次 %.0fms 不计失败", ms))
+            }
             trace(String(format: "fallback: 翻译 Transformer 本次 %.0fms 未达标（%@）→ 本次改用兜底机翻", ms, "\(error)"))
             lastRoute = "machine"
             refreshRouteText()
@@ -507,6 +589,10 @@ public final class TranslationEngine: ObservableObject {
         case .toFallback(let why), .toTransformer(let why):
             trace("fallback: " + why)
             refreshRouteText()
+        }
+        // P2-3：自动兜底真正切到兜底相位时停掉 4B 复核服务端
+        if mtSwitch.phase == .fallback {
+            LocalLLMTranslator.shutdownReviewServer(reason: "翻译已自动切到兜底机翻")
         }
     }
 

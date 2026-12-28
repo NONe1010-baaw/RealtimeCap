@@ -13,7 +13,7 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resourc
 MINOS=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" Resources/Info.plist)
 APP="build/RealtimeCap.app"
 NAME="实时翻译"
-DIST="dist"
+DIST="releases"
 STAGE="$DIST/.stage"
 
 say() { echo "$@"; }
@@ -60,7 +60,8 @@ fi
 say "  [PASS] 只依赖系统框架,可直接拷到别的 Mac"
 
 # ---------- 3 组装暂存 ----------
-rm -rf "$DIST"
+mkdir -p "$DIST"
+rm -rf "$STAGE"
 mkdir -p "$STAGE"
 # 交付件用中文名:双击后 Finder/Dock 显示的就是「实时翻译」。
 # bundle 内部的可执行文件名保持 ASCII(CFBundleExecutable=RealtimeCap),
@@ -105,7 +106,7 @@ ditto -c -k --sequesterRsrc --keepParent "$DIST_APP" "$ZIP"
 ln -s /Applications "$STAGE/Applications"   # dmg 里可直接拖进「应用程序」
 hdiutil create -quiet -volname "$NAME $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 
-rm -rf "$STAGE"   # 暂存区只是给 dmg 用的中间物,留着只会让 dist 看起来有两个 App
+rm -rf "$STAGE"   # 暂存区只是给 dmg 用的中间物,留着只会让 releases 看起来有两个 App
 
 say ""
 say "▸ 产物"

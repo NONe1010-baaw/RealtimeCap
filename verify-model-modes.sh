@@ -9,10 +9,10 @@
 #   fallback_only → asrPlan=fallback/sense-voice，3 次全部 tried=machine route=machine，无任何 transformer 尝试
 #   transformer   → asrPlan=transformer/qwen3-asr-0.6b，3 次全部 tried=transformer route=transformer，
 #                   译文非空，没有任何 fallback 切换日志
-#   auto_fallback → 阶段1（模拟 Transformer 2000ms > 阈值 1500ms）：
+#   auto_fallback → 阶段1（模拟 Transformer 2000ms > 阈值 1800ms）：
 #                     #1/#2 tried=transformer 但 route=machine（本次改用兜底机翻，译文不断），
 #                     #3 直接 tried=machine；
-#                     出现「连续 2 次超阈值 → 切到兜底」日志；阶段1 结束 phase=fallback
+#                     出现「连续 3 次超阈值 → 切到兜底」日志；阶段1 结束 phase=fallback
 #                   阶段2（恢复用「模拟延迟 100ms」：模拟路径只睡不打真实服务，不依赖机器负载；
 #                          2026-12-27 以前设回 0ms 走真实 llama-server，高负载时实测 1506ms>1500ms 误判失败）：
 #                     #4..#6 全部 route=transformer；出现「连续 3 次正常 → 切回 Transformer」；
@@ -60,12 +60,17 @@ defaults export "$DOMAIN" "$TMP/defaults.plist" 2>/dev/null
 defaults delete "$DOMAIN" RTCAP_AUTOSTART 2>/dev/null
 defaults delete "$DOMAIN" RTCAP_FEEDWAV 2>/dev/null
 defaults delete "$DOMAIN" RTCAP_MODEPROBE 2>/dev/null
+# B-4：清除旧版默认值（1500/2）残留，测试新默认 1800ms / 连续 3 次（脚本结尾 import 备份还原）
+defaults delete "$DOMAIN" fallbackThresholdMs 2>/dev/null
+defaults delete "$DOMAIN" fallbackFailStreak 2>/dev/null
+defaults delete "$DOMAIN" fallbackRecoverStreak 2>/dev/null
+defaults delete "$DOMAIN" fallbackTrialIntervalSec 2>/dev/null
 
 # ---------- 确认 llama-server 8088 可用 ----------
 healthy() { curl -s -m 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8088/health 2>/dev/null | grep -q 200; }
 if ! healthy; then
   SERVER="$HOME/LocalEngines/llama-b13171/llama-server"
-  GGUF="$PWD/../../翻译模型/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf"
+  GGUF="$PWD/models/mt/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf"
   if [ -x "$SERVER" ] && [ -f "$GGUF" ]; then
     say "llama-server 8088 未就绪，脚本自己拉起一份（只用 0.8B）"
     "$SERVER" -m "$GGUF" -c 8192 -t 6 -ngl 99 --host 127.0.0.1 --port 8088 \
@@ -76,7 +81,7 @@ if ! healthy; then
   fi
 fi
 if ! healthy; then
-  say "!! llama-server 8088 就绪不了，无法验收（检查 ~/LocalEngines/llama-b13171/llama-server 与 翻译模型/ 里的 GGUF）"
+  say "!! llama-server 8088 就绪不了，无法验收（检查 ~/LocalEngines/llama-b13171/llama-server 与 models/mt/ 里的 GGUF）"
   exit 2
 fi
 
@@ -145,14 +150,12 @@ run_probe auto_fallback 150
 L="$TMP/auto_fallback.log"
 say ""
 say "== auto_fallback 断言 =="
-chk "配置显式生效：runMode=auto_fallback 阈值 1500ms fail=2 recover=3 trial=15s" \
-    "$(grep -q "routing: runMode=auto_fallback .*thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15" "$L" && echo 1 || echo 0)" "routing 行不匹配"
+chk "配置显式生效：runMode=auto_fallback 阈值 1800ms fail=3 recover=3 trial=15s" \
+    "$(grep -q "routing: runMode=auto_fallback .*thresholdMs=1800 failStreak=3 recoverStreak=3 trialIntervalSec=15" "$L" && echo 1 || echo 0)" "routing 行不匹配"
 chk "识别侧计划从 transformer/qwen3-asr-0.6b 起步" "$(grep -q "modeprobe: start .*asrPlan=transformer/qwen3-asr-0.6b" "$L" && echo 1 || echo 0)" ""
-chk "阶段1：#1 #2 tried=transformer 但本次落点 machine（译文不断）" \
-    "$([ "$(grep -c 'modeprobe: #[12] tried=transformer route=machine' "$L")" = "2" ] && echo 1 || echo 0)" ""
-chk "阶段1：出现「连续 2 次超阈值 → 切到兜底」日志" "$(grep -q 'fallback: 翻译 Transformer 连续 2 次超阈值.*→ 切到兜底' "$L" && echo 1 || echo 0)" ""
-chk "阶段1：#3 起直接 tried=machine route=machine（不再打 Transformer）" \
-    "$(grep -q 'modeprobe: #3 tried=machine route=machine' "$L" && echo 1 || echo 0)" ""
+chk "阶段1：#1 #2 #3 tried=transformer 但本次落点 machine（译文不断）" \
+    "$([ "$(grep -c 'modeprobe: #[123] tried=transformer route=machine' "$L")" = "3" ] && echo 1 || echo 0)" ""
+chk "阶段1：出现「连续 3 次超阈值 → 切到兜底」日志" "$(grep -q 'fallback: 翻译 Transformer 连续 3 次超阈值.*→ 切到兜底' "$L" && echo 1 || echo 0)" ""
 chk "阶段1 结束 phase=fallback / route=兜底机翻（自动兜底中）" \
     "$(grep -q 'modeprobe: 阶段1 结束 phase=fallback route=兜底机翻（自动兜底中）' "$L" && echo 1 || echo 0)" ""
 chk "阶段2：过试切间隔后出现「兜底已满 15s，开始试切 Transformer」" \

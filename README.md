@@ -7,7 +7,7 @@
 ![macOS 27+](https://img.shields.io/badge/macOS-27.0%2B-black)
 ![Swift 6](https://img.shields.io/badge/Swift-6.0-orange)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
-![License](https://img.shields.io/badge/license-MIT-blue)
+![License](https://img.shields.io/badge/license-MITNC--1.0-orange)
 
 <p align="center">
   <img src="docs/images/overlay.png" alt="字幕浮层" width="820">
@@ -15,15 +15,15 @@
 
 看剧、看会议录像、听英文播客时,字幕不在播放器里 —— 它是一层覆盖在所有窗口之上的浮窗,不影响播放器控件,也不需要改视频文件。
 
-**平台与模型:这是 macOS 原生应用,模型一律用 macOS 系统自带的。**
+**平台与模型:这是 macOS 原生应用,采集/朗读/浮层用系统框架,识别与翻译支持系统能力与本机模型可选。**
 
-采集、识别、翻译、朗读、界面全部调用 macOS 自带能力,没有跨平台抽象层,也没有第三方推理运行时(不用 whisper.cpp / ONNX / Core ML 自训权重)。识别模型来自 `Speech.framework` 的端侧识别包,翻译模型来自 `Translation.framework` 的语言包,两者都由系统统一管理、由系统分发 —— 所以安装包里不含任何模型文件,也不存在「选哪个模型、下多大、量化几比特」这些决策。
+采集用 Core Audio Process Tap + AVAudioEngine；识别可选系统 `Speech.framework` (`SpeechTranscriber`) 或本机识别后端（Qwen3-ASR / SenseVoice / Zipformer，经本地 Python 桥）；翻译可选兜底机翻（系统 `Translation.framework` 或在线接口）并由本地 Transformer 翻译模型（Qwen3.5 0.8B / 4B，llama-server）优化译文。安装包不带模型文件，模型按当前模式从「模型」页查看与配置。
 
 <p align="center">
   <img src="docs/images/settings.png" alt="设置页" width="760">
 </p>
 
-识别与翻译的模型都是系统的端侧资产,**安装包里不带**。设置里能看到装没装、占多少空间,也可以手动下载:
+识别与翻译模型按运行模式切换：`transformer` 用本地 Transformer、`fallback_only` 只走兜底、`auto_fallback` 超时自动切兜底；设置 › 模型里能看到运行模式、系统语音资产与本地模型文件状态：
 
 <p align="center">
   <img src="docs/images/models.png" alt="本地模型管理" width="640">
@@ -33,14 +33,16 @@
 
 | | |
 |---|---|
-| **系统音频采集** | Core Audio Process Tap,只申请「系统音频录制」权限,不申请屏幕录制 |
-| **端侧流式识别** | `Speech.framework` 的 `SpeechTranscriber` / `SpeechAnalyzer`,边说边出字,不等整句 |
-| **两条翻译通道** | 端侧 `Translation.framework`,或在线接口(腾讯交互翻译为主,有道 / MyMemory 备份)。**二选一,不做看不见的降级** |
-| **字幕浮层** | 九宫格锚点(屏幕按 3×3 等分,字幕只在该格内定位)+ 格内位置 0–100%、自动字幕宽度(默认开,按内容自适应;关闭后按百分比限宽)、动态行数(最多 12 行;字幕较多时底板自动变透)、背景(毛玻璃 / 纯色 / 无)、颜色、字体、字号行距、不透明度、鼠标穿透、始终置顶;可选是否允许覆盖菜单栏与 Dock |
+| **采集来源** | 电脑内部（Core Audio Process Tap，只申请系统音频录制权限）与外部麦克风（AVAudioEngine，可选语音处理）；两路都开时可选「合并成一路」或「分开识别并标来源」；监听中先暂停再改采集来源/会议模式 |
+| **识别** | 系统 `SpeechTranscriber` 兜底，或本地流式识别（Qwen3-ASR 0.6B/1.7B、SenseVoice、Zipformer）；支持 transformer / fallback_only / auto_fallback 三种运行模式 |
+| **翻译** | 兜底机翻可选本地 `Translation.framework` 或在线接口（腾讯交互翻译 / 有道 / MyMemory），上方由本地 Transformer（Qwen3.5 0.8B/4B）优化；过程验证逐环节校验并在定稿时用 Transformer 旁路复核 |
+| **字幕浮层** | 字号/行距/字重/字体/文字颜色随屏幕与背景自动决定；背景三选一（毛玻璃 / 纯色 / 无，无背景自动加黑色描边）、背景不透明度、模糊强度、圆角；九宫格锚点 + 格内位置 0–100%、自动字幕宽度、鼠标穿透、始终置顶、是否覆盖菜单栏与 Dock；分开识别时每句带「电脑」/「现场」标签 |
 | **显示内容** | 「显示译文」「显示原文」两个独立开关 → 双语 / 只译文 / 只原文 / 都不显示 |
-| **字幕停留与切换** | 停留时长可选**自动**(按主行字数估算 2.2–9 秒)或**固定** 1.5–12 秒;切换方式可选**直接切换**(零过渡)或**老句上移**(新句 0.08–1.00 秒淡入,默认 0.30 秒;老句整块一帧上移到新句正上方 8pt,读完所需时间满足后再按 0.8 秒淡出;同一时刻最多两块) |
+| **字幕停留与切换** | 消失时间可选自动（按主行字数估算 2.2–9 秒）或固定 1.5–12 秒；切换方式可选直接切换或**老句上移**（新句原地 0.08–1.00 秒淡入；老句整块一帧移到新句正上方 8pt，保持清晰到读完所需时间后再 0.8 秒淡出；快速连换最多保留新旧两块） |
 | **朗读** | `AVSpeechSynthesizer`,音色 / 语速 / 音量;新句永远打断旧句(barge-in),不排队 |
 | **样式预设** | 把整套外观 + 位置 + 显示内容 + 停留存成预设,换场景一键切回 |
+| **会议模式** | 开启后把本次声音写成 `文稿 › 实时翻译 › 会议 › 日期_时间/录音.wav`（16 kHz 单声道 16-bit PCM）与 `会议记录.txt`（时间/原文/译文，分开识别多一列来源）；支持暂停/继续、暂停期间改采集开关，记录带 `# 暂停 / 修改 / 继续 / 停止` 标记 |
+| **抗干扰** | 四层防回声：系统语音处理（不可用自动降级并说明）、软件回声门（相关 + 能量比 + 300 ms 挂起）、现场/电脑文本去重（±3 秒 L3）、朗读窗口压低麦克风并延后恢复 |
 | **双语行规则** | 一个字幕块最多两行:译文 + 原文(各自可关)。译文未返回时只画一行,不重复同一句 |
 | **保序与积压** | 定稿句子先入队再上屏,快语速不会「后句覆盖前句」;译文按句回填,迟到的译文补到原句(不串行);积压超过 3 句时整块不透明度降到 75%,队列消化后自动恢复 |
 | **本地模型管理** | 查看识别 / 翻译包的安装状态与磁盘占用,逐项下载;可关闭「自动安装」改为纯手动。**系统不提供删除资产的接口**,App 不提供删除入口,只在需要释放空间时指到「语言与地区」 |
@@ -52,12 +54,12 @@
 - macOS **27.0** 或更高(`SpeechTranscriber` / `SpeechAnalyzer` 与新版 `Translation` 接口)
 - Apple Silicon(发布包只出 arm64;Intel 未验证)
 - 编译需要 Swift 6 工具链。**只装 Command Line Tools 即可,不必装 Xcode** —— 本项目的 `.app` 是脚本手工组装的
-- 不依赖任何外部模型下载站:模型走系统的资产分发通道(`AssetInventory`),因此需要能连上 Apple 的 CDN,且语言对受系统支持范围限制
+- 系统识别/系统兜底机翻依赖 Apple 的端侧资产通道（`AssetInventory` / 语言与地区），本地识别与本地 Transformer 翻译依赖本机模型文件；没有本地模型时可先用系统兜底链路
 
 ## 构建与运行
 
 ```bash
-git clone <this-repo> && cd realtime-translation-macos
+git clone <this-repo> && cd 实时翻译-交接包
 
 ./build.sh      # 编译 + 组装 build/RealtimeCap.app + ad-hoc 签名
 open build/RealtimeCap.app
@@ -66,14 +68,40 @@ open build/RealtimeCap.app
 出交付件(自动校验「不带模型」,不满足直接失败):
 
 ```bash
-./package.sh    # → dist/实时翻译-<版本>-<架构>.{zip,dmg}
+./package.sh    # → releases/实时翻译-<版本>-<架构>.{zip,dmg}
 ```
 
 首次启动:
 
-1. 点「开始」,系统会请求 **系统音频录制** 与 **语音识别** 两项权限,都点允许;
-2. 识别模型是系统的端侧资产,不在安装包里 —— 到 **设置 › 本地模型** 点「下载」(默认会自动装);
-3. 字幕开关在底栏「字幕」,朗读在「语音」。两者各自独立,四种组合都能用。
+1. 点「开始监听」,按需要打开「电脑内部」/「外部」采集开关，系统会请求 **系统音频录制**（以及外部采集的 **麦克风**）权限；
+2. 到 **设置 › 模型** 选运行模式（transformer / fallback_only / auto_fallback）与识别/翻译模型；系统语音资产可自动安装或手动下载；
+3. 字幕开关在底栏「字幕」,朗读在「语音」。两者各自独立,四种组合都能用；采集条右侧可开「会议模式」。
+
+## 目录结构
+
+```
+实时翻译-交接包/                     # GitHub 仓库根（SwiftPM + git）
+├── README.md                       # 项目说明
+├── LICENSE                         # MITNC-1.0（MIT + NO CLAUDE）
+├── Package.swift                   # SwiftPM 清单（macOS 27+，Swift 5 语言模式）
+├── Sources/                        # 11 个 SwiftPM target 源码
+├── Tests/                          # XCTest 单测 + Python 断句器测试
+├── Resources/                      # 随包资源（asr_bridge.py、asr_sentence_cutter.py、Info.plist、图标等）
+├── docs/                           # 工程文档、项目日志、预览图与 README 截图（索引见 docs/README.md）
+│   ├── 项目日志.md                  # 2026-10-27、12-27～28 全部 36 份过程文档按时间合并
+│   ├── previews/                   # 设置页/模型页/验证页等预览图
+│   └── images/                     # README 截图
+├── scripts/                        # check-imports.sh（模块依赖门禁）
+├── build.sh / package.sh           # 编译组装 / 出交付件（→ releases/）
+├── preflight.sh / verify-*.sh      # 验收脚本（preflight.sh --full 跑门禁）
+├── models/                         # 本机模型权重（.gitignore 忽略，不提交）
+│   ├── asr/                        # 识别模型（Qwen3-ASR / SenseVoice / Zipformer）
+│   └── mt/                         # 翻译模型（Qwen3.5 0.8B / 4B）
+├── releases/                       # 安装包产物（.gitignore 忽略）
+└── build/ .build/                  # 本地构建产物（.gitignore 忽略）
+```
+
+本机模型路径约定：`models/asr/` 与 `models/mt/` 由 `Sources/RTCore/RuntimePaths.swift` 解析（同时兼容旧目录名 `识别模型/`、`翻译模型/` 和 App 内嵌离线模型）；`releases/` 为安装包输出目录。
 
 ## 架构
 
@@ -101,15 +129,15 @@ open build/RealtimeCap.app
 
 | Target | 职责 | 主要文件 |
 |---|---|---|
-| `RTCore` | 系统采集 / 识别 / 翻译 / 朗读底层适配、`Log`、`RuntimePaths` | `SystemAudioTap` `StreamTranscriber` `LanguageTranslator` `RemoteTranslator` `AudioProcesses` `SpeechOutput` `Log` `RuntimePaths` |
-| `RTModel` | 共享纯值类型 + 端口协议（`Clock` / `OverlayContent` / `VerifySnapshot`） | `Cue` `PendingSentence` `RoutingConfig` `Ports` `SettingsEnums` `AudioClockStart` `VerifySnapshot` |
+| `RTCore` | 系统采集 / 识别 / 翻译 / 朗读底层适配、`Log`、`RuntimePaths` | `SystemAudioTap` `MicrophoneCapture` `CaptureMixer` `EchoGuard` `PCM16k` `StreamTranscriber` `LanguageTranslator` `RemoteTranslator` `AudioProcesses` `SpeechOutput` `Log` `RuntimePaths` |
+| `RTModel` | 共享纯值类型 + 端口协议（`Clock` / `OverlayContent` / `VerifySnapshot`） | `Cue` `PendingSentence` `CaptureTypes` `RoutingConfig` `Ports` `SettingsEnums` `AudioClockStart` `VerifySnapshot` |
 | `RTASR` | 本地识别后端与识别事件 | `LocalASR` `ASRSentenceFusion` `ASRStreamingPolicy` |
 | `RTTranslation` | 翻译引擎 + 本地 Transformer 客户端 | `TranslationEngine` `LocalLLMTranslator` |
 | `RTStyle` | 字幕样式值类型 + 持久化 + 浮层渲染端口 | `SubtitleStyle` `OverlayRendering` |
 | `RTVerify` | 过程验证 / Transformer 复核 / 验证中心 | `ProcessVerifier` `ProcessReviewer` `VerifyCenter` |
-| `RTPipeline` | 流水线每一段一个对象 + 编排（`SettingsStore` 是配置唯一读写口） | `PipelineCoordinator` `SettingsStore` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService` `ProcessGateAdapter` `SubtitleLog` |
+| `RTPipeline` | 流水线每一段一个对象 + 编排（`SettingsStore` 是配置唯一读写口） | `PipelineCoordinator` `SettingsStore` `CaptureSession` `RecognitionLane` `MeetingRecorder` `MeetingRecordWriter` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService` `ProcessGateAdapter` `SubtitleLog` |
 | `RTUI` | 主界面 / 设置页 / 浮层 / 验证页视图；只通过 `AppFacade` 协议读状态 | `Views/*` `SubtitleOverlay` `VerifyPaneView` `SettingsUIState` `AppFacade` |
-| `RTProbes` | 57 个验收探针 + `ProbeRegistry` 表驱动（只给验收用） | `ProbeRegistry` `ProbeHost` `*Probe.swift` |
+| `RTProbes` | 39 项验收探针 + `ProbeRegistry` 表驱动（只给验收用） | `ProbeRegistry` `ProbeHost` `*Probe.swift` |
 | `RTCapApp` | `@main` + `AppDelegate` + `AppModel`（门面 / 装配根，≤ 300 行） | `RealtimeCapApp` `AppDelegate` `AppModel` `AppModel+PipelineForwarding` `AppModel+VerifySnapshot` `AppModel+Conformances` |
 | `rtcap` | 命令行延迟基准 | `main.swift` |
 
@@ -136,22 +164,17 @@ open build/RealtimeCap.app
 
 仓库里的脚本不是演示,是验收:改完要 `修前能复现、修后能通过`,并且由外部取证,不采信 App 自报。
 
-| 脚本 | 覆盖 | 项数 |
-|---|---|---|
-| `verify-switches.sh` | 主界面底栏 ⊕ 设置页顶部「字幕 / 语音」双向共享(按控件名找,不依赖位置) | 21 |
-| `verify-display.sh` | 显示译文 / 显示原文四组合:解析层、测量层、副作用 | 13 |
-| `verify-settings.sh` | 写入 → 重启 → 比对内存实际值 → 还原,全链路 | 32 |
-| `verify-models.sh` | 手动管理模型:缺模型时在下载前失败、磁盘包数不变;设置页开关 ↔ 存储 | 分 A–D 段 |
-| `verify-hold.sh` | 字幕停留:固定 2 秒的真实间隔、自动时长随字数、旧计时不误伤新句(`prev/cur` 计数沿用旧口径)、`style.json` 落盘 | 13 |
-| `verify-position.sh` | 九宫格定位:九格拼满且不重叠、边列/边排贴边、居中锚点居中、中心不越格、两种范围(可用区域 / 整屏)、自动/手动宽度上限 | 25 |
-| `verify-dup.sh` | 打断后的重复定稿:同句连喂 10 次只落 1 条、其余 9 次被挡、换句不被误杀 | 5 |
-| `verify-repeat.sh` | 同段音频重复定稿:同文本同区间被挡、微漂仍挡、音频前进放行、新文本放行 | 5 |
-| `verify-near.sh` | 近似重复:差一字判同句、完全不同不误判、长短悬殊不误判、合并后只留一条 | 6 |
-| `verify-transition.sh` | 字幕换句老句上移:日志逐帧 + screencapture 逐帧(≥10 帧/秒)验证新句淡入、老句一帧上移 8pt/保持/读够后淡出、补翻重计时、上让、无出框/行重叠、同句无过渡、cut 无过渡、清屏两块同淡、快速连换 ≤2 块 | 49 |
-| `verify-logfile.sh` | 记录落盘:内存封顶 100、磁盘 150 全量、正常退出删文件、强杀后重启清空 | 8 |
-| `verify-queue.sh` | 保序队列:五句快语速顺序正确、前句不丢、译文不错配、积压降透明后恢复 | 6 |
-| `verify-lines.sh` | 行组合:双语时先行句只留译文、当前句译文+原文、译文缺失不重复、单语各就一行 | 9 |
-| `verify-latency.sh` | 延迟:启动预热存在且 <400ms、就绪队列每句等待 <150ms、五句全部上屏 | 4 |
+| 脚本 | 覆盖 |
+|---|---|
+| `verify-switches.sh` / `verify-settings.sh` / `verify-display.sh` | 主界面与设置页共享开关、设置写入重启回读、显示译文/原文组合 |
+| `verify-models.sh` / `verify-model-modes.sh` | 系统语音资产与本地模型文件管理、三种运行模式与自动兜底 |
+| `verify-lines.sh` / `verify-hold.sh` / `verify-queue.sh` / `verify-dup.sh` / `verify-repeat.sh` / `verify-logfile.sh` | 行组合、停留清屏、保序队列、重复/区间判重、字幕流水落盘 |
+| `verify-position.sh` / `verify-transition.sh` / `verify-switches.sh` | 九宫格定位、老句上移逐帧日志 + 截帧、浮层点击穿透/闪烁 |
+| `verify-process.sh` / `verify-review.sh` | 过程验证（识别/断句/渐进/定稿/端点）与 Transformer 复核 |
+| `verify-capture.sh` / `verify-meeting.sh` / `verify-pause.sh` / `verify-echo.sh` | 采集来源/双车道、会议录音与记录、暂停/继续、四层抗干扰 |
+| `verify-latency.sh` | 延迟指标 |
+
+`verify-loop.sh` / `verify-near.sh` 为停用的旧语义回归，不计入 `preflight.sh --full` 的 20 个门禁脚本。
 
 ```bash
 ./verify-switches.sh
@@ -193,10 +216,10 @@ Sources/RTStyle/         字幕样式 + 持久化 + OverlayRendering 端口
 Sources/RTVerify/        过程验证 + Transformer 复核 + 验证中心
 Sources/RTPipeline/      流水线对象（SettingsStore / EndpointSplitter / SentenceQueue / SubtitleStage …）+ PipelineCoordinator
 Sources/RTUI/            主窗 / 设置页 / 浮层 / 验证页视图 + AppFacade 协议
-Sources/RTProbes/        57 个验收探针 + ProbeRegistry（只给验收）
+Sources/RTProbes/        39 项验收探针 + ProbeRegistry（只给验收）
 Sources/RTCapApp/        @main + AppDelegate + AppModel 门面（装配根）
 Sources/rtcap/           命令行延迟基准
-Tests/RealtimeCapTests/  43 个 XCTest 单测
+Tests/RealtimeCapTests/  48 个 XCTest 单测
 Resources/               Info.plist、AppIcon.icns
 docs/architecture-rules.md 低耦合模块化开发规范（硬规则 + 门禁）
 docs/program.md          程序说明(完整版):架构、数据流、设计取舍、配置项、验收与限制
@@ -205,7 +228,7 @@ docs/spec.html           技术方案与可行性分析(含延迟预算、页序
 docs/windows-port.md     Windows 移植评估
 docs/images/             README 截图
 scripts/                 check-imports.sh（依赖方向门禁）
-*.sh                     构建、打包、验收脚本
+*.sh                     构建、打包、22 个 verify-*.sh 验收脚本与 preflight.sh
 icon.swift               图标生成器(程序化绘制,输出 icns)
 ```
 
@@ -216,4 +239,4 @@ icon.swift               图标生成器(程序化绘制,输出 icns)
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)（MIT + NO CLAUDE License，SPDX: `LicenseRef-MITNC-1.0`）

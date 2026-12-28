@@ -1081,7 +1081,7 @@ desc.processes = excludedProcessIDs     <span class="c">// 自己 + 语音合成
 <p><strong>字幕页</strong>（四页签定稿布局）只剩:预览卡、显示译文 / 显示原文、直接展开的「外观」(背景类型 毛玻璃/液态玻璃/无背景、背景不透明度(kind≠none)、模糊强度(仅毛玻璃)、圆角)、直接展开的「停留与切换」(消失时间、固定停留秒数、切换方式 直接切换/老句上移、过渡时长 + 老句上移脚注)、直接展开的「浮层位置与行为」(九宫格锚点、自动字幕宽度、最大宽度、折叠「位置微调」、鼠标穿透、始终置于最前、覆盖菜单栏与 Dock、预览浮层)、折叠「样式预设」。字号 / 行距 / 字重 / 字体 / 原文比例 / 译文颜色 / 原文颜色 / 动态行数 / 最大行数 / 自动设置 / 颜色深浅 / 厚度 / 背景颜色 / 保留上一句 / 老句淡出时长 等控件全部删除,由代码自动决定或保持配置默认;旧 <code>style.json</code> 字段照常解码、不报错、不参与渲染(过渡字段 <code>oldFadeDuration</code> 与 <code>hold.keepPrevious</code> 仍参与渲染)。</p>
 <ul>
   <li><strong>自动样式</strong>:字号 <code>clamp(round(屏宽/56), 20, 36)</code>;行距 <code>0.15×字号</code>;字重 Medium(5);系统字体;译文 <code>RGBA(1,1,1,1)</code>(未定稿灰 = 原文色)、原文 <code>RGBA(1,1,1,0.75)</code>;动态行数固定不限行(<code>lineLimit(nil)</code>);测量(<code>SubtitleMetrics</code>)与块视图(<code>SubtitleBlockView</code>)全部按 <code>screenWidth</code> 算同一个字号。</li>
-  <li><strong>背景三分支</strong>:<code>blur</code> 毛玻璃 = <code>materialFor(effectiveMaterial)</code> + 黑 overlay(<code>effectiveOverlayAlpha</code>,沿用 blurAmount→材质档位映射);<code>liquidGlass</code> 液态玻璃 = <code>shape.fill(Color.clear).glassEffect(.regular.tint(Color.black.opacity(0.55 * backgroundOpacity)), in: shape)</code>(系统 Liquid Glass,无任何自绘高光/渐变;透明无边框 NSPanel 实机截图确认可渲染);<code>none</code> 无背景 = 透明 + 8 向 <code>radius: 0</code> 黑 <code>.shadow</code> 描边(宽 <code>max(1.2, 字号×0.06)</code>);旧 <code>solid</code> → 解码为 <code>liquidGlass</code>;未知值 → <code>blur</code>。</li>
+  <li><strong>背景三分支</strong>:<code>blur</code> 毛玻璃 = <code>materialFor(effectiveMaterial)</code> + 黑 overlay(<code>effectiveOverlayAlpha</code>,沿用 blurAmount→材质档位映射);<code>liquidGlass</code> 液态玻璃（2026-12-28 路线 A）= AppKit <code>NSGlassEffectView(.clear)</code>（Clear Glass，程序坞/聚焦搜索同档通透度）做玻璃底（<code>LiquidGlassBackground</code>，可采窗口后方桌面/视频）；底色浓度 <code>(clamp(opacity,0.2,1)-0.2)/0.8×0.12</code>（0.2→黑 0%，0.35→黑 2.25%，1.0→黑 12%，新用户默认 opacity 0.35 / 圆角 22），不画自绘白色描边、只留柔和外投影，不再整块 <code>clipShape</code>/整体 opacity 衰减；浮层与设置页预览共用同一组件；<code>none</code> 无背景 = 透明 + 8 向 <code>radius: 0</code> 黑 <code>.shadow</code> 描边(宽 <code>max(1.2, 字号×0.06)</code>);旧 <code>solid</code> → 解码为 <code>liquidGlass</code>;未知值 → <code>blur</code>。</li>
   <li><strong>检测/测量层</strong>:<code>SubtitleStyle.autoFontSize(screenWidth:) / autoLineSpacing(fontSize:) / autoStrokeWidth(fontSize:) / autoTargetColor / autoSourceColor</code>;1470 → 26、1920 → 34、2560 → 36。</li>
 </ul>
 <p><strong>「验证」页 = 体验验证</strong>（注：同日第五版按用户要求改为「过程验证」，见本节末尾）(不再是开发验收工具):顶部只有一处「开始检查」(运行中变「停止」);5 项按顺序检查 —— 1 识别(测试音频或正在监听时读最近一句)、2 断句(粗切句数/碎句 &lt;4 字)、3 端点(尾静音判停/句末阈值/单句最长 + 判据快照)、4 递进翻译(灰色预览延迟 <code>progressiveLatencyMs</code>,说了 5 秒还无任何译文 → 异常)、5 定稿翻译(最近 cues 或当场一次真实翻译:非空、非原文、语言对、数字校验)。每项给 正常(绿)/注意(黄)/异常(红)/未测 之一 + 一句结果 + 需要时一句建议;底部一行总评(「体验正常，可以放心用」/「有 N 项需要注意：…」/「有 N 项异常：…」)。删掉了:勾选步骤、单独运行、运行全链路验证、复制报告、模拟 Transformer 延迟、报告文本块。旧键 <code>verifySelectedSteps / verifyModeEnabled / verifySimTransformerMs</code> 不再使用也不删。<code>RTCAP_VERIFYPROBE=YES</code> 走同一套 <code>verify.runAll(model:)</code>,输出 <code>verifyprobe: all running=… elapsed=… summary=…</code>、<code>verifyprobe: step N 名称 状态 毫秒 detail=…</code>、<code>verifyprobe: verdict=…</code>、<code>verifyprobe: report len=… text=…</code>、<code>verifyprobe: done</code>;画面日志前缀 <code>verify:</code>。</p>
@@ -1390,6 +1390,26 @@ desc.processes = excludedProcessIDs     <span class="c">// 自己 + 语音合成
 <p style="font-size:14px; color:var(--muted)">
 一句话总结:<strong>技术路径清晰,延迟不是瓶颈,翻译质量才是。</strong>先做端侧单语言对跑通 2 秒,把"够用"这件事验证给用户看,再决定要不要为专业场景加云端。
 </p>
+
+<div class="divider"></div>
+
+<h2><span class="num">09</span>采集来源与会议模式（2026-12-28 已实现）</h2>
+<ul>
+  <li><strong>采集栏</strong>：<code>电脑内部</code> / <code>外部</code>独立开关；都关时开始置灰，会议模式开关置灰保留原值；监听中锁定，点「暂停」解锁。</li>
+  <li><strong>双源识别两套</strong>：<code>合并成一路</code>（默认，混音后一套识别）与<code>分开识别并标来源</code>（两条独立识别车道，字幕/历史/浮层每句标「电脑」/「现场」，舞台上下两栏）。</li>
+  <li><strong>会议模式</strong>：每次开始→停止在 <code>文稿 › 实时翻译 › 会议 › yyyy-MM-dd_HH-mm-ss/</code> 生成 <code>录音.wav</code>（16 kHz mono 16-bit PCM，每秒回填头）与 <code>会议记录.txt</code>（3 列或 4 列；<code>#</code> 标记暂停/修改/继续/停止）。</li>
+  <li><strong>暂停/继续</strong>：暂停定稿当前句、保留屏幕与识别后端、停采集源；暂停中可改采集/双源/会议开关（写日志与记录修改行）；两源都关不可继续。</li>
+  <li><strong>抗干扰四层</strong>：语音处理 AEC（不可用降级）→ EchoGuard 相关 + 能量门控 + 300 ms hangover → 分开模式现场句 ±3 s 文本去重 → 朗读窗口压低麦克风 300 ms 后恢复。</li>
+  <li><strong>验收</strong>：<code>verify-capture.sh</code>、<code>verify-meeting.sh</code>、<code>verify-pause.sh</code>、<code>verify-echo.sh</code>（隔离后台探针）；<code>swift test</code> 48 项；真实 TCC/声卡/外放手测项见方案 §11.5。</li>
+</ul>
+
+<h2><span class="num">10</span>设置「验证」页去记录（2026-12-28 已实现）</h2>
+<ul>
+  <li><strong>保留</strong>：标题「过程验证」+ 副标题 + 总开关；「Transformer 复核」二级开关卡片（总开关关时淡化 0.45）；底部 3 行说明（第 2 行改为「「Transformer 复核」= 复用当前 Transformer 翻译模型对疑点句做旁路复核（只在翻译空闲时发，不影响翻译延迟）。」）。</li>
+  <li><strong>删除</strong>：已校验 / 自动修正 / 复核 / 采纳统计卡、「最近修正」标题与列表卡（含空状态），以及 <code>statRow / recentRow / badgeColor / timeFormatter</code>；页面不显示任何记录或数字。</li>
+  <li><strong>不改</strong>：过程验证规则、复核、<code>ProcessVerificationLog</code> 统计字段、<code>procverify</code> 日志、探针与设置键默认值；查证报告 §4 的 F1–F7 未动待拍板。</li>
+  <li><strong>验收</strong>：<code>swift test</code> 48/48；<code>verify-process</code> / <code>verify-review</code> / <code>verify-settings</code> 全过；隔离副本截图与无障碍树确认无统计/记录文字；版本 0.1.1 build 4 已安装。</li>
+</ul>
 
 <div class="foot">
 数据来源:Apple Speech / Translation 框架文档(WWDC25、WWDC24);SpeechAnalyzer 基准测试(LibriSpeech 5,559 条转录);日语流式 ASR 实测报告;2026 年实时语音翻译引擎横向评测(OpenAI gpt-realtime-translate、Gemini 3.5 Live Translate 延迟数据);Core Audio Process Tap 与 TCC 权限文档。<br>

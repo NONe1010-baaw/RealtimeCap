@@ -6,10 +6,14 @@ import Foundation
 /// 样式由 `applyStyle(_:)` 单独下发；浮层只吃这份只读值，不再持有/读取主模型。
 public struct OverlayContent: Equatable {
     public init(target: String = "", source: String = "", targetIsProvisional: Bool = false, backlogAlpha: Double = 1,
-                previousTarget: String = "", previousSource: String = "", previousProvisional: Bool = false) {
+                previousTarget: String = "", previousSource: String = "", previousProvisional: Bool = false,
+                origin: CaptureSourceTag? = nil, previousOrigin: CaptureSourceTag? = nil,
+                degraded: Bool = false, previousDegraded: Bool = false) {
         self.target = target; self.source = source; self.targetIsProvisional = targetIsProvisional; self.backlogAlpha = backlogAlpha
         self.previousTarget = previousTarget; self.previousSource = previousSource
         self.previousProvisional = previousProvisional
+        self.origin = origin; self.previousOrigin = previousOrigin
+        self.degraded = degraded; self.previousDegraded = previousDegraded
     }
     public var target: String = ""
     public var source: String = ""
@@ -19,6 +23,12 @@ public struct OverlayContent: Equatable {
     public var previousTarget: String = ""
     public var previousSource: String = ""
     public var previousProvisional: Bool = false
+    /// 分开识别模式的来源标签；单源/合并恒为 nil（不影响旧渲染）。
+    public var origin: CaptureSourceTag? = nil
+    public var previousOrigin: CaptureSourceTag? = nil
+    /// 过程验证定稿降级标记（F6：字幕块画很小的「降级」标签；默认 false 不影响旧渲染）
+    public var degraded: Bool = false
+    public var previousDegraded: Bool = false
 }
 
 /// 时钟端口：让状态机与单测脱离真实时间。默认实现 `RuntimeClockSource` 仍走 `RuntimeClock.now()` 的进程启动基准。

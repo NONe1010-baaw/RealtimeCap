@@ -39,8 +39,19 @@ extension ProbeHost {
         previousSourceRevision = 0
         previousTargetRevision = 0
         previousTargetIsProvisional = false
+        pipeline.stage.clearLanes()
+        pipeline.stage.currentDegraded = false
+        pipeline.stage.previousDegraded = false
         cues = []
         reviewScheduledKeys = []
+    }
+
+    public func reviewProbeSetLane(origin: CaptureSourceTag, source: String, target: String,
+                                   sentenceID: Int, revision: Int, degraded: Bool) {
+        pipeline.stage.updateLane(origin: origin, source: source, target: target, provisional: false,
+                                  degraded: degraded, sentenceID: sentenceID, revision: revision)
+        cues.append(Cue(source: source, target: target, isFinal: true, sentenceID: sentenceID,
+                        revision: revision, origin: origin, degraded: degraded))
     }
 
     public func reviewProbeAppendCue(source: String, target: String, sentenceID: Int, revision: Int) {
@@ -108,6 +119,21 @@ extension ProbeHost {
             self.engine.probeForceTransformerInactive = false
             UserDefaults.standard.removeObject(forKey: LocalLLMTranslator.simKey)
 
+            // ①-B-4 复核模型可选矩阵 + 选择持久化/日志（不改主翻译模型）
+            let autoBig = ReviewModelService.resolve(choice: .auto, translationModel: .qwen3_0_8b, hasBigModel: true)
+            let autoSmall = ReviewModelService.resolve(choice: .auto, translationModel: .qwen3_0_8b, hasBigModel: false)
+            let same = ReviewModelService.resolve(choice: .sameAsTranslation, translationModel: .qwen3_0_8b, hasBigModel: true)
+            let missing = ReviewModelService.resolve(choice: .qwen3_4b, translationModel: .qwen3_0_8b, hasBigModel: false)
+            log("modelmatrix auto_big=\(autoBig.model.rawValue) auto_big_shared=\(autoBig.sharesTranslationServer ? 1 : 0)"
+                + " auto_small=\(autoSmall.model.rawValue) same=\(same.model.rawValue) same_shared=\(same.sharesTranslationServer ? 1 : 0)"
+                + " missing_fallback=\(missing.missingBigModelFallback ? 1 : 0) missing_model=\(missing.model.rawValue)"
+                + " key_random=\(LocalLLMTranslator.key8089 != "rtcap-local" ? 1 : 0)")
+            let savedChoice = pv.reviewModelChoice
+            pv.reviewModelChoice = .sameAsTranslation
+            let persistedChoice = UserDefaults.standard.string(forKey: ProcessReviewModelChoice.defaultsKey) ?? "-"
+            pv.reviewModelChoice = savedChoice
+            log("choice persist=\(persistedChoice) restored=\(pv.reviewModelChoice.rawValue)")
+
             // ① 触发规则
             let plain = ProcessReviewer.shouldReview(source: "Hello there.", translation: "你好。",
                                                      ruleFlagged: false, index: 1)
@@ -137,7 +163,11 @@ extension ProbeHost {
             let pCorr = ProcessReviewer.parseReply("会议明天下午 3:30 开始。")
             let pEmpty = ProcessReviewer.parseReply("   ")
             let pExpl = ProcessReviewer.parseReply("译文没有问题，无需修改。")
-            log("parse ok=\(pOK.label) ok2=\(pOK2.label) corr=\(pCorr.label) empty=\(pEmpty.label) explanation=\(pExpl.label)")
+            let pLabel = ProcessReviewer.parseReply("修正后的完整中文译文\n会议明天下午 3:30 开始。")
+            let pLabelOnly = ProcessReviewer.parseReply("修正后的完整中文译文")
+            let pMulti = ProcessReviewer.parseReply("修正后的完整中文译文：\n会议明天下午\n3:30 开始。")
+            log("parse ok=\(pOK.label) ok2=\(pOK2.label) corr=\(pCorr.label) empty=\(pEmpty.label) explanation=\(pExpl.label)"
+                + " label=\(pLabel.label) labelOnly=\(pLabelOnly.label) multi=\(pMulti.label)")
 
             // ③a 桩回 OK（通过）：复核 +1、不采纳、无最近修正
             pv.enabled = true
@@ -164,14 +194,32 @@ extension ProbeHost {
             let fixB = "会议明天下午 3:30 开始。"
             self.reviewProbeSetCurrent(source: srcB, translation: badB, sentenceID: 777, revision: 1)
             self.reviewProbeAppendCue(source: srcB, target: badB, sentenceID: 777, revision: 1)
+            self.pipeline.stage.currentDegraded = true
             r.invoke = { _, _ in (fixB, 18) }
             self.scheduleTranslationReview(source: srcB, translation: badB,
                                            sentenceID: 777, revision: 1, ruleFlagged: true)
             await settle()
             let screenOK = self.currentTarget == fixB
             let historyOK = self.reviewProbeCueTarget(sentenceID: 777) == fixB
+            let degradedCleared = !self.pipeline.stage.currentDegraded
             log("adopt screen=\(screenOK ? 1 : 0) history=\(historyOK ? 1 : 0) adopted=\(pv.adoptedCount)"
-                + " recent=\(pv.recent.first?.text ?? "-")")
+                + " degradedCleared=\(degradedCleared ? 1 : 0) recent=\(pv.recent.first?.text ?? "-")")
+
+            // ③d P1-2：分开双车道模式采纳复核修正 → 车道字幕原位换字、清「降级」、历史同步
+            self.reviewProbeClear()
+            pv.resetForProbe()
+            self.reviewProbeResetIndex()
+            self.reviewProbeSetLane(origin: .system, source: srcB, target: badB,
+                                    sentenceID: 779, revision: 1, degraded: true)
+            r.invoke = { _, _ in (fixB, 16) }
+            self.scheduleTranslationReview(source: srcB, translation: badB,
+                                           sentenceID: 779, revision: 1, ruleFlagged: true)
+            await settle()
+            let laneCap = self.pipeline.stage.laneCaptions[.system]
+            let laneOK = laneCap?.target == fixB
+            let laneDegradedCleared = laneCap?.degraded == false
+            let laneHistoryOK = self.reviewProbeCueTarget(sentenceID: 779) == fixB
+            log("lane screen=\(laneOK ? 1 : 0) history=\(laneHistoryOK ? 1 : 0) degradedCleared=\(laneDegradedCleared ? 1 : 0) adopted=\(pv.adoptedCount)")
 
             // ③c 桩回非法修正（目标是中文却回法语）：校验拒绝、当前句不动、采纳不增、最近修正记「未通过校验」
             self.reviewProbeClear()
@@ -186,7 +234,7 @@ extension ProbeHost {
             await settle()
             let unchanged = self.currentTarget == origC
             let rejectedNote = pv.recent.first?.text ?? "-"
-            log("reject targetUnchanged=\(unchanged ? 1 : 0) adopted=\(pv.adoptedCount) recent=\(rejectedNote)")
+            log("reject targetUnchanged=\(unchanged ? 1 : 0) adopted=\(pv.adoptedCount) ignored=\(pv.ignoredCount) fixed=\(pv.fixedCount) recent=\(rejectedNote)")
 
             // ④ 翻译忙（isTranslatorBusy 恒 true）→ 等 0.5s 空档放弃，不调模型、不动统计
             self.reviewProbeClear()
@@ -222,6 +270,34 @@ extension ProbeHost {
             try? await Task.sleep(nanoseconds: 500_000_000)
             let staleOK = self.currentTarget == "下一句。"
             log("stale staleNotApplied=\(staleOK ? 1 : 0) reviewedDelta=\(pv.reviewedCount) adoptedDelta=\(pv.adoptedCount)")
+
+            // ⑤b F1：新句不取消在途复核（排队复核；前一条照常采纳、后一条也复核）
+            self.reviewProbeClear()
+            pv.resetForProbe()
+            self.reviewProbeResetIndex()
+            r.isTranslatorBusy = { false }
+            r.currentTargetLocale = { "zh-Hans" }
+            let queueCalls = ReviewProbeCounter()
+            r.invoke = { _, t in
+                queueCalls.inc()
+                if t == badB {
+                    try await Task.sleep(nanoseconds: 250_000_000)
+                    return (fixB, 250)
+                }
+                return ("OK", 10)
+            }
+            self.reviewProbeSetCurrent(source: srcB, translation: badB, sentenceID: 780, revision: 1)
+            self.reviewProbeAppendCue(source: srcB, target: badB, sentenceID: 780, revision: 1)
+            self.scheduleTranslationReview(source: srcB, translation: badB,
+                                           sentenceID: 780, revision: 1, ruleFlagged: true)
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            self.reviewProbeSetCurrent(source: "Next sentence.", translation: "下一句。", sentenceID: 781, revision: 1)
+            self.scheduleTranslationReview(source: "Next sentence.", translation: "下一句。",
+                                           sentenceID: 781, revision: 1, ruleFlagged: true)
+            await settle(4000)
+            let queueFirstFixed = self.reviewProbeCueTarget(sentenceID: 780) == fixB
+            log("queue firstAdopted=\(queueFirstFixed ? 1 : 0) calls=\(queueCalls.n) reviewed=\(pv.reviewedCount)"
+                + " adopted=\(pv.adoptedCount) current=\(self.currentTarget) fixed=\(pv.fixedCount) ignored=\(pv.ignoredCount)")
 
             // ⑥ 门禁：总开关关 / 二级开关关 / 非 Transformer 通道 / 模拟延迟 → 都不发复核
             self.reviewProbeClear()
@@ -266,6 +342,7 @@ extension ProbeHost {
             pv.resetForProbe()
             self.reviewProbeResetIndex()
             r.isTranslatorBusy = { [weak self] in self?.engine.isTranslating ?? false }
+            r.modelIsSmall = { false }
             r.invoke = { [weak self] s, t in
                 guard let self else { throw LocalLLMTranslator.ReviewError.notReady("app 释放") }
                 return try await self.engine.reviewTranslation(source: s, translation: t)
@@ -281,7 +358,7 @@ extension ProbeHost {
             self.reviewProbeSetCurrent(source: goodSrc, translation: goodT, sentenceID: 950, revision: 1)
             self.scheduleTranslationReview(source: goodSrc, translation: goodT,
                                            sentenceID: 950, revision: 1, ruleFlagged: true)
-            await settle(6000)
+            await settle(30000)
             log("live good=\(liveOutcome)")
 
             liveOutcome = "none"
@@ -289,8 +366,14 @@ extension ProbeHost {
             self.reviewProbeResetIndex()
             self.scheduleTranslationReview(source: srcB, translation: badB,
                                            sentenceID: 951, revision: 1, ruleFlagged: true)
-            await settle(6000)
+            await settle(30000)
             log("live bad=\(liveOutcome)")
+
+            // ⑧ P2-3：关掉复核二级开关 → 4B 复核服务端应被停掉（端口不再监听）
+            pv.reviewEnabled = false
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            let stillListening = LocalLLMTranslator.portListening(8089)
+            log("lifecycle reviewOffStopped=\(stillListening ? 0 : 1) listening=\(stillListening ? 1 : 0)")
 
             restore()
             log("done")

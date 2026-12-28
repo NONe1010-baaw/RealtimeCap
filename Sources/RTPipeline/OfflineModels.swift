@@ -166,7 +166,8 @@ public enum OfflineModels {
         if spec.contains("endpointer") { return "断句检测" }
         if spec.contains("lid") { return "语言判定" }
         if spec.contains("pb.") {
-            return "短语库 " + spec.components(separatedBy: "pb.").last!.uppercased()
+            // P3-4：不用 last! 强解包
+            return "短语库 " + (spec.components(separatedBy: "pb.").last ?? spec).uppercased()
         }
         if spec.contains("config") { return "模型配置" }
         return spec.replacingOccurrences(of: "com.apple.sequoia.asset.", with: "")

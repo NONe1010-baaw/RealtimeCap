@@ -38,6 +38,8 @@ defaults delete "$DOMAIN" RTCAP_AUTOSTART 2>/dev/null
 say ""
 say "== A 写入路径(设置窗口未打开) =="
 defaults write "$DOMAIN" translationMode -string online
+# B-4：验证页复核模型 Picker 持久化键（默认 auto；这里设 same-as-translation 验重启后仍生效）
+defaults write "$DOMAIN" processReviewModel -string same-as-translation
 # 2026-12-27：sourceLocale / targetLocale 在共享测试域里可能被别的测试改过（实测被改成 zh-CN / en）→
 # 显式预置成期望值，保证下面的 settingsdump 断言可复现（结尾的 defaults import 会还原备份）。
 defaults write "$DOMAIN" sourceLocale -string en-US
@@ -80,6 +82,14 @@ for kv in "clickThrough 0" "alwaysOnTop 0" "speechEnabled 0" "speechRate 0.61" "
   fi
 done
 
+# B-4 复核模型 Picker 灰显条件（总开关/复核开关/运行中）静态门禁
+if grep -q 'disabled(!proc.enabled || !proc.reviewEnabled || isRunning)' Sources/RTUI/VerifyPaneView.swift \
+   && grep -q 'Picker("复核模型"' Sources/RTUI/VerifyPaneView.swift; then
+  say "  [PASS] 设置 › 验证 › 复核模型 Picker 存在，且关闭总开关/复核开关/运行中灰显"
+else
+  say "  [FAIL] 复核模型 Picker 或灰显条件缺失"; FAILED=1
+fi
+
 # ---------- B 恢复 ----------
 say ""
 say "== B 重启后恢复(读内存里实际生效的设置) =="
@@ -106,7 +116,7 @@ want={
  "anchor":"topLeft","offsetX":0.38,"offsetY":0.62,"maxWidthRatio":0.66,
  "clickThrough":False,"alwaysOnTop":False,"speechEnabled":False,
  "speechRate":0.61,"speechVolume":0.42,"sourceLocale":"en-US","targetLocale":"zh-Hans",
- "translationMode":"online",
+ "translationMode":"online","processReviewModel":"same-as-translation",
  "presets":["验收预设A"],"presetIsCurrent":True,
 }
 bad=0

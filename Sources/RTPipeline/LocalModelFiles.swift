@@ -6,7 +6,7 @@ import RTTranslation
 import RTVerify
 import RTStyle
 
-/// 本机模型文件（`实时翻译-交接包/识别模型`、`翻译模型` 两个目录里手工放的模型）的一条只读记录。
+/// 本机模型文件（仓库 `models/asr`、`models/mt` 两个目录里手工放的模型）的一条只读记录。
 /// 2026-12-27 模型页改动新增：模型页「模型文件」区只列这些，替掉原来混着的 Apple 系统资产统计。
 /// 只读：不删文件、不动权重。
 public struct LocalModelFile: Identifiable, Sendable {
@@ -77,15 +77,22 @@ public enum LocalModelFiles {
                          runMode: RunMode,
                          asrTransformer: ASRTransformerModel,
                          asrFallback: ASRFallbackModel,
-                         mtTransformer: TranslateTransformerModel) -> [LocalModelFile] {
+                         mtTransformer: TranslateTransformerModel,
+                         reviewModelChoice: ProcessReviewModelChoice = .auto) -> [LocalModelFile] {
         let wantASRT: ASRTransformerModel? = runMode == .fallbackOnly ? nil : asrTransformer
         let wantFallback: ASRFallbackModel? = (runMode == .transformer || asrFallback == .system) ? nil : asrFallback
         let wantMT: TranslateTransformerModel? = runMode == .fallbackOnly ? nil : mtTransformer
+        // B-4：复核选 4B（显式或自动优先）时把 4B 文件纳入当前模式清单与合计；
+        // 与当前翻译模型相同（same-as-translation）不额外列。
+        let reviewUsesBig = runMode != .fallbackOnly
+            && (reviewModelChoice == .qwen3_4b || reviewModelChoice == .auto)
         return all.filter { f in
             switch f.kind {
             case .asrTransformer(let m): return m == wantASRT
             case .asrFallback(let m): return m == wantFallback
-            case .mtTransformer(let m): return m == wantMT
+            case .mtTransformer(let m):
+                if m == wantMT { return true }
+                return reviewUsesBig && m == .qwen3_4b
             }
         }
     }

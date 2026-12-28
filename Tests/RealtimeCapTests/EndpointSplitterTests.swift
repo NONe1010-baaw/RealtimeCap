@@ -7,12 +7,12 @@ final class EndpointSplitterTests: XCTestCase {
 
     func testEndsSentencePunctuationSet() {
         // 现行实现的句末标点集合：。！？!?…（不含半角句点 "."）
-        XCTAssertFalse(EndpointSplitter.endsSentence("Hello."))
+        XCTAssertTrue(EndpointSplitter.endsSentence("Hello.")) // HV-33 统一词法：英文句点算句末
         XCTAssertTrue(EndpointSplitter.endsSentence("Hello!"))
         XCTAssertTrue(EndpointSplitter.endsSentence("Hello?"))
         XCTAssertTrue(EndpointSplitter.endsSentence("你好？"))
         XCTAssertTrue(EndpointSplitter.endsSentence("完成。"))
-        XCTAssertTrue(EndpointSplitter.endsSentence("Wait…"))
+        XCTAssertFalse(EndpointSplitter.endsSentence("Wait…")) // HV-33：省略号不直接切句
         XCTAssertTrue(EndpointSplitter.endsSentence("  Hello!  "))
         XCTAssertFalse(EndpointSplitter.endsSentence("Hello"))
         XCTAssertFalse(EndpointSplitter.endsSentence("Hello, world"))

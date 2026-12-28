@@ -48,15 +48,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             f.origin.y = min(max(f.origin.y, visible.minY), visible.maxY - f.size.height)
             w.setFrame(f, display: true)
             UserDefaults.standard.set(true, forKey: key)
-            TranslationEngine.writeLog(String(format: "window: 主窗口迁移为 %.0fx%.0f", f.size.width, f.size.height))
+            Log.write(String(format: "window: 主窗口迁移为 %.0fx%.0f", f.size.width, f.size.height))
         }
     }
 
     /// 样式是防抖写盘的(拖滑块时每 400ms 才落一次),
     /// 所以退出时必须强制 flush 一次,否则最后一次调整可能丢。
     func applicationWillTerminate(_ notification: Notification) {
+        LocalLLMTranslator.shutdownReviewServer()
         MainActor.assumeIsolated {
-            AppModel.shared.styleStore.flush()
+            let model = AppModel.shared
+            model.styleStore.flush()
+            // 退出时收尾采集与会议：停源、写停止标记、关 WAV（放在删临时流水之前）
+            if model.isRunning { model.pipeline.session.stop(reason: "应用退出") }
         }
         // 字幕流水只属于本次会话:正常退出就删掉,和"关闭后不保留"对齐。
         SubtitleLog.shared.endSession()
@@ -102,6 +106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             i += 1
         }
 
-        TranslationEngine.writeLog("menu: 应用菜单 = \(appMenu.items.map { $0.isSeparatorItem ? "---" : $0.title })")
+        Log.write("menu: 应用菜单 = \(appMenu.items.map { $0.isSeparatorItem ? "---" : $0.title })")
     }
 }

@@ -46,6 +46,20 @@ extension SettingsView {
             }
 
             Section {
+                Toggle("抗干扰（回声门 + 文本去重 + 朗读窗口保护）", isOn: $model.settings.echoGuardOn)
+                Toggle("macOS 语音处理（AEC/降噪，默认关）", isOn: $model.settings.voiceProcessingOn)
+                if let note = model.captureSnapshot.voiceProcessingNote {
+                    Text("语音处理不可用，已降级为软件防回声：\(note)")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
+            } header: {
+                Text("采集与抗干扰")
+            } footer: {
+                Text("采集来源（电脑内部 / 外部）、双源识别方式与会议模式在主窗口「采集」栏设置；监听中先点「暂停」才能改。")
+            }
+
+            Section {
                 Picker("音色", selection: $speech.voiceID) {
                     Text("自动（推荐）").tag("")
                     ForEach(SpeechOutput.voices(for: model.targetLocale)) { v in
@@ -72,7 +86,7 @@ extension SettingsView {
             } header: {
                 Text("语音")
             } footer: {
-                Text("兜底机翻（本地 / 在线）与语言包设置已移到「模型」页。")
+                Text("兜底机翻（本地 / 在线）与语言包设置已移到「模型」页。外部采集开着时，朗读期间会暂时压低麦克风，防重复收声。")
             }
         }
         .formStyle(.grouped)

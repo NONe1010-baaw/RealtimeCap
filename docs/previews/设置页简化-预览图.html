@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #141414; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    color: #ececec; padding: 44px 48px 40px;
+    display: flex; gap: 34px; align-items: flex-start;
+    -webkit-font-smoothing: antialiased;
+  }
+  .win {
+    width: 680px; background: #1e1e1e; border-radius: 14px;
+    border: 1px solid #333; overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,.55);
+  }
+  .titlebar {
+    height: 46px; display: flex; align-items: center; padding: 0 16px; gap: 8px;
+    border-bottom: 1px solid #2c2c2c;
+  }
+  .lights { display: flex; gap: 7px; margin-right: 12px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .l1 { background: #ff5f57; } .l2 { background: #febc2e; } .l3 { background: #28c840; }
+  .win-title { font-size: 13.5px; font-weight: 600; color: #e8e8e8; margin-right: 14px; }
+  /* 自绘分段（无 Liquid Glass）：纯色胶囊 + 描边 */
+  .tabs { display: flex; gap: 3px; background: #2b2b2d; border: 1px solid #3d3d40; border-radius: 10px; padding: 3px; }
+  .tab { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #a9a9ad; padding: 4px 12px; border-radius: 7px; }
+  .tab.on { background: #4a4a4f; color: #fff; font-weight: 600; }
+  .pane { padding: 18px 18px 22px; }
+  .sec-head { font-size: 12px; color: #9a9a9f; padding: 16px 4px 6px; display: flex; justify-content: space-between; align-items: center; }
+  .sec-head:first-child { padding-top: 0; }
+  .card { background: #262628; border: 1px solid #353537; border-radius: 11px; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 42px; padding: 6px 14px; gap: 16px;
+  }
+  .row + .row { border-top: 1px solid #313133; }
+  .row .k { font-size: 13px; color: #ececec; white-space: nowrap; }
+  .row .k.dim { color: #77777c; }
+  .row .v { font-size: 12.5px; color: #a3a3a8; }
+  .foot { font-size: 11.5px; color: #8a8a8f; padding: 8px 4px 0; line-height: 1.5; }
+  .row.indent .k { padding-left: 12px; }
+  /* controls */
+  .sw { width: 36px; height: 21px; border-radius: 11px; background: #4b4b4f; position: relative; flex: none; }
+  .sw.on { background: #0a84ff; }
+  .sw::after { content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .sw.on::after { left: 16.5px; }
+  .sl { display: flex; align-items: center; gap: 10px; flex: 1; max-width: 330px; }
+  .sl .track { position: relative; height: 4px; border-radius: 2px; background: #4d4d52; flex: 1; }
+  .sl .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #0a84ff; }
+  .sl .knob { position: absolute; top: 50%; width: 15px; height: 15px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .val { font-size: 12.5px; color: #a3a3a8; width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+  .seg { display: flex; gap: 2px; background: #3a3a3e; border-radius: 8px; padding: 2px; }
+  .seg span { font-size: 12.5px; padding: 4px 12px; border-radius: 6px; color: #d6d6da; }
+  .seg span.on { background: #0a84ff; color: #fff; font-weight: 600; }
+  .menu { font-size: 12.5px; color: #ececec; background: #3a3a3e; border-radius: 7px; padding: 5px 10px; }
+  .swatch { width: 46px; height: 24px; border-radius: 6px; border: 1px solid #55555a; }
+  .btn { font-size: 12.5px; color: #ececec; background: #3a3a3e; border: 1px solid #4a4a4e; border-radius: 7px; padding: 5px 13px; }
+  .grid9 { display: grid; grid-template-columns: repeat(3, 26px); grid-template-rows: repeat(3, 18px); gap: 4px; }
+  .grid9 i { display: block; border-radius: 4px; background: #3d3d41; }
+  .grid9 i.on { background: #0a84ff; }
+  .dots { display: flex; gap: 14px; align-items: center; font-size: 12.5px; color: #c9c9cd; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #30d158; margin-right: 5px; vertical-align: 1px; }
+  .disclosure { color: #9a9a9f; font-size: 11px; }
+  .badge { font-size: 10.5px; color: #8a8a8f; border: 1px dashed #4a4a4e; border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+  .mock-tag { text-align:center; font-size: 11px; color:#6f6f74; margin-top: 8px; }
+  .ph { height: 42px; display: flex; align-items: center; padding: 0 14px; color: #6f6f74; font-size: 12px; font-style: italic; }
+</style>
+</head>
+<body>
+
+<!-- 通用 -->
+<div>
+  <div class="win">
+    <div class="titlebar">
+      <div class="lights"><i class="l1"></i><i class="l2"></i><i class="l3"></i></div>
+      <div class="win-title">设置</div>
+      <div class="tabs">
+        <div class="tab on">通用</div>
+        <div class="tab">字幕</div>
+        <div class="tab">模型</div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="sec-head"><span>状态</span></div>
+      <div class="card">
+        <div class="row">
+          <div class="dots">
+            <span><i class="dot"></i>系统音频</span>
+            <span><i class="dot"></i>语音识别</span>
+            <span><i class="dot"></i>翻译</span>
+          </div>
+          <span class="btn" style="opacity:.45">打开系统设置<span style="font-size:10px;color:#8a8a8f"> 仅缺权限时出现</span></span>
+        </div>
+      </div>
+
+      <div class="sec-head"><span>快速开关</span></div>
+      <div class="card">
+        <div class="row"><span class="k">字幕</span><span class="sw on"></span></div>
+        <div class="row"><span class="k">语音</span><span class="sw"></span></div>
+      </div>
+
+      <div class="sec-head"><span>语音</span></div>
+      <div class="card">
+        <div class="row"><span class="k">音色</span><span class="menu">自动（推荐） ⌄</span></div>
+        <div class="row"><span class="k">语速</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:72%"></span><span class="knob" style="left:72%"></span></span><span class="val">0.61</span></span>
+        </div>
+        <div class="row"><span class="k">音量</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:42%"></span><span class="knob" style="left:42%"></span></span><span class="val">42%</span></span>
+        </div>
+        <div class="row"><span class="k"></span><span><span class="btn">试听</span></span></div>
+      </div>
+
+      <div class="sec-head"><span>高级 <span class="disclosure">▸ 默认收起</span></span></div>
+      <div class="card">
+        <div class="row"><span class="k">翻译方式</span><span class="seg"><span class="on">本地</span><span>在线</span></span></div>
+        <div class="row"><span class="k">兜底机翻语言包</span><span class="v">英语(美国) → 中文(简体) · 已就绪</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="mock-tag">① 通用（并入语音；状态压一行；翻译方式/语言包收进高级）</div>
+</div>
+
+<!-- 字幕 -->
+<div>
+  <div class="win">
+    <div class="titlebar">
+      <div class="lights"><i class="l1"></i><i class="l2"></i><i class="l3"></i></div>
+      <div class="win-title">设置</div>
+      <div class="tabs">
+        <div class="tab">通用</div>
+        <div class="tab on">字幕</div>
+        <div class="tab">模型</div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="card">
+        <div class="row"><span class="k">显示译文</span><span class="sw on"></span></div>
+        <div class="row"><span class="k">显示原文</span><span class="sw on"></span></div>
+      </div>
+
+      <div class="sec-head"><span>外观与字体</span></div>
+      <div class="card">
+        <div class="row"><span class="k">背景类型</span><span class="seg"><span class="on">毛玻璃</span><span>纯色</span><span>无背景</span></span></div>
+        <div class="row"><span class="k">背景不透明度</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:100%"></span><span class="knob" style="left:100%"></span></span><span class="val">100%</span></span></div>
+        <div class="row"><span class="k">模糊强度</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:25%"></span><span class="knob" style="left:25%"></span></span><span class="val">25%</span></span></div>
+        <div class="row"><span class="k">背景颜色</span><span class="swatch" style="background:#000"></span></div>
+        <div class="row"><span class="k">译文颜色</span><span class="swatch" style="background:#fff"></span></div>
+        <div class="row"><span class="k">原文颜色</span><span class="swatch" style="background:#b9c2d0"></span></div>
+        <div class="row"><span class="k">圆角</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:26%"></span><span class="knob" style="left:26%"></span></span><span class="val">10</span></span></div>
+        <div class="row"><span class="k">字体</span><span class="menu">系统字体 ⌄</span></div>
+        <div class="row"><span class="k">字重</span><span class="menu">常规 ⌄</span></div>
+        <div class="row"><span class="k">字号</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:52%"></span><span class="knob" style="left:52%"></span></span><span class="val">26</span></span></div>
+        <div class="row"><span class="k">行距</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:40%"></span><span class="knob" style="left:40%"></span></span><span class="val">4</span></span></div>
+      </div>
+
+      <div class="sec-head"><span>停留与切换</span></div>
+      <div class="card">
+        <div class="row"><span class="k">消失时间</span><span class="seg"><span class="on">自动</span><span>固定</span></span></div>
+        <div class="row"><span class="k">切换方式</span><span class="seg"><span>直接切换</span><span class="on">交叉淡化</span></span></div>
+        <div class="row"><span class="k">过渡时长</span>
+          <span class="sl"><span class="track"><span class="fill" style="width:30%"></span><span class="knob" style="left:30%"></span></span><span class="val">0.30 s</span></span></div>
+      </div>
+      <div class="foot">交叉淡化：换句时新块原地淡入、老块原地淡出，只变透明度，块不移动。</div>
+
+      <div class="sec-head"><span>浮层位置与行为</span></div>
+      <div class="card">
+        <div class="row"><span class="k">锚点</span>
+          <span class="grid9"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></span></div>
+        <div class="row"><span class="k">自动字幕宽度</span><span class="sw on"></span></div>
+        <div class="row"><span class="k dim">最大宽度</span>
+          <span class="sl" style="opacity:.4"><span class="track"><span class="fill" style="width:78%"></span><span class="knob" style="left:78%"></span></span><span class="val">78%</span></span></div>
+        <div class="row"><span class="k">鼠标穿透</span><span class="sw on"></span></div>
+        <div class="row"><span class="k">始终置于最前</span><span class="sw"></span></div>
+        <div class="row"><span class="k">覆盖菜单栏与 Dock</span><span class="sw"></span></div>
+        <div class="row"><span class="k">位置微调 <span class="disclosure">▸</span></span><span class="v">格内水平 54% · 垂直 0%</span></div>
+        <div class="row"><span class="k"></span><span class="btn">预览浮层</span></div>
+      </div>
+      <div class="sec-head"><span>样式预设 <span class="disclosure">▸ 默认收起</span></span></div>
+    </div>
+  </div>
+  <div class="mock-tag">② 字幕（毛玻璃 4 滑块 → 1 个「模糊强度」；字重改档位；微调/预设收起）</div>
+</div>
+
+<!-- 模型（原样） -->
+<div>
+  <div class="win">
+    <div class="titlebar">
+      <div class="lights"><i class="l1"></i><i class="l2"></i><i class="l3"></i></div>
+      <div class="win-title">设置</div>
+      <div class="tabs">
+        <div class="tab">通用</div>
+        <div class="tab">字幕</div>
+        <div class="tab on">模型</div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="sec-head"><span>运行模式</span></div>
+      <div class="card">
+        <div class="row"><span class="k">运行模式</span><span class="menu">自动兜底 ⌄</span></div>
+        <div class="row"><span class="k">识别模型</span><span class="menu">Qwen3-ASR 0.6B ⌄</span></div>
+        <div class="row"><span class="k">翻译模型</span><span class="menu">Qwen3.5 0.8B ⌄</span></div>
+      </div>
+      <div class="sec-head"><span>模型文件与语言包 <span class="disclosure">内容沿用现有</span></span></div>
+      <div class="card">
+        <div class="ph">识别模型 · 已就绪 ✓</div>
+        <div class="ph" style="border-top:1px solid #313133">翻译模型 · 已就绪 ✓</div>
+        <div class="ph" style="border-top:1px solid #313133">系统语音资产 / 兜底机翻语言包 …</div>
+      </div>
+      <div class="foot">模型页内容保持现状，本次不重排。</div>
+    </div>
+  </div>
+  <div class="mock-tag">③ 模型（原样保留）</div>
+</div>
+
+</body>
+</html>

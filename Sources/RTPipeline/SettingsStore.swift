@@ -25,6 +25,11 @@ public final class SettingsStore: ObservableObject {
     public var onAlwaysOnTopChange: ((Bool) -> Void)?
     public var onTranslationModeChange: (() -> Void)?
     public var onRoutingChange: (() -> Void)?
+    /// 暂停期间修改采集/会议开关时通知会话写日志与会议记录标记（参数：控件名、新值文案）。
+    public var onCaptureSettingChange: ((String, String) -> Void)?
+    /// 监听中（未暂停）由 SessionController 置 true：采集条四个设置拒绝修改（UI 也禁用）。
+    @Published public var captureLocked = false
+    private var revertingCapture = false
 
     /// 语言选择持久化,下次启动沿用
     @Published public var sourceLocale: String {
@@ -120,6 +125,92 @@ public final class SettingsStore: ObservableObject {
         }
     }
 
+
+    // MARK: 采集来源与会议模式（2026-12-28）
+
+    /// 电脑内部采集（默认开，保持老用户行为不变）
+    @Published public var captureSystemOn: Bool {
+        didSet {
+            if captureLocked {
+                if !revertingCapture {
+                    revertingCapture = true; captureSystemOn = oldValue; revertingCapture = false
+                }
+                return
+            }
+            guard oldValue != captureSystemOn else { return }
+            defaults.set(captureSystemOn, forKey: "captureSystemOn")
+            Log.write("capture: 电脑内部 → \(captureSystemOn ? "开" : "关")")
+            onCaptureSettingChange?("电脑内部", captureSystemOn ? "开" : "关")
+        }
+    }
+
+    /// 外部采集（麦克风，默认关）
+    @Published public var captureMicOn: Bool {
+        didSet {
+            if captureLocked {
+                if !revertingCapture {
+                    revertingCapture = true; captureMicOn = oldValue; revertingCapture = false
+                }
+                return
+            }
+            guard oldValue != captureMicOn else { return }
+            defaults.set(captureMicOn, forKey: "captureMicOn")
+            Log.write("capture: 外部 → \(captureMicOn ? "开" : "关")")
+            onCaptureSettingChange?("外部", captureMicOn ? "开" : "关")
+        }
+    }
+
+    /// 会议模式（保留录音与记录，默认关）
+    @Published public var meetingModeOn: Bool {
+        didSet {
+            if captureLocked {
+                if !revertingCapture {
+                    revertingCapture = true; meetingModeOn = oldValue; revertingCapture = false
+                }
+                return
+            }
+            guard oldValue != meetingModeOn else { return }
+            defaults.set(meetingModeOn, forKey: "meetingModeOn")
+            Log.write("capture: 会议模式 → \(meetingModeOn ? "开" : "关")")
+            onCaptureSettingChange?("会议模式", meetingModeOn ? "开" : "关")
+        }
+    }
+
+    /// 双源识别方式（两路同时开时有意义）
+    @Published public var dualCaptureMode: DualCaptureMode {
+        didSet {
+            if captureLocked {
+                if !revertingCapture {
+                    revertingCapture = true; dualCaptureMode = oldValue; revertingCapture = false
+                }
+                return
+            }
+            guard oldValue != dualCaptureMode else { return }
+            defaults.set(dualCaptureMode.rawValue, forKey: "dualCaptureMode")
+            Log.write("capture: 双源识别 → \(dualCaptureMode.label)")
+            onCaptureSettingChange?("双源识别", dualCaptureMode.label)
+        }
+    }
+
+    /// 抗干扰（回声门 + 文本去重 + 朗读窗口保护；默认开）
+    @Published public var echoGuardOn: Bool {
+        didSet {
+            guard oldValue != echoGuardOn else { return }
+            defaults.set(echoGuardOn, forKey: "echoGuardOn")
+            Log.write("capture: 抗干扰 → \(echoGuardOn ? "开" : "关")")
+        }
+    }
+
+    /// macOS AVAudioEngine 语音处理（AEC/降噪/AGC）。A-P0-1.7：本机 5ch/7ch 格式可能不稳定，
+    /// 默认关闭、稳定优先；手动打开后若 10 秒内反复失败会自动降级为软件抗干扰并写日志。
+    @Published public var voiceProcessingOn: Bool {
+        didSet {
+            guard oldValue != voiceProcessingOn else { return }
+            defaults.set(voiceProcessingOn, forKey: "voiceProcessingOn")
+            Log.write("capture: macOS 语音处理 → \(voiceProcessingOn ? "开" : "关")")
+        }
+    }
+
     /// 端侧模型的自动/手动管理。
     @Published public var autoInstallModels: Bool {
         didSet { defaults.set(autoInstallModels, forKey: "autoInstallModels") }
@@ -140,6 +231,13 @@ public final class SettingsStore: ObservableObject {
         self.mtTransformerModel = c.mtTransformer
         self.fallbackThresholdMs = c.policy.thresholdMs
         self.autoInstallModels = (defaults.object(forKey: "autoInstallModels") as? Bool) ?? true
+        self.captureSystemOn = (defaults.object(forKey: "captureSystemOn") as? Bool) ?? true
+        self.captureMicOn = (defaults.object(forKey: "captureMicOn") as? Bool) ?? false
+        self.meetingModeOn = (defaults.object(forKey: "meetingModeOn") as? Bool) ?? false
+        let dualRaw = defaults.string(forKey: "dualCaptureMode") ?? ""
+        self.dualCaptureMode = DualCaptureMode(rawValue: dualRaw) ?? .mix
+        self.echoGuardOn = (defaults.object(forKey: "echoGuardOn") as? Bool) ?? true
+        self.voiceProcessingOn = (defaults.object(forKey: "voiceProcessingOn") as? Bool) ?? false
     }
 
     public static func initialTranslationMode(_ d: UserDefaults = .standard) -> TranslationMode {

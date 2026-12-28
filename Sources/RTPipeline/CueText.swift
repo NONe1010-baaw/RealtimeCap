@@ -13,6 +13,11 @@ import RTStyle
 
 public enum CueText {
 
+    /// C：历史标记统一指纹（复用 RTModel.HistoryMark 的归一化 + SHA-256，确保全项目同口径）。
+    public static func historyFingerprint(_ s: String) -> String {
+        HistoryMark.fingerprint(s)
+    }
+
     public static func normalizedForCompare(_ s: String) -> String {
         s.unicodeScalars.filter { !CharacterSet.punctuationCharacters.contains($0)
             && !CharacterSet.whitespacesAndNewlines.contains($0) }

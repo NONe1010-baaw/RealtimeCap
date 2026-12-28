@@ -21,7 +21,7 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.asrTransformerModel, .qwen3_0_6b)
         XCTAssertEqual(store.asrFallbackModel, .senseVoice)
         XCTAssertEqual(store.mtTransformerModel, .qwen3_0_8b)
-        XCTAssertEqual(store.fallbackThresholdMs, 1500)
+        XCTAssertEqual(store.fallbackThresholdMs, 1800)
         XCTAssertTrue(store.autoInstallModels)
         XCTAssertTrue(store.canSwapLanguages)
     }
@@ -102,19 +102,19 @@ final class SettingsStoreTests: XCTestCase {
         store.asrTransformerModel = .qwen3_1_7b
         store.asrFallbackModel = .zipformer
         store.mtTransformerModel = .qwen3_4b
-        store.fallbackThresholdMs = 1800
+        store.fallbackThresholdMs = 1900
         XCTAssertEqual(routingChanges, 5)
         XCTAssertEqual(defaults.string(forKey: ModelRoutingConfig.Keys.runMode), "transformer")
         XCTAssertEqual(defaults.string(forKey: ModelRoutingConfig.Keys.asrTransformer), "qwen3-asr-1.7b")
         XCTAssertEqual(defaults.string(forKey: ModelRoutingConfig.Keys.asrFallback), "zipformer")
         XCTAssertEqual(defaults.string(forKey: ModelRoutingConfig.Keys.mtTransformer), "qwen3.5-4b")
-        XCTAssertEqual(defaults.double(forKey: ModelRoutingConfig.Keys.thresholdMs), 1800)
+        XCTAssertEqual(defaults.double(forKey: ModelRoutingConfig.Keys.thresholdMs), 1900)
 
         store.runMode = .transformer
         store.asrTransformerModel = .qwen3_1_7b
         store.asrFallbackModel = .zipformer
         store.mtTransformerModel = .qwen3_4b
-        store.fallbackThresholdMs = 1800
+        store.fallbackThresholdMs = 1900
         XCTAssertEqual(routingChanges, 5)
 
         // 重新初始化应读回同一套设置
@@ -130,7 +130,7 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.asrTransformerModel, .qwen3_1_7b)
         XCTAssertEqual(reloaded.asrFallbackModel, .zipformer)
         XCTAssertEqual(reloaded.mtTransformerModel, .qwen3_4b)
-        XCTAssertEqual(reloaded.fallbackThresholdMs, 1800)
+        XCTAssertEqual(reloaded.fallbackThresholdMs, 1900)
     }
 
     func testRoutingPersistPreservesNonUIFields() {

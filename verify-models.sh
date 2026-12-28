@@ -60,6 +60,21 @@ func collect(_ wantWindow: String, _ wantLabel: String) -> [Hit] {
             let v = attr(e, kAXValueAttribute).map { "\($0)" } ?? "-"
             hits.append(Hit(el: e, role: role, value: v))
         }
+        if w == wantWindow, let kids = attr(e, kAXChildrenAttribute) as? [AXUIElement] {
+            // macOS 27 的 SwiftUI Toggle：文字是同行的 AXStaticText(value)，开关是空标签的 AXCheckBox。
+            let hasLabel = kids.contains { k in
+                (attr(k, kAXRoleAttribute) as? String ?? "") == "AXStaticText"
+                    && (attr(k, kAXValueAttribute) as? String ?? "") == wantLabel
+            }
+            if hasLabel, let ctl = kids.first(where: { k in
+                let r = attr(k, kAXRoleAttribute) as? String ?? ""
+                return r == "AXCheckBox" || r == "AXButton"
+            }) {
+                let r = attr(ctl, kAXRoleAttribute) as? String ?? ""
+                let v = attr(ctl, kAXValueAttribute).map { "\($0)" } ?? "-"
+                hits.append(Hit(el: ctl, role: r, value: v))
+            }
+        }
         if let kids = attr(e, kAXChildrenAttribute) as? [AXUIElement] {
             for k in kids { walk(k, depth + 1, w) }
         }
@@ -164,7 +179,7 @@ check "A3 磁盘上识别包数量没变" "$ASSETS_BEFORE" "$ASSETS_AFTER"
 
 # ---------- B 设置页那颗开关 ----------
 say ""
-say "== B 设置页「自动安装模型」= 同一份存储 =="
+say "== B 设置页「自动安装系统语音资产」= 同一份存储 =="
 LOCKED=$(ax locked 2>/dev/null)
 if [ "$LOCKED" = "1" ]; then
   say "  [SKIP] 屏幕已锁:锁屏时 AX 把窗口报成 AXApplication、size 报非法参数,"
@@ -174,31 +189,34 @@ cleanup
 defaults delete "$DOMAIN" RTCAP_MODELPOLICY 2>/dev/null
 setkey autoInstallModels false
 setkey RTCAP_OPENSETTINGS true
+# 「自动安装系统语音资产」开关只在「兜底识别 = 系统 SpeechTranscriber」时出现。
+defaults write "$DOMAIN" asrFallbackModel -string system
+defaults write "$DOMAIN" runMode -string fallback_only
 # 设置窗口按分段(通用 / 字幕 / 语音 / 模型)切换,模型相关控件在「模型」段。
 defaults write "$DOMAIN" settingsPane -string models
 : > "$LOG"
 open "$APP"
 for _ in $(seq 1 25); do
-  ax value 设置 自动安装模型 >/dev/null 2>&1 && break
+  ax value 设置 自动安装系统语音资产 >/dev/null 2>&1 && break
   sleep 1
 done
-if ax value 设置 自动安装模型 | grep -q not-found; then
+if ax value 设置 自动安装系统语音资产 | grep -q not-found; then
   say ""
-  say "找不到「自动安装模型」开关。若界面明明开着,多半是没给终端/WorkBuddy"
+  say "找不到「自动安装系统语音资产」开关。若界面明明开着,多半是没给终端/WorkBuddy"
   say "「辅助功能」权限。当前无障碍树:"
   ax dump | head -40
   exit 1
 fi
 check "B1 存储 autoInstallModels" 0 "$(value autoInstallModels)"
-check "B2 设置页开关回显" 0 "$(ax value 设置 自动安装模型)"
+check "B2 设置页开关回显" 0 "$(ax value 设置 自动安装系统语音资产)"
 
-ax press 设置 自动安装模型 >/dev/null; sleep 1
+ax press 设置 自动安装系统语音资产 >/dev/null; sleep 1
 check "B3 按一下 → 存储" 1 "$(value autoInstallModels)"
-check "B4 按一下 → 开关自身" 1 "$(ax value 设置 自动安装模型)"
+check "B4 按一下 → 开关自身" 1 "$(ax value 设置 自动安装系统语音资产)"
 
-ax press 设置 自动安装模型 >/dev/null; sleep 1
+ax press 设置 自动安装系统语音资产 >/dev/null; sleep 1
 check "B5 再按 → 存储" 0 "$(value autoInstallModels)"
-check "B6 再按 → 开关自身" 0 "$(ax value 设置 自动安装模型)"
+check "B6 再按 → 开关自身" 0 "$(ax value 设置 自动安装系统语音资产)"
 fi
 
 # ---------- C 缺模型时有可点的下载按钮 ----------
@@ -215,13 +233,13 @@ defaults write "$DOMAIN" settingsPane -string models
 : > "$LOG"
 open "$APP"
 for _ in $(seq 1 25); do
-  ax exists 设置 下载识别模型 >/dev/null 2>&1 && break
+  ax exists 设置 下载系统语音资产 >/dev/null 2>&1 && break
   sleep 1
 done
-if [ "$(ax exists 设置 下载识别模型)" = "found" ]; then
+if [ "$(ax exists 设置 下载系统语音资产)" = "found" ]; then
   say "  [PASS] C1 语音识别那一行有「下载」按钮"
 else
-  say "  [FAIL] C1 找不到「下载识别模型」按钮"; ax dump | grep -i "下载\|模型" | head -20; FAILED=1
+  say "  [FAIL] C1 找不到「下载系统语音资产」按钮"; ax dump | grep -i "下载\|模型" | head -20; FAILED=1
 fi
 fi
 

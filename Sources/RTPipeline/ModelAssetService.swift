@@ -29,7 +29,7 @@ public final class ModelAssetService: ObservableObject {
     /// 本地模型体检结论(识别语言是否真的可用 + 翻译语言对是否就绪)
     @Published public private(set) var offlineCheck = ""
     @Published public private(set) var offlineChecking = false
-    /// 本机模型文件清单（`识别模型/`、`翻译模型/` 两个目录只读扫描）——模型页「模型文件」区用。
+    /// 本机模型文件清单（`models/asr`、`models/mt` 两个目录只读扫描）——模型页「模型文件」区用。
     @Published public private(set) var localModelFiles: [LocalModelFile] = []
     @Published public var translationConfig: TranslationSession.Configuration?
 

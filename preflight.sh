@@ -42,6 +42,16 @@ if ! ./scripts/check-imports.sh; then
 fi
 echo
 
+echo "-- ASR 断句/静音门控 Python 单测 --"
+if ( cd "$(dirname "$0")" && PYTHONPATH=Resources python3 -m unittest Tests/Python/test_asr_sentence_cutter.py Tests/Python/test_repeat_utterance.py > /tmp/preflight-python.log 2>&1 ); then
+  echo "  [PASS] $(grep -E 'Ran [0-9]+ tests' /tmp/preflight-python.log | tail -1)"
+else
+  echo "  [FAIL] Python 单测失败，见 /tmp/preflight-python.log"
+  tail -20 /tmp/preflight-python.log
+  exit 1
+fi
+echo
+
 PASS=0; FAIL=0; FAILED_LIST=()
 printf "%-22s %-6s %-6s %-6s %s\n" "脚本" "结果" "通过" "失败" "耗时"
 for s in "${LIST[@]}"; do

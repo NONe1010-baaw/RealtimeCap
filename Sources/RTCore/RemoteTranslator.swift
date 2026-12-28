@@ -46,6 +46,7 @@ public actor RemoteTranslator {
         case http(Int, String)
         case network(String)
         case timeout(String)
+        case consentRequired
 
         public var description: String {
             switch self {
@@ -54,6 +55,8 @@ public actor RemoteTranslator {
             case .http(let c, let b): return "\(b) HTTP \(c)"
             case .network(let m): return "网络错误: \(m)"
             case .timeout(let m): return "翻译超时: \(m)"
+            case .consentRequired:
+                return "在线翻译需先确认：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）"
             }
         }
     }
@@ -102,9 +105,9 @@ public actor RemoteTranslator {
         cfg.timeoutIntervalForResource = 8
         // 复用连接:首次 TLS 握手 ~200ms,热连接只有 ~100ms
         cfg.httpMaximumConnectionsPerHost = 4
-        // 实测(macOS 27 URLSession):MyMemory 用 TLS 1.3 握手要 2.3s(整个首次请求 3.1s),
-        // 上限锁到 TLS 1.2 后首次请求 1.2s。三个免费接口都不涉及敏感数据,值得换这个延迟。
-        cfg.tlsMaximumSupportedProtocolVersion = .TLSv12
+        // B-5：移除不必要的 TLS 1.2 上限，让 URLSession 按系统默认协商最高可用版本（TLS 1.3）。
+        // 旧版本为省首次握手约 1s 锁过 TLS 1.2；在线翻译可能传对白文本，安全边界优先。
+        _ = cfg
         self.session = URLSession(configuration: cfg)
 
         self.source = RemoteTranslator.normalize(sourceLocale)
@@ -128,6 +131,7 @@ public actor RemoteTranslator {
     /// 拿到第一个健康结果就收工(不等慢的/挂掉的后端到超时)——
     /// 本机网络下腾讯连 TCP 都不通,等它超时会白白拖慢点「开始」后的启动。
     public func probe() async throws -> ProbeResult {
+        guard OnlineTranslationConsent.isGranted else { throw TranslateError.consentRequired }
         struct One: Sendable { let backend: Backend; let ms: Double?; let err: String?; let isTimeout: Bool }
 
         let timeout = probeCount == 0 ? Self.probeTimeoutFirst : Self.probeTimeout
@@ -191,6 +195,8 @@ public actor RemoteTranslator {
     }
 
     public func translate(_ text: String) async throws -> Outcome {
+        // B-5 数据出口层：未同意前不把任何识别文本（甚至缓存查询）发往在线服务
+        guard OnlineTranslationConsent.isGranted else { throw TranslateError.consentRequired }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return Outcome(targetText: "", elapsed: 0, backend: "缓存", backendLatencyMs: 0)
@@ -343,15 +349,9 @@ public actor RemoteTranslator {
         health[b] = h
     }
 
-    /// RTCore 不依赖 RTCapApp,这里自己写一行日志(同 /tmp/rtcap.log 格式)。
+    /// 统一走 RTCore.Log（遵守 RTCAP_LOG_PATH 覆盖 + 0600 私有权限，与主日志同一份）。
     private nonisolated func trace(_ s: String) {
-        let line = "[\(Date().formatted(date: .omitted, time: .standard))] \(s)\n"
-        let url = URL(fileURLWithPath: "/tmp/rtcap.log")
-        if let h = try? FileHandle(forWritingTo: url) {
-            h.seekToEndOfFile()
-            h.write(line.data(using: .utf8)!)
-            try? h.close()
-        }
+        Log.write(s)
     }
 
     /// 给单次调用套一个超时:超时抛 TranslateError.timeout。
@@ -426,13 +426,16 @@ public actor RemoteTranslator {
     // MARK: 有道(备份)
 
     private func youdao(_ text: String) async throws -> String {
-        var comps = URLComponents(string: "https://aidemo.youdao.com/trans")!
+        guard var comps = URLComponents(string: "https://aidemo.youdao.com/trans") else {
+            throw TranslateError.network("有道接口地址无效")
+        }
         comps.queryItems = [
             URLQueryItem(name: "q", value: text),
             URLQueryItem(name: "from", value: source == "zh" ? "zh-CHS" : source),
             URLQueryItem(name: "to", value: target == "zh" ? "zh-CHS" : target)
         ]
-        var req = URLRequest(url: comps.url!)
+        guard let url = comps.url else { throw TranslateError.network("有道请求 URL 无效") }
+        var req = URLRequest(url: url)
         req.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
 
         let (data, _) = try await send(req, backend: Backend.youdao.rawValue)
@@ -450,12 +453,15 @@ public actor RemoteTranslator {
     // MARK: MyMemory(最后兜底)
 
     private func myMemory(_ text: String) async throws -> String {
-        var comps = URLComponents(string: "https://api.mymemory.translated.net/get")!
+        guard var comps = URLComponents(string: "https://api.mymemory.translated.net/get") else {
+            throw TranslateError.network("MyMemory 接口地址无效")
+        }
         comps.queryItems = [
             URLQueryItem(name: "q", value: text),
             URLQueryItem(name: "langpair", value: "\(source)|\(target == "zh" ? "zh-CN" : target)")
         ]
-        var req = URLRequest(url: comps.url!)
+        guard let url = comps.url else { throw TranslateError.network("MyMemory 请求 URL 无效") }
+        var req = URLRequest(url: url)
         req.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
 
         let (data, _) = try await send(req, backend: Backend.myMemory.rawValue)

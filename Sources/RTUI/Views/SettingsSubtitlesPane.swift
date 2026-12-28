@@ -22,7 +22,7 @@ extension SettingsView {
 
             Section("外观") {
                 backgroundRows
-                Text("字号、行距、字重、字体、文字颜色随屏幕与背景自动决定（不可调）。「模糊强度」仅毛玻璃可用；选无背景时文字自动加黑色描边。")
+                Text("字号、行距、字重、字体、文字颜色随屏幕与背景自动决定（不可调）。「模糊强度」仅毛玻璃可用；液态玻璃的「背景不透明度」调节玻璃底色浓度（0.2 完全清透 / 1.0 微烟色）；选无背景时文字自动加黑色描边。")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

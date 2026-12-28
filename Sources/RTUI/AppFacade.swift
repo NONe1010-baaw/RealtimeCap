@@ -46,6 +46,13 @@ public protocol AppFacade: ObservableObject {
 
     // 运行状态（只读）
     var isRunning: Bool { get }
+    var isPaused: Bool { get }
+    var echoSuppressed: Bool { get }
+    var lastMeetingFolder: URL? { get }
+    var captureSnapshot: CaptureStatusSnapshot { get }
+    var currentOrigin: CaptureSourceTag? { get }
+    var previousOrigin: CaptureSourceTag? { get }
+    var laneCaptions: [CaptureSourceTag: LaneCaption] { get }
     var status: String { get }
     var errorText: String? { get }
     var asrIssue: String? { get }
@@ -68,12 +75,16 @@ public protocol AppFacade: ObservableObject {
     // 命令
     func start()
     func stop(reason: String)
+    func pause()
+    func resume()
+    func openMeetingFolder()
     func retryASR()
     func openNetworkSettings()
     func clearHistory()
     @discardableResult func swapLanguages() -> Bool
     func previewOverlay(seconds: Double)
     func refreshTranslationConfig()
+    func applyTranslationMode()
     func checkPairStatus() async
     func refreshOfflineInfo()
     func refreshLocalModelFiles()

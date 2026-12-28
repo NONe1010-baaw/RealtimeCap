@@ -5,17 +5,19 @@ import Foundation
 
 // MARK: - 路径解析
 
-/// 模型 / 运行时路径。模型都在 实时翻译-交接包/{识别模型,翻译模型}，
+/// 模型 / 运行时路径。仓库根下 `models/asr`（识别模型）、`models/mt`（翻译模型）；
+/// 兼容旧布局（根目录 `识别模型/`、`翻译模型/`）和离线包内嵌在 App Resources 下的同构目录。
 /// 运行时（Python venv、llama-server）在 ~/LocalEngines。
 /// 支持用环境变量 / UserDefaults 覆盖（见各函数注释）。
 public enum RuntimePaths {
-    /// 实时翻译-交接包 根目录（下面有 识别模型/、翻译模型/）。
-    /// 查找顺序：环境变量 RTCAP_ASSETS_DIR → UserDefaults assetsDir → 从 App bundle 往上找 → 桌面默认路径。
+    /// 模型目录基准（下面有 `models/asr` 或旧布局的 `识别模型/`）。
+    /// 查找顺序：环境变量 RTCAP_ASSETS_DIR → UserDefaults assetsDir → App bundle 内嵌 → 从 App bundle 往上找仓库根 → 桌面默认路径。
     public static func assetsRoot() -> URL? {
-        let fm = FileManager.default
         var candidates: [String] = []
         if let e = ProcessInfo.processInfo.environment["RTCAP_ASSETS_DIR"], !e.isEmpty { candidates.append(e) }
         if let d = UserDefaults.standard.string(forKey: "assetsDir"), !d.isEmpty { candidates.append(d) }
+        // 离线完整包：模型随 App 打包在 Contents/Resources/models/{asr,mt}（或旧版 Contents/Resources/识别模型、翻译模型）
+        if let r = Bundle.main.resourceURL, hasAnyModelDir(in: r) { return r }
         var u = Bundle.main.bundleURL
         for _ in 0..<6 {
             candidates.append(u.path)
@@ -23,19 +25,39 @@ public enum RuntimePaths {
         }
         candidates.append(NSHomeDirectory() + "/Desktop/项目/实时翻译-交接包")
         for c in candidates {
-            if fm.fileExists(atPath: URL(fileURLWithPath: c).appendingPathComponent("识别模型").path) {
-                return URL(fileURLWithPath: c)
-            }
+            let base = URL(fileURLWithPath: c)
+            if hasAnyModelDir(in: base) { return base }
+        }
+        return nil
+    }
+
+    /// 新布局优先 `models/asr`、`models/mt`；兼容旧布局 `识别模型`、`翻译模型`。
+    private static let speechDirCandidates = ["models/asr", "识别模型"]
+    private static let translateDirCandidates = ["models/mt", "翻译模型"]
+
+    private static func hasAnyModelDir(in base: URL) -> Bool {
+        let fm = FileManager.default
+        return (speechDirCandidates + translateDirCandidates).contains {
+            fm.fileExists(atPath: base.appendingPathComponent($0).path)
+        }
+    }
+
+    private static func firstExistingDir(in base: URL, relativePaths: [String]) -> URL? {
+        let fm = FileManager.default
+        for rel in relativePaths where fm.fileExists(atPath: base.appendingPathComponent(rel).path) {
+            return base.appendingPathComponent(rel)
         }
         return nil
     }
 
     public static func speechModelsDir() -> URL? {
-        assetsRoot()?.appendingPathComponent("识别模型")
+        guard let root = assetsRoot() else { return nil }
+        return firstExistingDir(in: root, relativePaths: speechDirCandidates)
     }
 
     public static func translateModelsDir() -> URL? {
-        assetsRoot()?.appendingPathComponent("翻译模型")
+        guard let root = assetsRoot() else { return nil }
+        return firstExistingDir(in: root, relativePaths: translateDirCandidates)
     }
 
     /// 跑本地识别桥的 Python。默认 ~/LocalEngines/asr-test/venv/bin/python（带 mlx_qwen3_asr + sherpa_onnx）。
@@ -44,18 +66,25 @@ public enum RuntimePaths {
         var candidates: [String] = []
         if let e = ProcessInfo.processInfo.environment["RTCAP_PYTHON"], !e.isEmpty { candidates.append(e) }
         if let d = UserDefaults.standard.string(forKey: "pythonPath"), !d.isEmpty { candidates.append(d) }
+        // 离线完整包：内置 Python + mlx_qwen3_asr/sherpa_onnx 依赖
+        if let r = Bundle.main.resourceURL {
+            candidates.append(r.appendingPathComponent("Runtime/python/bin/python3.12").path)
+            candidates.append(r.appendingPathComponent("Runtime/python/bin/python3").path)
+        }
         candidates.append(NSHomeDirectory() + "/LocalEngines/asr-test/venv/bin/python")
         return candidates.first { fm.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
     }
 
     /// 识别桥脚本：App bundle 的 Resources/asr_bridge.py（build.sh 拷贝）。
-    /// 开发时（swift run 没打包）退回到源码里的 Resources/asr_bridge.py。
+    /// 开发时（swift run 没打包）退回到源码仓库的 Resources/asr_bridge.py。
     public static var bridgeURL: URL? {
         let fm = FileManager.default
         var candidates: [String] = []
         if let e = ProcessInfo.processInfo.environment["RTCAP_ASR_BRIDGE"], !e.isEmpty { candidates.append(e) }
         if let r = Bundle.main.resourceURL { candidates.append(r.appendingPathComponent("asr_bridge.py").path) }
         if let a = assetsRoot() {
+            candidates.append(a.appendingPathComponent("Resources/asr_bridge.py").path)
+            // 兼容旧交接包结构（GitHub项目/实时翻译/Resources/）
             candidates.append(a.appendingPathComponent("GitHub项目/实时翻译/Resources/asr_bridge.py").path)
         }
         return candidates.first { fm.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
@@ -66,6 +95,9 @@ public enum RuntimePaths {
         let fm = FileManager.default
         var candidates: [String] = []
         if let e = ProcessInfo.processInfo.environment["RTCAP_LLAMA_SERVER"], !e.isEmpty { candidates.append(e) }
+        if let r = Bundle.main.resourceURL {
+            candidates.append(r.appendingPathComponent("Runtime/llama-b13171/llama-server").path)
+        }
         candidates.append(NSHomeDirectory() + "/LocalEngines/llama-b13171/llama-server")
         return candidates.first { fm.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
     }

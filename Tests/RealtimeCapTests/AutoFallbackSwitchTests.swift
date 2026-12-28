@@ -11,8 +11,8 @@ final class AutoFallbackSwitchTests: XCTestCase {
 
     func testDefaultPolicyValues() {
         let p = FallbackPolicy.default
-        XCTAssertEqual(p.thresholdMs, 1500)
-        XCTAssertEqual(p.failStreak, 2)
+        XCTAssertEqual(p.thresholdMs, 1800)
+        XCTAssertEqual(p.failStreak, 3)
         XCTAssertEqual(p.recoverStreak, 3)
         XCTAssertEqual(p.trialIntervalSec, 15)
     }
@@ -22,22 +22,24 @@ final class AutoFallbackSwitchTests: XCTestCase {
         XCTAssertEqual(sw.phase, .transformer)
 
         // 恰好等于阈值不算超阈值，并清零连续计数
-        XCTAssertEqual(sw.note(1500, now: t0), .none)
+        XCTAssertEqual(sw.note(1800, now: t0), .none)
         XCTAssertEqual(sw.failCount, 0)
-        XCTAssertEqual(sw.note(1501, now: t0), .none)
+        XCTAssertEqual(sw.note(1801, now: t0), .none)
         XCTAssertEqual(sw.failCount, 1)
-        XCTAssertEqual(sw.note(1500, now: t0), .none)
+        XCTAssertEqual(sw.note(1800, now: t0), .none)
         XCTAssertEqual(sw.failCount, 0)
         XCTAssertEqual(sw.phase, .transformer)
 
-        // 连续 failStreak=2 次超阈值 → 切兜底
-        XCTAssertEqual(sw.note(1600, now: t0), .none)
+        // 连续 failStreak=3 次超阈值 → 切兜底
+        XCTAssertEqual(sw.note(1900, now: t0), .none)
+        XCTAssertEqual(sw.note(2000, now: t0.addingTimeInterval(0.5)), .none)
         let transition = sw.note(2000, now: t0.addingTimeInterval(1))
         guard case .toFallback(let reason) = transition else {
-            return XCTFail("第二次连续超阈值应切换到兜底")
+            return XCTFail("第三次连续超阈值应切换到兜底")
         }
         XCTAssertTrue(reason.contains("识别"))
         XCTAssertTrue(reason.contains("2000ms"))
+        XCTAssertTrue(reason.contains("连续 3 次"))
         XCTAssertEqual(sw.phase, .fallback)
         XCTAssertEqual(sw.failCount, 0)
         XCTAssertEqual(sw.okCount, 0)
@@ -52,6 +54,7 @@ final class AutoFallbackSwitchTests: XCTestCase {
         let sw = makeSwitch()
         _ = sw.note(2000, now: t0)
         _ = sw.note(2000, now: t0)
+        _ = sw.note(2000, now: t0)
         XCTAssertEqual(sw.phase, .fallback)
 
         // 试切间隔：满 trialIntervalSec 才允许
@@ -64,9 +67,9 @@ final class AutoFallbackSwitchTests: XCTestCase {
         XCTAssertFalse(sw.beginProbe(now: t0.addingTimeInterval(30)))
 
         // probing：≤ 阈值累计 okCount，满 recoverStreak=3 切回
-        XCTAssertEqual(sw.note(1500, now: t0.addingTimeInterval(15)), .none)
+        XCTAssertEqual(sw.note(1800, now: t0.addingTimeInterval(15)), .none)
         XCTAssertEqual(sw.okCount, 1)
-        XCTAssertEqual(sw.note(1400, now: t0.addingTimeInterval(16)), .none)
+        XCTAssertEqual(sw.note(1700, now: t0.addingTimeInterval(16)), .none)
         XCTAssertEqual(sw.okCount, 2)
         let back = sw.note(1000, now: t0.addingTimeInterval(17))
         guard case .toTransformer(let reason) = back else {

@@ -144,7 +144,6 @@ public protocol ProbeHost: AnyObject, VerifySnapshotProviding {
     static var shortRewriteMaxChars: Int { get }
     func isRecentCommitted(_ source: String) -> Bool
     func noteCommitted(_ source: String)
-    func isShortPrefixRewrite(previous: String, incoming: String) -> Bool
     func isRepeatedSettled(_ text: String, rangeEnd: Double) -> Bool
     func enqueueSettled(_ text: String, translate: Bool , presetTarget: String? , verify: Bool)
     func completePending(id: Int, target: String, revision: Int?)
@@ -192,7 +191,8 @@ public protocol ProbeHost: AnyObject, VerifySnapshotProviding {
     func processVerifiedFinal(source: String, translation: String, elapsed: Double,
                               countChecked: Bool ,
                               retranslate: ((String) async -> (String, Double)?)? ,
-                              fallback: ((String) async -> String?)?) async -> (text: String, elapsed: Double, flagged: Bool)
+                              fallback: ((String) async -> String?)?) async -> (text: String, elapsed: Double, flagged: Bool, degraded: Bool)
+    func endpointVerificationPlan(quiet: Double, ended: Bool, elapsed: Double) -> (deferNote: String?, longNote: String?)
     func installProcessReviewerWiring()
     var reviewAllowedNow: Bool { get }
     func scheduleTranslationReview(source: String, translation: String, sentenceID: Int?,
@@ -268,7 +268,7 @@ public extension ProbeHost {
     }
     func processVerifiedFinal(source: String, translation: String, elapsed: Double,
                               retranslate: ((String) async -> (String, Double)?)?,
-                              fallback: ((String) async -> String?)?) async -> (text: String, elapsed: Double, flagged: Bool) {
+                              fallback: ((String) async -> String?)?) async -> (text: String, elapsed: Double, flagged: Bool, degraded: Bool) {
         await processVerifiedFinal(source: source, translation: translation, elapsed: elapsed,
                                    countChecked: true, retranslate: retranslate, fallback: fallback)
     }

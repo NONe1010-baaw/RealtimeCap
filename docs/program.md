@@ -1,6 +1,6 @@
 # 实时翻译 · 程序说明(完整版)
 
-版本 0.1.1 · Bundle ID `com.realtimecap.desktop` · 最低系统 macOS 27.0
+版本 0.1.2 · Bundle ID `com.realtimecap.desktop` · 最低系统 macOS 27.0
 
 ---
 
@@ -40,13 +40,14 @@
                      │
                      ▼
         RTPipeline（流水线每一段一个对象 + PipelineCoordinator 编排）
-        SettingsStore · EndpointSplitter · SentenceQueue · TranslationDispatcher
-        SubtitleStage · CueRecorder · SpeechController · SessionController
-        ModelAssetService · ProcessGateAdapter · SubtitleLog
+        SettingsStore · CaptureSession · RecognitionLane · MeetingRecorder · MeetingRecordWriter
+        EndpointSplitter · SentenceQueue · TranslationDispatcher · SubtitleStage
+        CueRecorder · SpeechController · SessionController · ModelAssetService
+        ProcessGateAdapter · SubtitleLog
                      │
            ┌─────────┴─────────┐
            ▼                   ▼
-         RTUI               RTProbes（57 个验收探针，只给验收用）
+         RTUI               RTProbes（39 项验收探针，只给验收用）
    Views / SubtitleOverlay / VerifyPaneView / AppFacade
            │                   │
            └─────────┬─────────┘
@@ -63,13 +64,13 @@
 
 | Target | 职责 | 主要文件 |
 |---|---|---|
-| `RTCore` | 系统采集 / 识别 / 翻译 / 朗读底层适配 + `Log` + `RuntimePaths` | `SystemAudioTap` `StreamTranscriber` `LanguageTranslator` `RemoteTranslator` `AudioProcesses` `SpeechOutput` `Log` `RuntimePaths` |
-| `RTModel` | 共享纯值类型 + 端口协议（`Clock` / `OverlayContent` / `VerifySnapshot`） | `Cue` `PendingSentence` `RoutingConfig` `Ports` `SettingsEnums` `AudioClockStart` `VerifySnapshot` |
+| `RTCore` | 系统采集 / 识别 / 翻译 / 朗读底层适配 + `Log` + `RuntimePaths` | `SystemAudioTap` `MicrophoneCapture` `CaptureMixer` `EchoGuard` `PCM16k` `StreamTranscriber` `LanguageTranslator` `RemoteTranslator` `AudioProcesses` `SpeechOutput` `Log` `RuntimePaths` |
+| `RTModel` | 共享纯值类型 + 端口协议（`Clock` / `OverlayContent` / `VerifySnapshot`） | `Cue` `PendingSentence` `CaptureTypes` `RoutingConfig` `Ports` `SettingsEnums` `AudioClockStart` `VerifySnapshot` |
 | `RTASR` | 本地识别后端与识别事件 | `LocalASR` `ASRSentenceFusion` `ASRStreamingPolicy` |
 | `RTTranslation` | 翻译引擎 + 本地 Transformer 客户端 | `TranslationEngine` `LocalLLMTranslator` |
 | `RTStyle` | 字幕样式值类型 + 持久化 + 浮层渲染端口 | `SubtitleStyle` `OverlayRendering` |
 | `RTVerify` | 过程验证 / Transformer 复核 / 验证中心 | `ProcessVerifier` `ProcessReviewer` `VerifyCenter` |
-| `RTPipeline` | 流水线每一段一个对象 + 编排（`SettingsStore` 是配置唯一读写口） | `PipelineCoordinator` `SettingsStore` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService` `ProcessGateAdapter` `SubtitleLog` `OfflineModels` `LocalModelFiles` `ModelManager` |
+| `RTPipeline` | 流水线每一段一个对象 + 编排（`SettingsStore` 是配置唯一读写口） | `PipelineCoordinator` `SettingsStore` `CaptureSession` `RecognitionLane` `MeetingRecorder` `MeetingRecordWriter` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService` `ProcessGateAdapter` `SubtitleLog` `OfflineModels` `LocalModelFiles` `ModelManager` |
 | `RTUI` | 主窗 / 设置页 / 浮层 / 验证页视图 + `AppFacade` 协议 | `Views/*` `SubtitleOverlay` `VerifyPaneView` `SettingsUIState` `AppFacade` |
 | `RTProbes` | 验收探针 + 表驱动注册表 | `ProbeRegistry` `ProbeHost` + 11 个 `*Probe` 文件 |
 | `RTCapApp` | `@main` + `AppDelegate` + `AppModel` 门面（装配根） | `RealtimeCapApp` `AppDelegate` `AppModel` `AppModel+PipelineForwarding` `AppModel+VerifySnapshot` `AppModel+Conformances` |
@@ -84,7 +85,7 @@
 5. **门面不许长胖**：`AppModel` 只在 `RTCapApp` / `RTProbes` 出现，业务模块（RTCore/RTModel/RTASR/RTTranslation/RTStyle/RTVerify/RTPipeline/RTUI）的代码行出现 `AppModel` 即违规；`AppModel.swift` ≤ 300 行、`Sources/RTCapApp` 整个 target ≤ 900 行；视图只认 `AppFacade` 协议，探针只认 `ProbeHost` 协议。
 6. **设置只在 `SettingsStore`**：新文件不许直接 `UserDefaults`（历史遗留文件白名单只减不增）；日志只走 `Log.write`；探针只在 `RTProbes`（`ProbeRegistry` 注册）。
 7. **文件大小与零依赖**：单文件 ≤ 2000 行，新逻辑优先新文件（一文件一主题）；不引入任何第三方依赖。
-8. **行为不变**：解耦/重构只搬迁不改语义、不改 UI、不改阈值、不改日志；以 `swift test`（43 个纯逻辑用例）与 18 个 `verify-*.sh` 为回归基准。
+8. **行为不变**：解耦/重构只搬迁不改语义、不改 UI、不改阈值、不改日志；以 `swift test`（48 个纯逻辑用例）与 20 个 `preflight --full` 门禁脚本（22 个 `verify-*.sh`）为回归基准。
 
 每次改代码的固定流程、红色自查命令见 `docs/architecture-rules.md` §3/§7；改动影响面对应关系见 `docs/change-checklist.md`。
 
@@ -243,8 +244,8 @@ A 的译文回来又落到 B 头上(错配),且同句判重让纠正永远进不
 
 | 分组 | 字段 | 范围 / 默认 |
 |---|---|---|
-| 整体 | `opacity` | 0.2–1.0(仅背景) |
-| 背景 | `kind`(`blur` 毛玻璃 / `liquidGlass` 液态玻璃(系统 `glassEffect`) / `none` 无背景;旧 `solid` → `liquidGlass`,未知 → `blur`)/ `cornerRadius` / `paddingH` / `paddingV` / `blurAmount`(模糊强度 0–1,默认 0.25,仅毛玻璃用) / `colorDepth` `thickness`(旧字段保留兼容,不进界面) | `color` 固定黑、不参与界面 |
+| 整体 | `opacity` | 0.2–1.0(仅背景;新用户默认 0.35;液态玻璃下语义为底色浓度 0.2→黑 0% / 1.0→黑 12%;旧配置已存值保留) |
+| 背景 | `kind`(`blur` 毛玻璃 / `liquidGlass` 液态玻璃(路线 A：AppKit `NSGlassEffectView` 系统玻璃) / `none` 无背景;旧 `solid` → `liquidGlass`,未知 → `blur`)/ `cornerRadius`(新用户默认 22，旧配置保留)/ `paddingH` / `paddingV` / `blurAmount`(模糊强度 0–1,默认 0.25,仅毛玻璃用) / `colorDepth` `thickness`(旧字段保留兼容,不进界面) | `color` 固定黑、不参与界面 |
 | 字体 / 字号 / 颜色 | **2026-12-27 起全部自动**(旧字段 `font.*` / `size.*` / `textColor` / `sourceColor` / `dynamicLines` / `autoAppearance` / `appearance` 仍照常解码写回,不参与渲染) | 自动字号 `clamp(round(屏宽/56),20,36)`;行距 `0.15×字号`;字重 Medium(5);系统字体;译文纯白、原文白 75%;无背景时描边 `max(1.2, 字号×0.06)` pt |
 | 显示 | `showTarget` / `showSource` | 各自独立,四组合 |
 | 停留 | `hold.mode(auto\|fixed)` / `hold.seconds`；`hold.keepPrevious`（默认 true，换句保留老块；精简界面无开关） | 1.5–12 s |
@@ -281,7 +282,7 @@ A 的译文回来又落到 B 头上(错配),且同句判重让纠正永远进不
 ```bash
 cd RealtimeCap
 ./build.sh          # swift build --disable-sandbox,产出 build/实时翻译.app
-./package.sh        # 生成 dist/*.dmg 与 *.zip,并做三道校验
+./package.sh        # 生成 releases/*.dmg 与 *.zip,并做三道校验
 ```
 
 本机只有 Command Line Tools(无 Xcode):`@State` 等宏插件缺失,界面状态一律放
@@ -355,15 +356,15 @@ Sources/RTStyle/         字幕样式 + 持久化 + OverlayRendering 端口
 Sources/RTVerify/        过程验证 + Transformer 复核 + 验证中心
 Sources/RTPipeline/      流水线对象（SettingsStore / EndpointSplitter / SentenceQueue / SubtitleStage …）+ PipelineCoordinator
 Sources/RTUI/            主窗 / 设置页 / 浮层 / 验证页视图 + AppFacade 协议
-Sources/RTProbes/        57 个验收探针 + ProbeRegistry（只给验收）
+Sources/RTProbes/        39 项验收探针 + ProbeRegistry（只给验收）
 Sources/RTCapApp/        @main + AppDelegate + AppModel 门面（装配根，≤300 行）
 Sources/rtcap/           命令行延迟基准
-Tests/RealtimeCapTests/  43 个 XCTest 单测
+Tests/RealtimeCapTests/  48 个 XCTest 单测
 Resources/               Info.plist、AppIcon.icns、asr_bridge.py 等
 docs/                    本文件、architecture-rules.md（低耦合模块化开发规范）、
                          refactor-phase0~5-report.md（解耦改造阶段报告）、spec.html、windows-port.md
 scripts/                 check-imports.sh（依赖方向门禁）
-verify-*.sh              18 个验收脚本（preflight.sh 统一调用）
+verify-*.sh              22 个验收脚本（preflight.sh --full 调 20 个门禁脚本）
 build.sh / package.sh / preflight.sh   构建、打包、预检
 icon.swift               图标生成(字标「译」)
 ```
@@ -444,11 +445,11 @@ icon.swift               图标生成(字标「译」)
 | 字重 / 字体 | 系统字体 + Medium(5) |
 | 颜色 | 译文纯白；原文 / 未定稿灰 = 白 75%（`autoSourceColor`） |
 | 行数 | 不限行（`lineLimit(nil)`，动态行数固定开） |
-| 背景类型 | `blur` 毛玻璃（`materialFor(effectiveMaterial)` + 黑 overlay `effectiveOverlayAlpha`，沿用 `blurAmount`→材质档位）；`liquidGlass` 液态玻璃（`shape.fill(Color.clear).glassEffect(.regular.tint(Color.black.opacity(0.55 * backgroundOpacity)), in: shape)`，系统 Liquid Glass，不自绘高光/渐变）；`none` 无背景（透明 + 8 向 `radius:0` 黑 `.shadow` 描边，宽 `max(1.2, 字号×0.06)`） |
+| 背景类型 | `blur` 毛玻璃（`materialFor(effectiveMaterial)` + 黑 overlay `effectiveOverlayAlpha`，沿用 `blurAmount`→材质档位）；`liquidGlass` 液态玻璃（2026-12-28 路线 A：`LiquidGlassBackground` 用 AppKit `NSGlassEffectView(.clear)`（Clear Glass，程序坞/聚焦搜索同档通透度）做玻璃底，可采样浮窗后的桌面/视频；底色浓度 `LiquidGlassMetrics.tintAlpha(forOpacity:)=(clamp(opacity,0.2,1.0)-0.2)/0.8×0.12`（0.2→黑0%，0.35→黑2.25%，1.0→黑12%），不再乘 0.55 黑、不整体衰减玻璃；不加自绘白色描边（2026-12-28 反馈后移除），仅保留黑色 30%/r12/y4 外投影；最外层不再整块 clipShape）；`none` 无背景（透明 + 8 向 `radius:0` 黑 `.shadow` 描边，宽 `max(1.2, 字号×0.06)`）；液态玻璃/毛玻璃文字加黑 0.32/r2/y1 轻阴影 |
 | 旧配置 | `"kind":"solid"` → 解码为 `liquidGlass`；未知 → `blur`；旧字段照常解码、不报错、不参与渲染 |
 | 预览卡 | 与浮层同一套 `fixedBox(screenWidth:)` / `SubtitleBlockView`，屏宽取 `NSScreen.main?.frame.width ?? 1470` |
 
-实机截图（隔离副本，`com.realtimecap.desktop.doc5`）：毛玻璃/液态玻璃/无背景三种在透明无边框 NSPanel 上都正常渲染（液态玻璃有底块，非透明；`solid` 旧配置渲染结果与 `liquidGlass` 字节一致且原文件未被改写）；无背景可见黑描边、无重影。
+2026-12-28 液态玻璃复查：旧 `.glassEffect` 在透明无边框 NSPanel 里退化成平灰块（且 55% 黑/外层 clipShape/整体 opacity 叠加）；隔离实验（独立 NSPanel + 亮色彩格/风景/白图背景）确认 `NSGlassEffectView` 能采到窗口后方画面 → 按路线 A 落地 `Sources/RTUI/LiquidGlassBackground.swift`，浮层与设置页预览共用 `SubtitleBlockView` 同源渲染；新用户默认 `opacity=0.35`、`cornerRadius=22`，旧配置值不强制改，`resetToDefault` 恢复新默认。隔离副本 30 秒 demo 对比：液态玻璃与毛玻璃 CPU 占用接近（约 29% vs 34%，无额外掉帧）。实机截图（隔离副本 `com.realtimecap.desktop.glasstest` / `glasssettingstest`）：透明浮层后的图表/风景透出并模糊、圆角 22、亮边+外投影正常，白字阴影清楚；`verify-transition` 的液态玻璃样式日志全过（像素外框检查因预期外投影超出旧块区而仅作参考，默认毛玻璃回归 49/49 通过）。
 
 ### 15.3 「验证」页 = 体验验证（`VerifyPane.swift` 重写）
 
@@ -639,3 +640,158 @@ icon.swift               图标生成(字标「译」)
 - `verify-transition.sh`：**49 PASS / 0 FAIL**（日志逐帧 + 截图像素，独立副本，用户配置未动；产物保留 `/tmp/rtcap-tr.1TnSyG`）。
 - 回归：`verify-lines` 9/9、`verify-hold` 13/13、`verify-dup` 5/5、`verify-position` 8/8、`verify-logfile` 8/8；`verify-queue` 5/1 为阶段 3/4 报告记录的旧夹具语义红（`甲译/乙译` 2 字假译文被 `looksTruncated` 截断保护压回原文，本次未改）。
 - 已安装：`/Applications/实时翻译.app` 更新为本次构建（`CFBundleShortVersionString 0.1.1` / `CFBundleVersion 2`，二进制 2026-12-28 13:25:22，`codesign --verify --deep --strict` 通过）。
+
+---
+
+## 21. 2026-12-28 采集来源与会议模式（v2，按 `文档/08-采集来源与会议模式/采集来源与会议模式-方案.md`）
+
+### 21.1 行为（默认配置保持老行为）
+
+- 主窗口语言条下新增「采集」栏：`电脑内部` / `外部` 独立胶囊开关；都关时「开始」置灰并提示「先打开「电脑内部」或「外部」」，会议模式开关置灰但保留原值；运行中四个采集控件锁定，点「暂停」解锁。
+- 双源同时开时出现「双源识别方式」下拉：`合并成一路`（默认，混音后走一套识别）与 `分开识别并标来源`（两条独立识别车道，字幕/历史/浮层每句带「电脑」「现场」标签，主窗口舞台分两栏显示）。
+- 外部采集开启时采集栏右侧轻提示「外部采集会收到扬声器里的声音，建议戴耳机」。
+- 暂停 / 继续：工具栏与「会话」菜单提供暂停/继续（⌘⇧P，暂停期间采集控件可改、语言条仍禁用）；暂停时当前句定稿并保留屏幕内容、停采集源但保留识别后端；继续按新设置重建采集源；都关时继续禁用并保持暂停；暂停时运行日志与会议记录记录 `# HH:mm:ss 暂停 / 修改 / 继续` 标记。
+- 会议模式：每次「开始 → 停止」在 `~/Documents/实时翻译/会议/<yyyy-MM-dd_HH-mm-ss>/`（重名加 `-2`）生成 `录音.wav`（16 kHz / mono / 16-bit PCM，44 字节头，每满 1 秒回填头，暂停期间不写、继续追加同一文件）与 `会议记录.txt`（合并/单源 3 列 `时间⇥原文⇥译文`；分开模式 4 列加来源「电脑/现场」；`# HH:mm:ss` 开始/暂停/修改/继续/停止统计；写失败只报 `errorText` 不打断字幕；停止后显示保存路径与「在访达中显示」）。
+- 抗干扰四层（`echoGuardOn` 默认开）：L1 麦克风 `setVoiceProcessingEnabled(true)`（失败记降级日志/设置页提示）；L2 `EchoGuard` 参考相关（ρ≥0.6）+ 能量门控 + 300 ms hangover；L3 分开模式现场句对电脑车道 ±3 s 文本去重（日志 `echo: 丢弃现场重复句 …`）；L4 朗读窗口压低麦克风并在结束后 300 ms 恢复。
+- 新增 5 个设置键（默认：`captureSystemOn=true`、`captureMicOn=false`、`meetingModeOn=false`、`dualCaptureMode="mix"`、`echoGuardOn=true`），旧配置兼容；监听中设置层拒绝修改（`captureLocked`），暂停解锁。
+
+### 21.2 新增 / 改动文件
+
+- 新增：`RTModel/CaptureTypes.swift`（`CaptureSourceTag` / `DualCaptureMode` / `CaptureStatusSnapshot` / `LaneCaption`）、`RTCore/PCM16k.swift`、`RTCore/MicrophoneCapture.swift`、`RTCore/EchoGuard.swift`、`RTCore/CaptureMixer.swift`、`RTPipeline/MeetingRecorder.swift`、`RTPipeline/MeetingRecordWriter.swift`、`RTPipeline/CaptureSession.swift`、`RTPipeline/RecognitionLane.swift`、`RTProbes/CaptureProbe.swift`。
+- 改动：`RTModel/Cue.swift`（`origin`）、`RTModel/PendingSentence.swift`、`RTModel/Ports.swift`（`OverlayContent` 来源）、`RTCore/SpeechOutput.swift`（`TTSActivityLight`）、`RTPipeline/SettingsStore.swift`、`RTPipeline/SubtitleLog.swift`、`RTPipeline/SessionController.swift`、`RTPipeline/PipelineCoordinator.swift`、`RTPipeline/SubtitleStage.swift`、`RTUI/SubtitleOverlay.swift`、`RTUI/AppFacade.swift`、`RTUI/Views/MainWindow.swift`、`RTUI/Views/SettingsGeneralPane.swift`、`RTCapApp/AppModel+PipelineForwarding.swift`、`RTCapApp/AppDelegate.swift`、`RTCapApp/RealtimeCapApp.swift`、`Resources/Info.plist`（麦克风用途文案）。
+- 探针：`ProbeRegistry` 注册 `RTCAP_CAPTUREPROBE` / `RTCAP_MEETINGPROBE` / `RTCAP_PAUSEPROBE` / `RTCAP_ECHOPROBE`；旧探针及新探针启动时自动挂起过程验证。
+- 验收脚本（隔离副本 + 独立 bundle id + 隔离 log / 会议目录，`open -g -n` 后台不抢前台）：`verify-capture.sh`、`verify-meeting.sh`、`verify-pause.sh`、`verify-echo.sh`。
+- 单测：`Tests/RealtimeCapTests/CaptureAndMeetingTests.swift`（设置默认/兼容/锁定、混音单路/限幅/漂移、回声门 E1–E4、录音格式/重名/暂停追加/头回填、会议记录 3 列/4 列/标记顺序/停止/写失败钩子）。
+
+### 21.3 验收
+
+- `swift test`：**48 tests / 0 failures**（原 43 + 新增 5）。
+- `scripts/check-imports.sh`：PASS（82 个 Swift 文件）。
+- 新增脚本：`verify-capture` 20 PASS / 0 FAIL（含默认值兼容、混音、双关不启动、分开双车道各出句/来源标签/舞台双栏/L3 去重）；`verify-meeting` 18 PASS / 0 FAIL；`verify-pause` 7 PASS / 0 FAIL；`verify-echo` 7 PASS / 0 FAIL。
+- 全量回归（最终构建）：`./preflight.sh --full` 20 个脚本中 **19 PASS / 1 FAIL**；唯一失败 `verify-queue` 为 5 PASS / 1 FAIL 的既有阶段 3/4 旧夹具语义红（与 §20.3 相同，非本轮回归）。其余：capture 20、display 13、dup 5、echo 7、hold 13、latency 4、lines 9、logfile 8、meeting 18、model-modes 31、models 11、pause 7、position 8、process 25、repeat 5、review 14、settings 32、switches 19、transition 49 全过。
+- 验收脚本小修（不改产品行为）：`verify-models.sh` 改为在「自动兜底 + 兜底识别=系统 SpeechTranscriber」前置下找开关（该开关只在系统兜底时出现）、适配 macOS 27 SwiftUI Toggle 的「AXStaticText 标签 + 空标签 AXCheckBox」无障碍结构，并把文案改为「自动安装系统语音资产」「下载系统语音资产」；`verify-switches.sh` 浮层窗口判定去掉「高度 < 700」旧上界（浮层现在是整屏透明固定画布，1470×956 屏可见高度 833，旧上界会误报没有浮层）。
+- 版本与安装：`Resources/Info.plist` → `CFBundleShortVersionString 0.1.1` / `CFBundleVersion 3`；`/Applications/实时翻译.app` 更新为本次构建（二进制 2026-12-28 14:17:13，`codesign --verify --deep --strict` 通过，`open -g` 启动后进程存活；旧 build 2 备份于 `/tmp/rtcap-backup-20261228-141713.app`）。
+- **仍需真机手测（自动探针不依赖 TCC / 真实声卡 / 外放环境）**：真实系统音频 + 麦克风权限弹窗与拒绝提示、外放回声与 E5–E7 真人场景、朗读外放不自激、系统识别（SpeechTranscriber）在分开模式双实例、真实会议录音 `afinfo`/QuickTime 可播、退出 App 中途保留录音记录、暂停期间修改会议模式关→开/开→关的实机流程。
+
+
+---
+
+## 22. 2026-12-28 设置「验证」页去记录（按 `文档/06-过程验证与全链路验证/过程验证-查证报告与设置页去记录方案.md` §3）
+
+- 页面只保留：标题「过程验证」+ 副标题 + 总开关；「Transformer 复核」二级开关卡片（总开关关闭时仍淡化 0.45）；底部 3 行说明。
+- 删除：统计卡（已校验 / 自动修正 / 复核 / 采纳）、「最近修正」标题与列表卡（含空状态文案），以及 `statRow / recentRow / badgeColor / timeFormatter`；第 2 行脚注改为「「Transformer 复核」= 复用当前 Transformer 翻译模型对疑点句做旁路复核（只在翻译空闲时发，不影响翻译延迟）。」
+- 不改：过程验证规则/复核/统计模型、`ProcessVerificationLog` 字段、`procverify` 日志、探针与设置键默认值；`verify-process.sh` / `verify-review.sh` 断言不受影响。
+- 验收：`swift test` 48/48；`check-imports.sh` 82 个 Swift 文件 PASS；`verify-process.sh`、`verify-review.sh`、`verify-settings.sh` 全过；隔离副本 `RTCAP_OPENSETTINGS + settingsPane=verify` 截图确认页面只剩两个开关与 3 行说明，无障碍树无「已校验 / 自动修正 / 复核 / 采纳 / 最近修正」文字。
+- 版本与安装：`Resources/Info.plist` → `CFBundleShortVersionString 0.1.1` / `CFBundleVersion 4`；`/Applications/实时翻译.app` 更新为本次构建（二进制 2026-12-28 14:20:21，`codesign --verify --deep --strict` 通过，`open -g` 启动进程存活；旧 build 3 备份 `/tmp/rtcap-backup-20261228-142021.app`）。
+- 方案 §4 的 F1–F7（复核空转、假重试、计数口径、拆句上限、端点验证、降级标记、复核描述）按方案边界**未改动**，待用户拍板。
+
+
+---
+
+## 23. 2026-12-28 全项目文档要求核对与缺口修复
+
+按“所有本地文档要求逐项核对、冲突按最新编辑优先”复查后，补齐了 5 个实际缺口（不改既有算法/阈值/键名/探针格式）：
+
+1. **分开识别补回定稿翻译 + 过程验证 + Transformer 复核**：此前双车道只做递进预览，定稿不验证/不复核、占位句可能无补翻。现 `RecognitionLane` 的递进翻译走 `processProgressiveGate`，定稿统一交给 `TranslationDispatcher.finalizeLaneSentence`（在线原样返回→端侧兜底→`processVerifiedFinal`→`scheduleTranslationReview`），结果按 logRow 原位更新历史与会议记录。
+2. **暂停继续的识别装配失败不再静默继续**：`syncRecognitionMode` / `ensureMainBackend` 改为返回 Bool；分开车道准备或切回单路识别失败时保持暂停并显示错误，不带空识别恢复采集。
+3. **双车道切换后端失败回收**：`switchLaneBackends` 第二个后端创建失败时回收已创建的电脑侧后端，避免进程泄漏。
+4. **会议与暂停边界修正**：`CaptureSession` 启动失败/继续失败时清理本次新建的空会议目录（只清理本次新建）；`resume` 改为权限检查、起源成功后才写 `# 继续` 标记，权限被拒保持暂停不产生假标记；非会议模式启动清空上次会议保存位置，避免状态栏误显示旧会议；暂停/继续日志对齐方案 §7.4。
+5. **红线与文档/许可证同步**：`AppDelegate` 两处 `TranslationEngine.writeLog` 改 `Log.write`；许可证按长期偏好改为 MITNC-1.0（LicenseRef-MITNC-1.0，署名 NONe1010-baaw）；同步 README、architecture-rules、交接包 README 中的文件/单测/脚本统计与文档索引。
+
+明确保留未改：设置 › 验证页（按最新去记录方案，仅两开关 + 3 行说明）；字幕换句「老句上移」；`verify-loop` / `verify-near` 停用脚本；查证报告 §4 F1–F7 等待用户拍板；`SubtitleStyle` 内部标签开关未单独暴露（分开模式默认显示来源标签，设置精简后无入口，不影响现有 UI 口径）。
+
+### 23.1 验收与安装
+
+- `swift test`：48 tests / 0 failures；`scripts/check-imports.sh`：82 个 Swift 文件 PASS。
+- `./preflight.sh --full`：20 个门禁脚本 19 PASS / 1 FAIL；唯一失败为既有 `verify-queue` 5 PASS / 1 FAIL 旧夹具语义红（2 字假译文被截断保护压回原文，非本轮回归）；capture 20、display 13、dup 5、echo 7、hold 13、latency 4、lines 9、logfile 8、meeting 18、model-modes 31、models 11、pause 7、position 8、process 25、repeat 5、review 14、settings 32、switches 19、transition 49 全过。
+- 版本与安装：`Resources/Info.plist` → `0.1.1` / `CFBundleVersion 5`；`./build.sh` 成功；旧 build 4 备份 `/tmp/rtcap-backup-20261228-143939.app`；`/Applications/实时翻译.app` 更新为本次构建（二进制 2026-12-28 14:34:58，`codesign --verify --deep --strict` 通过，`open -g` 启动进程存活 PID 18807）。
+- 完整核对报告：交接包 `文档/项目文档要求核对报告.md`。
+
+
+## 24. 2026-12-28 0.1.2：预览浮层无响应修复 + 液态玻璃通透度
+
+- **问题**：设置窗口打开并聚焦时，`SubtitleOverlayController.lowerBelowSettings()` 把浮层降到 `.normal` 并排到主窗口下面，而且原本监听的是主窗口 key 变化不是独立设置窗口；点「预览浮层 / 预览字幕样式」后 `show()` 立刻被压低，用户看起来就是「点了没反应」。
+- **修复**：`OverlayRendering` 新增 `setPreviewing(_:)`；`SubtitleStage.previewOverlay` 发起预览时先 `setPreviewing(true)` 强制浮层压过设置窗口，预览结束/被新预览取代时 `setPreviewing(false)` 再按设置窗口状态恢复让位；新增 `previewGeneration` 防止重复点预览被旧定时提前清掉。`SubtitleOverlayController` 改为监听独立「设置」窗口的 key/resign/close：设置聚焦时让位到设置窗口下方，失焦或关闭立即恢复置顶；显式预览期间始终置顶。
+- **单测**：`SubtitleStageTests` 新增 2 例（预览发 `setPreviewing(true→false)`、重复预览按最后一次计时）；`swift test` 72/72 通过；`preflight.sh --full` 20/20 通过。
+- **液态玻璃**：`NSGlassEffectView` 使用 `.clear` 通透样式，移除自绘白色亮边，tint 公式 `(clamp(opacity,0.2,1)-0.2)/0.8×0.12`（默认 0.35→2.25%，0.2→0%）。
+- **版本/安装**：`0.1.2` / build 12；已安装 `/Applications/实时翻译.app`（codesign 通过，进程存活），旧 0.1.1 build 11 备份 `/tmp/rtcap-backup-20261228-182639.app`。
+
+
+## 25. 2026-12-28 0.1.2 build 14：静音时历史记录涌入字幕彻底修复
+
+按《静音时历史记录涌入字幕-查证与修复方案》完成 P0-1/P0-2/P0-3/P1（详细改动见该文档第五节）：
+
+- Python 断句器改为 `committed_prefix` 已切历史前缀，累计文本缩短/改写只忽略不归零重放，仅 lcp==0 真流重开才 reset；候选/段 >300 字或 >4 句直接丢弃；EOF `flush` 同样受保护。
+- ASR 桥新增 `SilenceGate`（-45 dBFS、0.8s 暂停喂块、0.4s 预卷、2.5s 重置 Qwen3 流、前置静音不喂模型）。
+- App 侧 `ProcessGateAdapter.historyReplayVerdict`（最近 200 条/10 分钟/本会话，≥2 句命中或重叠≥60%）+ `filterOversizedFinal`（>200 字/>4 句拆句过历史去重、最多留 6 句新句）+ `processSegGate` 超长分支历史过滤/`.drop` + `SentenceQueue` 最近 100 条/5 分钟句级去重；`handleMain`/`handleLaneResult` 写入屏幕前拦截回放；`Cue.spokenAt` 记录会话时间。
+- 测试：Swift 79/79、Python 12/12、`preflight.sh --full` 20/20；真实 Qwen3-ASR 0.6B 桥 20s 纯静音无输出，静音后说话正常。
+- 安装：`0.1.2` build 14 已装 `/Applications/实时翻译.app`；旧 build 13 备份 `/tmp/rtcap-backup-20261228-193235.app`。
+
+
+## 26. 2026-12-28 0.1.2 build 15：静音修复后运行异常修复
+
+按《静音修复后运行异常-排查与修复方案》修复：
+
+- **外部采集 0 句**：`asr_bridge.py` 的固定 -45 dBFS 门控改为 `AdaptiveVoiceDetector`（8s 滑窗 20% 底噪 / 95% 峰值，相对底噪 +4 dB，绝对兜底 -65 dBFS，连续说话不自门控，恢复时只喂回非静音预卷块，pre-roll 1.0s）；`MicrophoneCapture` 监听 AVAudioEngine 配置变更重建引擎（3 次/10s 预算 + 启动后 0.6s 自检重试），多通道 voiceProcessing 输入显式取主通道→单声道；`LocalASR` 透传桥 `log` 并支持 `RTCAP_ASRDEBUG=YES`（`--debug-levels`）。
+- **历史回放/去重误杀**：单句短句永不判回放；3 句短对白仅全命中/重叠≥85% 才丢；≥4 句或 ≥120 字长段按命中句数≥60% 判并逐句过滤保留新句；partial 不再查回放；`enqueueSettled` 仅 `historyFiltered:true` 时做 100 条/5 分钟去重，普通入队恢复最近 3 条+12 秒。
+- 验收：Swift 84/84，Python 17/17，`preflight.sh --full` 20/20；真实桥 -52 dBFS 小音量语音识别正常、纯静音无输出；0.1.2 build 15 已装 `/Applications/实时翻译.app`（旧 build 14 备份 `/tmp/rtcap-backup-20261228-195959.app`）。
+
+
+## 27. 2026-12-28 0.1.2 build 16：外部采集 + 断句卡死 + 历史标记禁回合并修复
+
+按《外部采集+断句卡死+历史标记禁回-合并修复方案》逐条落实：
+
+- **A 外部采集**：`MicrophoneCapture` 改为单引擎 + 配置变更 250ms 去抖同引擎校正 + VP 失败自动降级普通引擎 + 预分配 `MicrophoneRingBuffer` 与专用 `processQueue`（tap 只拷贝）+ stop 同步 drain；`SystemAudioTap` 新增预分配 `SystemAudioRingBuffer` 与串行处理队列 + stop 尾帧 drain；`CaptureSession` 独立 `voiceProcessingOn` 默认关、`stopSources` 顺序 flush 尾帧、both 分支补写会议录音、`capture-debug` 电平摘要；`CaptureMixer.flush`；`EchoGuard` 无参考音频不因 TTS 抑制；设置页新增语音处理开关；`LocalASR` 透传桥 log/调试。
+- **B 断句器**：`asr_sentence_cutter.py` 逐句推进、单句超长保护、前缀改写锚点/新句起点重同步、`emitted_sentences` 最近 20 句去重（reset 不清）、`flush_sentences`/`force_resync`；`asr_bridge.py` 多条 final 逐条 emit、看门狗连续 10 块重同步、EOF flush、Qwen reset 清 preroll、Zipformer 端点去重。
+- **C 历史标记**：新增 `HistoryMark.swift` 与 `HistoryMarkStore.swift`；`Cue/SubtitleLog/MeetingRecordWriter` 带 mark；`handleMain`、`RecognitionLane`、`ProcessGateAdapter`、`SentenceQueue`、`TranslationDispatcher`、`SubtitleStage`、`SpeechOutput/speakCue`、`CueRecorder` 全入口闸门；短句严格拦截；旧 `historyReplayVerdict` 只作辅助日志；双车道 L3 echo 日志保留。
+- **验收**：`swift test` 99/99；Python 21/21；`check-imports.sh` 85 文件 PASS；`preflight.sh --full` 20/20；真实 Qwen3 桥 9.2s 安静音频出 2 final/3 partial 且电平日志正常。
+- **安装**：`0.1.2` build `16` 已装 `/Applications/实时翻译.app`（codesign 通过，进程存活 PID 6131）；旧 build 15 备份 `/tmp/rtcap-backup-20261228-205114.app`。
+- 实施记录见交接包该方案文档 §八；仍需真机人工确认真实麦克风/系统音频权限下外采、会议录音、双源分开识别。
+
+
+## 28. 2026-12-28 0.1.2 build 17：内外部音频仍会中断识别根治
+
+按《内外部音频仍会中断识别-根治方案》逐项落实：
+
+- **P0-1 断句器**：`_resync_from_sentences` 首句新句在位置 0 也返回 0；`_align_full` 取消永久等待（只有真子集/缩短且无新完整句最多等 3 帧，等待帧 cut 夹在 [0,len]）；`_try_resync` 兜底链＝锚点（锚点前有新句则拒绝）→ 新句起点（含 0）→ 硬重置兜底（cut=0 保留 emitted）；去掉 lcp>=20 硬门槛；`force_resync` 必成功（异常/None/越界都硬重置并记原因）；`emitted_sentences` 容量 20→64；`reset()` 保留去重。
+- **P0-2 桥看门狗**：新增 `CutterWatchdog`（5 块=1 秒、不要求全文变长、状态制：等待/不一致才计数，正常已对齐不误触发）；触发 `force_resync` 并在硬重置时记「看门狗兜底重置游标」；两次连续失败→`reset_stream()+cutter.reset()` 记「看门狗重置识别流（看门狗失败→重置流式上下文）」并清 prev/last_full/preroll；恢复记日志；SIGUSR1 App resync 指令（select 0.2s 循环 + pthread_sigmask 解除屏蔽）立即重同步/重置并强制喂 5 块 1 秒绕过静音门控。
+- **P0-3 App 存活链**：`ASRBackend.requestResync()`（LocalASR 发 SIGUSR1）与 `forceTerminate()`；`CaptureStats.lastVoiceUptime`（-60 dBFS，仅看门狗用）+ `audioActivitySnapshot()` + `restartSourcesForWatchdog()`；`SessionController.tickASRWatchdog()` 4s→resync / +2s→重启识别桥 / +2s→重启采集，日志与 `asrWatchdogRecoveries/stage/lastAction` 统计，开始/继续/停止重置；`PipelineCoordinator.handle` 在 history-gate 前调用 `noteASROutput()`；桥「本地识别进程提前退出」failure 经 `routeASREvent`→`scheduleBridgeAutoRestart` 2s 去重自动重启并重连。
+- **P1**：`SubtitleStage.setPrevious/setPreviousTarget/clearPreviousBlock` 赋值前查 `HistoryMarkStore`，带标直接不写入且清空上一句显示态；`pushCurrentUp`/`SentenceQueue`/`ProcessGateAdapter`/`TranslationDispatcher` 全部改用预检入口；`HistoryMarkStore.reject` 同指纹 1 秒日志节流。
+- **测试**：Python 34 项（新增 20:53/20:52/20:54 复现、无锚点兜底、33 句重放、1000 组 fuzz、force_resync None 硬重置、看门狗 5 块/2 次失败重置流（含 full 持续增长）、正常对齐不误触发、10 分钟 3000 块模拟）；Swift 新增 `SessionWatchdogTests` 7 项，总计 106 项全过；`check-imports.sh` 85 文件 PASS；`preflight.sh --full` 20/20。
+- **真实桥**：9.2s 音频 SIGUSR1 → App resync 日志 + 强制喂块 + 正常出字；598s（65×9.2s）长流 0 error/0 等待/0 误触发，64 次静音 reset，正常 done，RSS 预热后 951.5~952.0MB 稳定。
+- **安装**：`0.1.2` build `17` 已装 `/Applications/实时翻译.app`（codesign 通过，进程存活 PID 21427）；旧 build 16 备份 `/tmp/rtcap-backup-20261228-212303.app`。实施记录见交接包该方案文档 §七；真机麦克风/系统音频/双源+会议长时验收仍需人工确认。
+
+
+## 29. 2026-12-28 0.1.2 build 18：根因根治（B-0~B-5）+ 复核模型可选 + 率对照
+
+按《根因分析报告-历史漏洞复核与根治方案》（优先）与《验证流程模型可选与识别翻译率下降-查证与修复方案》全量落实：
+
+- **B-0/B-1 断句器与看门狗**：`asr_sentence_cutter.py` 新状态机 `reconcile()`/`ReconcileAction`/`CursorState`/`epoch`/`max_wait_frames=1`/不变量硬校验；`asr_bridge.py` 的 `CutterWatchdog` 改纯监控告警（5 块无输出→`看门狗告警`+一次 `reconcile`，不 reset_stream/不 force_resync 恢复）；`SessionController.tickASRWatchdog` 降为纯监控告警（不自动 resync/重启桥/重启采集，桥退出自动重启保留）。Python 36 项（doc1 精确复现/300 组 fuzz/边界/看门狗）全过；Swift `SessionWatchdogTests` 改告警语义。
+- **B-2 单一字幕准入层**：新增 `SubtitleAdmissionService.swift`（含 `Utterance`、`Decision`、`Stats` 单列 `blockedNewUtteranceSameText`/`rejectedHistory`/`displayRejected`，内部 `HistoryMarkStore`）；所有入口统一 `admit`/`blockIfHistory`/`allowsDisplay`/`registerHistory`；删除 `SentenceQueue.isDuplicateInHistory` 与 `ProcessGateAdapter.historyReplayVerdict` 模糊拦截；`SubtitleStage` 纯投影。
+- **B-3 采集状态机**：新增 `AudioInputStateMachine.swift`（idle/configuring/settling/tapping/running/reconciling/stopping/failed/fallback，VP 每新引擎一次、running/reconciling 拒绝），`MicrophoneCapture` 全生命周期接入；既有环形缓冲/串行 drain/stop flush/both 录音/仅外部无参考 EchoGuard 保留。
+- **B-4 验证/翻译/模型**：`ProcessReviewModelChoice`（`processReviewModel`，auto/qwen3.5-4b/same-as-translation）→ `ReviewModelService`；设置 › 验证 › Transformer 复核卡片加「复核模型」Picker（缺失橙字、关/运行中禁用）；`LocalLLMTranslator.reviewModel` 按选择解析、8089 key 每进程随机；`LocalModelFiles.relevant` 纳入复核 4B；`TranslationOutcome`/`VerificationPolicy` + `ProcessGateAdapter.finalizeSentence` 统一单/双车道（空译文普通重试先于 strict、兜底机翻同原文/禁词不冒充译文并标 degraded）；`auto_fallback` 预热完成前不计失败、默认阈值 1800ms/failStreak 3（`verify-model-modes.sh` 同步）；`ProcessVerificationLog` 指标埋点 + `RatesProbe` + `verify-rates.sh` 输出 A/B/C/D CSV/汇总并全部门禁 PASS。
+- **B-5 安全隐私**：`OnlineTranslationConsent` + 设置页同意/拒绝/撤回 UI，未同意 `RemoteTranslator.probe/translate` 抛 `consentRequired` 不联网；移除 TLS1.2 上限；会议记录/录音/流水目录 0700 文件 0600；清理 `try!` 与强制解包；会议模式默认本地端侧。
+- **测试/安装**：`swift test` 114/114；Python 36/36；`check-imports.sh` 91 文件 PASS；`verify-process/review/settings/model-modes/rates` PASS；`0.1.2` build 18 已装 `/Applications/实时翻译.app`。
+
+
+## 30. 2026-12-28 0.1.2 build 19：HV-32 重复语音/同文复读不输出根治（话语实例模型）
+
+- **根因**：两层都把文本相等当事件同一——Python 断句器 `emitted_sentences` 跨 reset 按归一化文本吞句；App `HistoryMarkStore` 以文本指纹做上屏否决并 `aliasHistory` 自拒。
+- **协议/模型**：`asr_bridge.py` partial/final 增加 `stream_epoch/seq/audio_start_ms/audio_end_ms/is_replay_candidate`；新增 `RTModel/UtteranceIdentity.swift`（`UtteranceMeta`/`UtteranceKey`）；`LocalASR` 透传、`HistoryMark`/`Cue`/`PendingSentence` 绑定 key；`HistoryMarkStore` 按 key 索引并每次新实例分配新 mark（指纹仅诊断）。
+- **断句/准入/管道**：断句器删除 `_is_emitted` 跨实例跳过（保留 epoch 审计与 state machine/reconcile，增 `_stable_prefix` 防同流缩短重放）；`SubtitleAdmissionService` 改按 key/mark/回放候选/重叠区间判定，删除 `aliasHistory` 与 `.newUtteranceSameText`；`PipelineCoordinator`/`RecognitionLane`/`SentenceQueue`/`SubtitleStage`/`SpeechController`/`TranslationDispatcher` 全链路传 `UtteranceKey`，同文新实例换句入历史各拿新 mark；`ProcessVerifier.collapseRepetition` 不折叠带句末标点的重复句；旧带标 Cue/mark 仍全入口拒绝。
+- **静音防线**：桥 `is_replay_candidate_full` 按“静音 reset 后新 epoch 无新音频推进却回填旧全文”标回放候选，App 计 `replaySameInterval` 拒收；保留静音门控/超长拆句/旧流水 #mark 兼容。
+- **测试/验收**：Swift 新增 `RepeatUtteranceTests`(9) 并重构 HistoryReplay/HistoryMark/RootCause/SessionWatchdog 旧文本指纹断言 → **124/124 全过**；Python 新增 `test_repeat_utterance.py`(10) + 重构 cutter 契约 → **46/46 全过**；新增 `verify-utterance.sh`（Python + Swift + 真实 Qwen3 桥字段探针）通过；`check-imports.sh` 92 文件 PASS；`preflight.sh --full` **22/22 全过**（`/tmp/preflight-hv32-final.log`）；真实桥 9.2s 音频输出新字段正常。
+- **版本/安装**：`0.1.2` build 19 已装 `/Applications/实时翻译.app`（codesign 通过，PID 51335；旧 build 18 备份 `/tmp/rtcap-backup-20261228-230014.app`）；方案文档已追加 §七 实施记录。
+
+
+## 31. 2026-12-28 0.1.2 build 20：HV-33 新老句分块/分句不准根治（句子槽状态机唯一权威）
+
+按《新老句分块与分句不准-根因分析与根治方案》B 全量落实：
+
+- **模型/协议**：新增 `SentenceEvent.swift`（SentenceKey/State/Event）；`UtteranceMeta` 增 `revision/sentenceState/boundaryReason`；`UtteranceKey` 身份只按 `(sessionID,origin,streamEpoch,seq)`，音频区间变化不换实例。
+- **断句/桥**：`asr_sentence_cutter.py` 整体重写为句子槽状态机（统一词法、2 新块稳定 `punctuation_stable`、~1s 静音 `silence`、14s `max_duration`、EOF `eof`、已定稿不可变不回扫、重复新 seq、多句同块独立非重叠真实音频区间、删 `cut/confirm_wait/_try_resync`）；`asr_bridge.py` 输出 `state/revision/seq/stream_epoch/audio_start_ms/audio_end_ms/boundary_reason` 事件，partial=`provisional`/final=`stable_final`，静音/EOF 驱动状态机定稿；Zipformer 后端接新 API。
+- **App/管道**：`LocalASR` 解析新字段用真实音频区间；`PipelineCoordinator.handleMain`/`commitCurrent` 只按 sentenceKey 判句（同 key revision 原位更新屏上/历史同一行同 mark，新 key 才顶行；删文本相似度/前缀/变短/短句改写合并；超长多句 final 逐句派生 key/区间不截尾；final 日志带 key/rev/audio/boundary）；`RecognitionLane` stable_final 即定稿入史、echo 仅精确同文+时间重叠；`SentenceQueue` 按 key/revision 幂等并允许同 key 新 revision 更新；`CueRecorder` 去近似文本回填。
+- **端点/验证**：`EndpointSplitter` 统一词法（英文 `.`+缩写排除），`tickEndpoint/tickLaneEndpoints` 不再决定源句边界；`ProcessGateAdapter.processSegGate` 不拆句/不延后/不折叠/不截尾；`ProcessVerifier.verifySegmentation` 只观测 ok，`filterOversizedFinal` 不截 6 句，`isOversizedFinal` 正常单句不触发，`collapseRepetition` 不改写真实重复，`splitSentences` 统一词法。
+- **验收**：Swift 新增 `SentenceSegmenterTests`(9)，总 **132/132**；Python 重写两套契约测试 **24/24**；`check-imports.sh` 93 文件 PASS；`preflight.sh --full` **22/22**（`/tmp/preflight-hv33-final.log`）；真实 Qwen3 桥 9.2s 输出 provisional/stable_final 新字段及独立音频区间（`/tmp/rtcap-bridge-hv33-final.log`）；`0.1.2` build 20 安装到 `/Applications/实时翻译.app`。
+
+> 版本更新（2026-12-28）：应用版本号升级为 `0.2.0`（build 21），已重新编译并安装到 `/Applications/实时翻译.app`；旧 build 20 备份 `/tmp/rtcap-backup-20261228-233341.app`。

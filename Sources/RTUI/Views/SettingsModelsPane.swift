@@ -72,6 +72,10 @@ extension SettingsView {
                 .pickerStyle(.segmented)
                 Text(model.translationMode.blurb)
                     .font(.callout).foregroundStyle(.secondary)
+                // B-5：首次使用在线兜底前明示数据出口并让用户选择（未同意前 RemoteTranslator 不发任何请求）
+                if model.translationMode == .online {
+                    onlineConsentRows
+                }
 
                 HStack(spacing: 8) {
                     Text("兜底机翻语言包")
@@ -147,6 +151,42 @@ extension SettingsView {
         }
     }
 
+    /// B-5 在线翻译首次同意：明示「识别文本将发送到第三方服务」，由用户选择；同意后立即重新应用路由。
+    @ViewBuilder
+    public var onlineConsentRows: some View {
+        switch OnlineTranslationConsent.status {
+        case .granted:
+            Text("已同意：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）")
+                .font(.callout).foregroundStyle(.secondary)
+                .accessibilityLabel("已同意在线翻译数据出口")
+            Button("撤回在线翻译同意") {
+                OnlineTranslationConsent.deny()
+                model.settings.translationMode = .local
+                model.applyTranslationMode()
+            }
+            .buttonStyle(.borderless)
+        case .undecided, .denied:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("首次使用在线翻译前需确认：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）。")
+                    .font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("在线翻译数据出口提示")
+                HStack(spacing: 12) {
+                    Button("同意并启用在线翻译") {
+                        OnlineTranslationConsent.grant()
+                        model.applyTranslationMode()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("不同意，改用本地") {
+                        OnlineTranslationConsent.deny()
+                        model.settings.translationMode = .local
+                        model.applyTranslationMode()
+                    }
+                }
+            }
+        }
+    }
+
     /// 所有滑块共用同一组标签列、滑轨列和值列,展开后对齐且可比较。
     public func sliderRow<Control: View>(
         _ title: String,
@@ -198,7 +238,7 @@ extension SettingsView {
     }
 
     /// 「模型文件」区（本机 · 只读）：当前模式会用到的本地模型 + 合计 + 全部模型文件（折叠）+ 重新检查。
-    /// 读的是 识别模型/ 与 翻译模型/ 两个目录（LocalModelFiles），不是 Apple 系统资产。
+    /// 读的是 models/asr 与 models/mt 两个目录（LocalModelFiles），不是 Apple 系统资产。
     @ViewBuilder
     public var localModelFilesRows: some View {
         let all = model.localModelFiles
@@ -207,7 +247,8 @@ extension SettingsView {
             runMode: model.runMode,
             asrTransformer: model.asrTransformerModel,
             asrFallback: model.asrFallbackModel,
-            mtTransformer: model.mtTransformerModel)
+            mtTransformer: model.mtTransformerModel,
+            reviewModelChoice: model.processVerification.reviewModelChoice)
 
         if all.isEmpty {
             Text("正在扫描模型文件…")

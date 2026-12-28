@@ -195,13 +195,18 @@ extension ProbeHost {
                          "戊句:第五句内容。"]
             for t in texts {
                 self.enqueueSettled(t, translate: false)
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                try? await Task.sleep(nanoseconds: 120_000_000)
             }
             self.trace("queueprobe: 入队完毕 pending=\(self.pending.count) alpha=\(self.backlogAlpha)")
 
             // 乱序回填:2→3→4→5→1
-            for (id, tr) in [(2, "乙译"), (3, "丙译"), (4, "丁译"), (5, "戊译"), (1, "甲译")] {
-                try? await Task.sleep(nanoseconds: 120_000_000)
+            // 夹具译文写长到能通过截断保护（> 原句 25%）；50ms 间隔让甲在 1.5s 队列超时前安全回来
+            for (id, tr) in [(2, "乙译：这是第二句的完整译文。"),
+                             (3, "丙译：这是第三句的完整译文。"),
+                             (4, "丁译：这是第四句的完整译文。"),
+                             (5, "戊译：这是第五句的完整译文。"),
+                             (1, "甲译：这是第一句的完整译文。")] {
+                try? await Task.sleep(nanoseconds: 50_000_000)
                 self.completePending(id: id, target: tr)
             }
             try? await Task.sleep(nanoseconds: 2_500_000_000)

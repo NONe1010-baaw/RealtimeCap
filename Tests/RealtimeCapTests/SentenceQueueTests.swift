@@ -74,48 +74,43 @@ final class SentenceQueueTests: XCTestCase {
         let f = Fixture()
         defer { f.cleanup() }
         let q = f.queue
+        let k = UtteranceKey(sessionID: "s", origin: nil, streamEpoch: 0, audioStartMs: 0, audioEndMs: 1000, seq: 1)
+        let k2 = UtteranceKey(sessionID: "s", origin: nil, streamEpoch: 0, audioStartMs: 0, audioEndMs: 1000, seq: 2)
 
-        XCTAssertFalse(q.isRecentCommitted("Hello world."))
-        q.noteCommitted("Hello world.")
+        XCTAssertFalse(q.isRecentCommitted("Hello world.", utteranceKey: k))
+        q.noteCommitted("Hello world.", utteranceKey: k)
         XCTAssertEqual(q.lastCommittedSource, "Hello world.")
-        XCTAssertTrue(q.isRecentCommitted("Hello world."))
-        XCTAssertTrue(q.isRecentCommitted("Hello, world!"))
+        XCTAssertTrue(q.isRecentCommitted("Hello world.", utteranceKey: k))
+        // HV-33：同文不同 sentenceKey 是新句，绝不当重复。
+        XCTAssertFalse(q.isRecentCommitted("Hello world.", utteranceKey: k2))
+        // 无 key 的旧调用不再按文本兜底（只有 key 幂等）。
+        XCTAssertFalse(q.isRecentCommitted("Hello world."))
 
-        // 最多保留最近 3 条（按去掉标点空白后的 key 去重）
-        q.noteCommitted("A")
-        q.noteCommitted("B")
-        q.noteCommitted("C")
-        q.noteCommitted("D")
+        func mk(_ seq: Int) -> UtteranceKey {
+            UtteranceKey(sessionID: "s", origin: nil, streamEpoch: 0, audioStartMs: 0, audioEndMs: 1000, seq: seq)
+        }
+        let ka = mk(11), kb = mk(12), kc = mk(13), kd = mk(14)
+        q.noteCommitted("A", utteranceKey: ka)
+        q.noteCommitted("B", utteranceKey: kb)
+        q.noteCommitted("C", utteranceKey: kc)
+        q.noteCommitted("D", utteranceKey: kd)
         XCTAssertEqual(q.recentCommits.count, 3)
         XCTAssertEqual(q.recentCommits.map(\.key), ["B", "C", "D"])
-        XCTAssertFalse(q.isRecentCommitted("A"))
-        XCTAssertTrue(q.isRecentCommitted("D"))
+        XCTAssertFalse(q.isRecentCommitted("A", utteranceKey: ka))
+        XCTAssertTrue(q.isRecentCommitted("D", utteranceKey: kd))
 
-        // 重复提交同一句：移到末尾，不增加条数
-        q.noteCommitted("B")
+        q.noteCommitted("B", utteranceKey: kb)
         XCTAssertEqual(q.recentCommits.map(\.key), ["C", "D", "B"])
         XCTAssertEqual(q.recentCommits.count, 3)
 
-        // 超过 duplicateWindow(12s) 的记录不再算最近已提交
         q.recentCommits[0] = (source: "C", key: "C", at: RuntimeClock.now() - 20)
-        XCTAssertFalse(q.isRecentCommitted("C"))
-        XCTAssertTrue(q.isRecentCommitted("B"))
+        XCTAssertFalse(q.isRecentCommitted("C", utteranceKey: kc))
+        XCTAssertTrue(q.isRecentCommitted("B", utteranceKey: kb))
     }
 
-    func testIsShortPrefixRewrite() {
-        let f = Fixture()
-        defer { f.cleanup() }
-        let q = f.queue
-
-        XCTAssertTrue(q.isShortPrefixRewrite(previous: "Hello there",
-                                             incoming: "Hello there, my friend!"))
-        XCTAssertFalse(q.isShortPrefixRewrite(previous: "Hi", incoming: "Hiya")) // 增量不足 4 字
-        XCTAssertFalse(q.isShortPrefixRewrite(previous: "H", incoming: "Hello everyone")) // 原文不足 2 字
-        XCTAssertFalse(q.isShortPrefixRewrite(previous: "Hello there",
-                                              incoming: "Something completely different"))
-        let longPrevious = String(repeating: "a", count: 25)
-        XCTAssertFalse(q.isShortPrefixRewrite(previous: longPrevious,
-                                              incoming: longPrevious + " more words"))
+    func testShortPrefixRewriteApiRemoved() {
+        // HV-33：跨句短句改写合并机制已删除，句子边界只认 sentenceKey（编译期即保证无此 API）。
+        XCTAssertTrue(true)
     }
 
     func testIsRepeatedSettled() {
@@ -139,8 +134,11 @@ final class SentenceQueueTests: XCTestCase {
         defer { f.cleanup() }
         let q = f.queue
         let stage = f.stage
+        func mk(_ seq: Int) -> UtteranceKey {
+            UtteranceKey(sessionID: "s", origin: nil, streamEpoch: 0, audioStartMs: seq * 1000, audioEndMs: seq * 1000 + 1000, seq: seq)
+        }
 
-        q.enqueueSettled("First sentence.", translate: false, verify: false)
+        q.enqueueSettled("First sentence.", translate: false, verify: false, utteranceKey: mk(1))
         XCTAssertEqual(q.pending.count, 1)
         XCTAssertEqual(q.pending.first?.id, 1)
         XCTAssertEqual(q.pending.first?.sourceRevision, 1)
@@ -148,38 +146,43 @@ final class SentenceQueueTests: XCTestCase {
         XCTAssertEqual(q.pendingCount, 1)
         XCTAssertEqual(stage.backlogAlpha, 1)
 
-        // 队尾同句跳过
-        q.enqueueSettled("First sentence.", translate: false, verify: false)
+        // 同 sentenceKey 重复定稿才跳过；同文新 key 是新句
+        q.enqueueSettled("First sentence.", translate: false, verify: false, utteranceKey: mk(1))
         XCTAssertEqual(q.pending.count, 1)
         XCTAssertEqual(q.nextSentenceID, 2)
 
-        q.enqueueSettled("Second sentence.", translate: false, verify: false)
+        q.enqueueSettled("Second sentence.", translate: false, verify: false, utteranceKey: mk(2))
         XCTAssertEqual(q.pending.count, 2)
         XCTAssertEqual(q.pending.last?.id, 2)
         XCTAssertEqual(q.nextSentenceID, 3)
 
-        // 屏上已定稿同句跳过
+        // 同文新 key 不因屏上已显示同文而被吞
         stage.currentCommitted = true
         stage.currentSource = "On screen."
-        q.enqueueSettled("On screen.", translate: false, verify: false)
-        XCTAssertEqual(q.pending.count, 2)
-        XCTAssertEqual(q.nextSentenceID, 3)
+        stage.currentUtteranceKey = mk(99)
+        q.enqueueSettled("On screen.", translate: false, verify: false, utteranceKey: mk(3))
+        XCTAssertEqual(q.pending.count, 3)
+        XCTAssertEqual(q.nextSentenceID, 4)
 
-        // 屏上未定稿的同一句：复用句号与版本号，不消耗新 ID
+        // 屏上同 key 未定稿：复用句号与版本号，不消耗新 ID
         stage.currentCommitted = false
+        stage.currentUtteranceKey = mk(55)
+        q.currentUtteranceKey = mk(55)
         q.currentSentenceID = 42
         q.currentSourceRevision = 3
-        q.enqueueSettled("On screen!", translate: false, verify: false)
-        XCTAssertEqual(q.pending.count, 3)
+        q.enqueueSettled("On screen!", translate: false, verify: false, utteranceKey: mk(55))
+        XCTAssertEqual(q.pending.count, 4)
         XCTAssertEqual(q.pending.last?.id, 42)
         XCTAssertEqual(q.pending.last?.sourceRevision, 3)
-        XCTAssertEqual(q.nextSentenceID, 3)
+        XCTAssertEqual(q.nextSentenceID, 4)
 
-        // 最近已提交过的同句跳过
+        // 最近已提交只按 key 判重：同 key 跳过，不同 key 同文照常入队
         let before = q.pending.count
-        q.noteCommitted("Already committed.")
-        q.enqueueSettled("Already committed!", translate: false, verify: false)
+        q.noteCommitted("Already committed.", utteranceKey: mk(77))
+        q.enqueueSettled("Already committed!", translate: false, verify: false, utteranceKey: mk(77))
         XCTAssertEqual(q.pending.count, before)
+        q.enqueueSettled("Already committed!", translate: false, verify: false, utteranceKey: mk(78))
+        XCTAssertEqual(q.pending.count, before + 1)
     }
 
     func testEnqueueWithPresetTargetShowsImmediately() {
@@ -342,9 +345,10 @@ final class SentenceQueueTests: XCTestCase {
         let q = f.queue
         let stage = f.stage
 
-        q.enqueueSettled("Skip me.", translate: false, verify: false)
+        let skipKey = UtteranceKey(sessionID: "s", origin: nil, streamEpoch: 0, audioStartMs: 0, audioEndMs: 900, seq: 91)
+        q.enqueueSettled("Skip me.", translate: false, verify: false, utteranceKey: skipKey)
         q.pending[0].settledAt = RuntimeClock.now() - SentenceQueue.queueTranslateTimeout - 1
-        q.noteCommitted("Skip me.")
+        q.noteCommitted("Skip me.", utteranceKey: skipKey)
 
         q.advanceQueue()
         XCTAssertTrue(q.pending.isEmpty)

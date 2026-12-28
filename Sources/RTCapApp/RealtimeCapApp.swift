@@ -31,6 +31,15 @@ struct RealtimeCapApp: App {
                     model.isRunning ? model.stop(reason: "菜单:控制") : model.start()
                 }
                 .keyboardShortcut(.return, modifiers: [.command])
+                .disabled(!model.isRunning && !model.settings.captureSystemOn && !model.settings.captureMicOn)
+
+                if model.isRunning {
+                    Button(model.isPaused ? "继续" : "暂停") {
+                        if model.isPaused { model.resume() } else { model.pause() }
+                    }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                    .disabled(model.isPaused && !model.settings.captureSystemOn && !model.settings.captureMicOn)
+                }
 
                 Divider()
 

@@ -19,6 +19,14 @@ public final class CueRecorder: ObservableObject {
 
     public init() {}
 
+    /// 落盘流水（默认共享；单测可注入临时文件实例）
+    public var subLog: SubtitleLog = .shared
+
+    /// B-2：单一字幕准入服务（由 PipelineCoordinator 注入共享实例；独立使用/单测各有默认）
+    public var admission = SubtitleAdmissionService()
+    /// 兼容只读访问历史账本本体
+    public var historyMarks: HistoryMarkStore { admission.historyStore }
+
     /// 已提交的历史
     /// 界面用的最近记录。
     ///
@@ -47,8 +55,8 @@ public final class CueRecorder: ObservableObject {
     ///
     /// 有完整译文 → 立即落库;译文缺失或疑似截断 → 先补翻,拿到再落库(最多等 1.5 秒)。
     /// 队列串行,保证历史顺序与说话顺序一致。
-    public func enqueueForRecord(text: String, target: String) {
-        recordQueue.append(PendingRecord(text: text, target: target))
+    public func enqueueForRecord(text: String, target: String, origin: CaptureSourceTag? = nil) {
+        recordQueue.append(PendingRecord(text: text, target: target, origin: origin))
         guard !drainingRecords else { return }
         drainingRecords = true
         Task { @MainActor in
@@ -63,7 +71,7 @@ public final class CueRecorder: ObservableObject {
                     }
                 }
                 let finalTarget = item.target.trimmingCharacters(in: .whitespacesAndNewlines)
-                self.recordCue(source: item.text, target: finalTarget.isEmpty ? item.text : finalTarget)
+                self.recordCue(source: item.text, target: finalTarget.isEmpty ? item.text : finalTarget, origin: item.origin)
                 self.recordQueue.removeFirst()
             }
             self.drainingRecords = false
@@ -92,28 +100,47 @@ public final class CueRecorder: ObservableObject {
         }
     }
 
-    /// 只负责"写一条历史":判重 + 追加 + 落盘。不碰屏幕、不朗读。
-    public func recordCue(source: String, target: String) {
-        guard !source.isEmpty else { return }
+    /// 只负责"写一条历史":历史闸门 + 判重 + 打标(register) + 追加 + 落盘。不碰屏幕、不朗读。
+    public func recordCue(source: String, target: String, origin: CaptureSourceTag? = nil,
+                          degraded: Bool = false) {
+        let clean = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        if admission.blockIfHistory(clean, gate: "CueRecorder.recordCue") { return }
         // 判重范围：最近 3 条 + duplicateWindow 时间窗（2026-12-27 P0）
-        if checkRecent(source) {
-            Log.write("record: 跳过重复(\(source.count) 字)")
+        if checkRecent(clean) {
+            Log.write("record: 跳过重复(\(clean.count) 字)")
             return
         }
-        noteCommit(source)
-        let row = SubtitleLog.shared.append(source: source, target: target)
-        cues.append(Cue(source: source, target: target, isFinal: true,
-                        asrMs: asrMsProvider(), mtMs: mtMsProvider(), sentenceID: nil, logRow: row))
-        Log.write("record: [\(String(source.prefix(16)))] => [\(String(target.prefix(16)))]")
+        noteCommit(clean)
+        // C：唯一打标入口 register；先分配 mark 拿 id，再落盘行尾写 #mark=<id>，随后回填 row。
+        let mark0 = admission.registerHistory(text: clean, origin: origin, row: nil)
+        let row = subLog.append(source: clean, target: target, origin: origin, markID: mark0?.id)
+        var mark = mark0
+        if let id = mark0?.id {
+            admission.setHistoryRow(id: id, row: row)
+            mark?.row = row
+        }
+        cues.append(Cue(source: clean, target: target, isFinal: true,
+                        asrMs: asrMsProvider(), mtMs: mtMsProvider(), sentenceID: nil, logRow: row,
+                        origin: origin, spokenAt: Date(), degraded: degraded, historyMark: mark))
+        Log.write("record: [\(String(clean.prefix(16)))] => [\(String(target.prefix(16)))]")
     }
 
     /// 改内存里某条 cue 的译文，并同步改磁盘流水的同一行（P0：落盘与内存一致，磁盘不留原文占位）。
     public func updateCueTarget(_ idx: Int, _ target: String) {
         guard cues.indices.contains(idx), cues[idx].target != target else { return }
         cues[idx].target = target
+        // F6：一旦换成真正的译文，「降级」小标记就撤掉
+        cues[idx].degraded = false
         if let row = cues[idx].logRow {
-            SubtitleLog.shared.updateTarget(row: row, target: target)
+            subLog.updateTarget(row: row, target: target)
         }
+    }
+
+    /// 只改历史行的降级标记（F6：保留原文时显示「降级」小标签；不改落盘格式）
+    public func updateCueDegraded(_ idx: Int, _ degraded: Bool) {
+        guard cues.indices.contains(idx), cues[idx].degraded != degraded else { return }
+        cues[idx].degraded = degraded
     }
 
     /// 译文到达时回填历史。
@@ -158,15 +185,6 @@ public final class CueRecorder: ObservableObject {
                 Log.write("cue: 回填 [\(String(oldT.prefix(10)))] → [\(String(target.prefix(10)))] 源=[\(String(text.prefix(8)))]")
                 _ = oldT; _ = (0)
                 Log.write("cue: 回填历史 → \(String(cues[idx].target.prefix(24)))(\(cues[idx].target.count) 字)")
-            }
-            return
-        }
-        if let idx = cues.lastIndex(where: {
-            $0.source.hasPrefix(text) || text.hasPrefix($0.source) || CueText.isNearDuplicate($0.source, text)
-        }) {
-            if cues[idx].target == cues[idx].source || cues[idx].target.isEmpty {
-                updateCueTarget(idx, target)
-                Log.write("cue: 回填历史(近似) → \(String(target.prefix(20)))")
             }
             return
         }

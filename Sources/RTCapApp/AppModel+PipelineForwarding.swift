@@ -25,6 +25,10 @@ extension AppModel {
     // MARK: 会话 / 识别（SessionController）
 
     var isRunning: Bool { get { pipeline.session.isRunning } set { pipeline.session.isRunning = newValue } }
+    var isPaused: Bool { pipeline.session.isPaused }
+    var echoSuppressed: Bool { pipeline.session.echoSuppressed }
+    var lastMeetingFolder: URL? { pipeline.session.lastMeetingFolder }
+    var captureSnapshot: CaptureStatusSnapshot { pipeline.session.capture.snapshot() }
     var status: String { get { pipeline.session.status } set { pipeline.session.status = newValue } }
     var errorText: String? { get { pipeline.session.errorText } set { pipeline.session.errorText = newValue } }
     var modelNote: String { get { pipeline.session.modelNote } set { pipeline.session.modelNote = newValue } }
@@ -50,6 +54,9 @@ extension AppModel {
 
     func start() { pipeline.session.start() }
     func stop(reason: String = "未标注") { pipeline.session.stop(reason: reason) }
+    func pause() { pipeline.session.pause() }
+    func resume() { pipeline.session.resume() }
+    func openMeetingFolder() { pipeline.session.openMeetingFolder() }
     func retryASR() { pipeline.session.retryASR() }
     func retryDownload() { pipeline.session.retryDownload() }
     func openNetworkSettings() { pipeline.session.openNetworkSettings() }
@@ -71,6 +78,9 @@ extension AppModel {
 
     var currentSource: String { get { pipeline.stage.currentSource } set { pipeline.stage.currentSource = newValue } }
     var currentTarget: String { get { pipeline.stage.currentTarget } set { pipeline.stage.currentTarget = newValue } }
+    var currentOrigin: CaptureSourceTag? { get { pipeline.stage.currentOrigin } set { pipeline.stage.currentOrigin = newValue } }
+    var previousOrigin: CaptureSourceTag? { get { pipeline.stage.previousOrigin } set { pipeline.stage.previousOrigin = newValue } }
+    var laneCaptions: [CaptureSourceTag: LaneCaption] { pipeline.stage.laneCaptions }
     var previousSource: String { get { pipeline.stage.previousSource } set { pipeline.stage.previousSource = newValue } }
     var previousTarget: String { get { pipeline.stage.previousTarget } set { pipeline.stage.previousTarget = newValue } }
     var targetIsProvisional: Bool { get { pipeline.stage.targetIsProvisional } set { pipeline.stage.targetIsProvisional = newValue } }
@@ -136,9 +146,6 @@ extension AppModel {
 
     func isRecentCommitted(_ source: String) -> Bool { pipeline.queue.isRecentCommitted(source) }
     func noteCommitted(_ source: String) { pipeline.queue.noteCommitted(source) }
-    func isShortPrefixRewrite(previous: String, incoming: String) -> Bool {
-        pipeline.queue.isShortPrefixRewrite(previous: previous, incoming: incoming)
-    }
     func isRepeatedSettled(_ text: String, rangeEnd: Double) -> Bool {
         pipeline.queue.isRepeatedSettled(text, rangeEnd: rangeEnd)
     }
@@ -216,9 +223,12 @@ extension AppModel {
     func processVerifiedFinal(source: String, translation: String, elapsed: Double,
                               countChecked: Bool = true,
                               retranslate: ((String) async -> (String, Double)?)? = nil,
-                              fallback: ((String) async -> String?)? = nil) async -> (text: String, elapsed: Double, flagged: Bool) {
+                              fallback: ((String) async -> String?)? = nil) async -> (text: String, elapsed: Double, flagged: Bool, degraded: Bool) {
         await pipeline.gate.processVerifiedFinal(source: source, translation: translation, elapsed: elapsed,
                                                  countChecked: countChecked, retranslate: retranslate, fallback: fallback)
+    }
+    func endpointVerificationPlan(quiet: Double, ended: Bool, elapsed: Double) -> (deferNote: String?, longNote: String?) {
+        pipeline.endpointVerificationPlan(quiet: quiet, ended: ended, elapsed: elapsed)
     }
     func installProcessReviewerWiring() { pipeline.installProcessReviewerWiring() }
     var reviewAllowedNow: Bool { pipeline.gate.reviewAllowedNow }

@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import Foundation
 import RTCore
 import RTModel
@@ -11,6 +12,12 @@ public protocol ASRBackend: AnyObject {
     func prepare() async throws
     func ingest(_ buffer: AVAudioPCMBuffer)
     func finish()
+    /// App 级识别存活看门狗（P0-3）：让桥立即重同步断句/恢复喂块；非本地桥默认空实现。
+    func requestResync()
+}
+
+public extension ASRBackend {
+    func requestResync() {}
 }
 
 /// 系统识别直接复用：签名本来就一致，不改 RTCore 一行。
@@ -28,21 +35,24 @@ public struct ASRResult: Sendable {
     public let finalizationTime: Double
     public let asrLatency: Double
     public let isSettled: Bool
+    /// HV-32：桥透传的话语实例元数据；系统识别/旧探针为 nil。
+    public let utterance: UtteranceMeta?
 
     public init(text: String, rangeStart: Double, rangeEnd: Double, finalizationTime: Double,
-         asrLatency: Double, isSettled: Bool) {
+         asrLatency: Double, isSettled: Bool, utterance: UtteranceMeta? = nil) {
         self.text = text
         self.rangeStart = rangeStart
         self.rangeEnd = rangeEnd
         self.finalizationTime = finalizationTime
         self.asrLatency = asrLatency
         self.isSettled = isSettled
+        self.utterance = utterance
     }
 
     public init(_ t: StreamTranscriber.Transcription) {
         self.init(text: t.text, rangeStart: t.rangeStart, rangeEnd: t.rangeEnd,
                   finalizationTime: t.finalizationTime, asrLatency: t.asrLatency,
-                  isSettled: t.isSettled)
+                  isSettled: t.isSettled, utterance: nil)
     }
 }
 
@@ -184,8 +194,13 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             Log.write("localasr[\(kind.backend)]: " + s)
         }
     }
-    private let outFormat = AVAudioFormat(
-        commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+    private let outFormat: AVAudioFormat = {
+        guard let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
+                                    channels: 1, interleaved: false) else {
+            fatalError("无法创建 16kHz 单声道 float32 音频格式")
+        }
+        return f
+    }()
 
     public init(kind: Kind,
          locale: String,
@@ -209,7 +224,7 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             throw LocalASRError.missingRuntime("找不到 asr_bridge.py")
         }
         guard let modelsDir = RuntimePaths.speechModelsDir() else {
-            throw LocalASRError.missingRuntime("找不到「识别模型」目录")
+            throw LocalASRError.missingRuntime("找不到识别模型目录（models/asr）")
         }
         let modelDir = modelsDir.appendingPathComponent(kind.modelDirName)
         guard FileManager.default.fileExists(atPath: modelDir.path) else {
@@ -231,6 +246,11 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
                 args += ["--lang", RuntimePaths.senseVoiceLanguage(for: locale)]
                 args += ["--vad", modelsDir.appendingPathComponent("silero_vad.onnx").path]
             }
+        }
+        // RTCAP_ASRDEBUG=YES（defaults 或环境变量）：桥每秒输出一行输入电平/门控决策日志，便于排查「收到音频但被门控吞了」。
+        if UserDefaults.standard.bool(forKey: "RTCAP_ASRDEBUG")
+            || ProcessInfo.processInfo.environment["RTCAP_ASRDEBUG"] == "YES" {
+            args += ["--debug-levels"]
         }
         process.executableURL = python
         process.arguments = args
@@ -337,6 +357,13 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             } else {
                 onEvent(.failure("本地识别错误：\(msg)"))
             }
+        case "log":
+            // 2026-12-28：桥的诊断日志（silence:/cutter:/level:）以前直接落空，静音门控有没有吞音频完全看不见。
+            let msg = obj["message"] as? String ?? ""
+            if !msg.isEmpty {
+                dbg("桥: \(msg)")
+                onEvent(.log("桥: \(msg)"))
+            }
         case "partial", "final":
             dbg("← \(line.prefix(140))")
             guard let text = obj["text"] as? String, !text.isEmpty else { return }
@@ -348,14 +375,39 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             lock.unlock()
             guard let first else { return }
             let lag = max(0, now.timeIntervalSince(first) - audioT)
-            let rangeEnd = g + audioT
+            let meta: UtteranceMeta?
+            if obj["stream_epoch"] != nil || obj["seq"] != nil || obj["audio_start_ms"] != nil {
+                let stateRaw = obj["state"] as? String ?? (type == "final" ? "stable_final" : "provisional")
+                meta = UtteranceMeta(
+                    streamEpoch: obj["stream_epoch"] as? Int ?? 0,
+                    seq: obj["seq"] as? Int ?? 0,
+                    audioStartMs: obj["audio_start_ms"] as? Int ?? 0,
+                    audioEndMs: obj["audio_end_ms"] as? Int ?? Int(audioT * 1000),
+                    isReplayCandidate: obj["is_replay_candidate"] as? Bool ?? false,
+                    revision: obj["revision"] as? Int ?? 0,
+                    sentenceState: SentenceState(rawValue: stateRaw) ?? (type == "final" ? .stableFinal : .provisional),
+                    boundaryReason: obj["boundary_reason"] as? String ?? "")
+            } else {
+                meta = nil
+            }
+            // HV-33：句子音频区间取桥端真实 epoch 音频时钟（audio_start_ms/end_ms），不再共用全局 audio_t。
+            let rangeEnd: Double
+            let rangeStart: Double
+            if let meta, meta.audioEndMs > 0 || meta.audioStartMs > 0 {
+                rangeStart = g + Double(meta.audioStartMs) / 1000.0
+                rangeEnd = max(rangeStart, g + Double(meta.audioEndMs) / 1000.0)
+            } else {
+                rangeStart = lastCut
+                rangeEnd = g + audioT
+            }
             let t = ASRResult(
                 text: text,
-                rangeStart: lastCut,
+                rangeStart: rangeStart,
                 rangeEnd: rangeEnd,
                 finalizationTime: rangeEnd + lag,
                 asrLatency: lag,
-                isSettled: type == "final")
+                isSettled: type == "final",
+                utterance: meta)
             if type == "final" { lastCut = rangeEnd }
             onLatency(lag * 1000)
             onEvent(.result(t))
@@ -429,6 +481,25 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
         if st == .error || err != nil { return nil }
         guard out.frameLength > 0, let p = out.floatChannelData?[0] else { return nil }
         return Data(bytes: p, count: Int(out.frameLength) * MemoryLayout<Float>.size)
+    }
+
+    // MARK: 看门狗 resync（P0-3）
+
+    /// App 级看门狗第一步：向桥进程发 SIGUSR1（Python 侧 signal handler 置 resync 标志，
+    /// 主循环每 0.2s 检查一次：立即 force_resync + 绕过静音门控强制喂 1 秒）。
+    public func requestResync() {
+        lock.lock()
+        let running = !finished && process.isRunning
+        lock.unlock()
+        guard running else { return }
+        dbg("→ requestResync 发送 SIGUSR1")
+        _ = kill(process.processIdentifier, SIGUSR1)
+    }
+
+    /// 看门狗重启识别桥时立即结束旧进程（finish 已置 finished，handleExit 不再误报/触发自动重启）。
+    public func forceTerminate() {
+        finish()
+        if process.isRunning { process.terminate() }
     }
 
     // MARK: 收尾
