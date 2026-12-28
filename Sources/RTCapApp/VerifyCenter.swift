@@ -115,21 +115,21 @@ final class VerifyCenter: ObservableObject {
 
     // MARK: 运行入口
 
-    func runAll(model: AppModel) {
+    func runAll(provider: VerifySnapshotProviding) {
         guard activeTask == nil else { return }
         results = Dictionary(uniqueKeysWithValues: VerifyCheckKind.allCases.map { ($0, VerifyCheckResult()) })
         verdict = ""
         summary = ""
         running = true
         runningCheck = nil
-        verifyLog("verify: 开始体验检查 · \(Self.metaLine(model))")
+        verifyLog("verify: 开始体验检查 · \(Self.metaLine(provider.verifySnapshot))")
         activeTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let t0 = Date()
             var ctx = Context()
             for kind in VerifyCheckKind.allCases {
                 if Task.isCancelled { break }
-                _ = await self.runCheck(kind, context: &ctx, model: model)
+                _ = await self.runCheck(kind, context: &ctx, provider: provider)
             }
             self.finish(cancelled: Task.isCancelled, elapsed: Date().timeIntervalSince(t0))
         }
@@ -168,7 +168,7 @@ final class VerifyCenter: ObservableObject {
 
     // MARK: 单步调度
 
-    private func runCheck(_ kind: VerifyCheckKind, context: inout Context, model: AppModel) async -> VerifyCheckResult {
+    private func runCheck(_ kind: VerifyCheckKind, context: inout Context, provider: VerifySnapshotProviding) async -> VerifyCheckResult {
         runningCheck = kind
         results[kind] = VerifyCheckResult(health: .running, detail: "检查中…")
         verifyLog("verify: 第 \(kind.index) 项 \(kind.title) 开始")
@@ -177,7 +177,7 @@ final class VerifyCenter: ObservableObject {
         let detail: String
         let advice: String
         do {
-            (health, detail, advice) = try await perform(kind, context: &context, model: model)
+            (health, detail, advice) = try await perform(kind, context: &context, provider: provider)
         } catch is CancellationError {
             (health, detail, advice) = (.idle, "已停止（检查被取消）", "")
         } catch {
@@ -194,22 +194,23 @@ final class VerifyCenter: ObservableObject {
     }
 
     private func perform(_ kind: VerifyCheckKind, context: inout Context,
-                         model: AppModel) async throws -> (VerifyHealth, String, String) {
+                         provider: VerifySnapshotProviding) async throws -> (VerifyHealth, String, String) {
         switch kind {
-        case .recognition: return try await checkRecognition(context: &context, model: model)
-        case .segmentation: return checkSegmentation(context: context, model: model)
-        case .endpoint: return checkEndpoint(model)
-        case .progressive: return checkProgressive(model)
-        case .finalTranslate: return try await checkFinalTranslate(model)
+        case .recognition: return try await checkRecognition(context: &context, provider: provider)
+        case .segmentation: return checkSegmentation(context: context, provider: provider)
+        case .endpoint: return checkEndpoint(provider)
+        case .progressive: return checkProgressive(provider)
+        case .finalTranslate: return try await checkFinalTranslate(provider)
         }
     }
 
     // MARK: 1) 识别
 
-    private func checkRecognition(context: inout Context, model: AppModel) async throws -> (VerifyHealth, String, String) {
+    private func checkRecognition(context: inout Context, provider: VerifySnapshotProviding) async throws -> (VerifyHealth, String, String) {
+        let snap = provider.verifySnapshot
         // 正在实时识别：不打断、不另起进程，只读最近一句
-        if model.isRunning {
-            let recent = model.currentSource.isEmpty ? (model.cues.last?.source ?? "") : model.currentSource
+        if snap.isRunning {
+            let recent = snap.currentSource.isEmpty ? (snap.cues.last?.source ?? "") : snap.currentSource
             if recent.isEmpty {
                 return (.notice, "正在监听，但这会儿还没听到文字", "等画面里出现字幕后再点一次「开始检查」")
             }
@@ -223,13 +224,13 @@ final class VerifyCenter: ObservableObject {
         guard FileManager.default.fileExists(atPath: path) else {
             return (.problem, "测试音频文件不存在：\(path)", "重新选择一下测试音频")
         }
-        let plan = model.verifyASRPlan
+        let plan = provider.verifyASRPlan
         guard let kind = LocalASRBackend.Kind(plan) else {
             return (.normal, "识别计划 \(plan.label)：系统语音识别不提供离线单测，配置检查通过", "")
         }
         let t0 = Date()
         do {
-            let text = try await Self.recognizeFile(kind: kind, locale: model.sourceLocale, path: path)
+            let text = try await Self.recognizeFile(kind: kind, locale: provider.verifySnapshot.sourceLocale, path: path)
             let ms = Date().timeIntervalSince(t0) * 1000
             guard !text.isEmpty else {
                 return (.problem, "没识别出文字", "去「模型」页看识别模型是否就绪；或换一段更清楚的测试音频")
@@ -339,9 +340,10 @@ final class VerifyCenter: ObservableObject {
         out.append(s)
     }
 
-    private func checkSegmentation(context: Context, model: AppModel) -> (VerifyHealth, String, String) {
+    private func checkSegmentation(context: Context, provider: VerifySnapshotProviding) -> (VerifyHealth, String, String) {
+        let snap = provider.verifySnapshot
         var src = context.recognizedText
-        if src.isEmpty { src = model.cues.suffix(3).map(\.source).joined(separator: " ") }
+        if src.isEmpty { src = snap.cues.suffix(3).map(\.source).joined(separator: " ") }
         src = src.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty else {
             return (.notice, "没有刚识别出的文本可以断句", "先选测试音频或先监听，让识别出几句再检查")
@@ -362,8 +364,9 @@ final class VerifyCenter: ObservableObject {
 
     // MARK: 3) 端点
 
-    private func checkEndpoint(_ model: AppModel) -> (VerifyHealth, String, String) {
-        let s = model.verifyEndpointSnapshot
+    private func checkEndpoint(_ provider: VerifySnapshotProviding) -> (VerifyHealth, String, String) {
+        let snap = provider.verifySnapshot
+        let s = provider.verifyEndpoint
         var bad: [String] = []
         if !s.punctuationSplits { bad.append("句号结尾没被判成句末") }
         if !s.plainTextNotEnded { bad.append("普通文本被误判成句末") }
@@ -375,34 +378,36 @@ final class VerifyCenter: ObservableObject {
         var detail = String(format: "尾静音 %.1fs 判停；句末阈值 %.1fs；单句最长 %.0fs",
                             s.endpointSilence, s.endpointSentenceSilence, s.maxCueAge)
         // 最近有句子被「最长 14s 强切」吗（话没说完就被切）→ 只提醒，不算异常
-        let longOnes = model.cues.filter { $0.source.count >= 60 }
+        let longOnes = snap.cues.filter { $0.source.count >= 60 }
         if !longOnes.isEmpty { detail += "；最近有 \(longOnes.count) 句偏长，可能被最长时长强切" }
         return longOnes.isEmpty ? (.normal, detail, "") : (.notice, detail, "长句偏多时可换块更大的识别模型，减少强切")
     }
 
     // MARK: 4) 递进翻译
 
-    private func checkProgressive(_ model: AppModel) -> (VerifyHealth, String, String) {
-        if model.isRunning {
+    private func checkProgressive(_ provider: VerifySnapshotProviding) -> (VerifyHealth, String, String) {
+        let snap = provider.verifySnapshot
+        if snap.isRunning {
             // 说了 5 秒还没有任何译文（既无灰色预览也无占位）→ 异常
-            if !model.currentSource.isEmpty && model.currentTarget.isEmpty {
+            if !snap.currentSource.isEmpty && snap.currentTarget.isEmpty {
                 return (.problem, "已经说了一会儿，屏上还没有任何译文", "检查翻译通道是否就绪（「通用 › 高级」里的翻译方式 / 「模型」页）")
             }
-            if model.progressiveLatencyMs > 0 {
-                return (.normal, String(format: "说话中 %.1fs 出预览译文（灰色渐进）", model.progressiveLatencyMs / 1000.0), "")
+            if snap.progressiveLatencyMs > 0 {
+                return (.normal, String(format: "说话中 %.1fs 出预览译文（灰色渐进）", snap.progressiveLatencyMs / 1000.0), "")
             }
             return (.notice, "正在监听，还没看到灰色渐进译文", "再听一两句再点一次「开始检查」；有的通道只给定稿译文")
         }
-        if model.progressiveLatencyMs > 0 {
-            return (.normal, String(format: "上次监听：说话中 %.1fs 出预览译文（灰色渐进）", model.progressiveLatencyMs / 1000.0), "")
+        if snap.progressiveLatencyMs > 0 {
+            return (.normal, String(format: "上次监听：说话中 %.1fs 出预览译文（灰色渐进）", snap.progressiveLatencyMs / 1000.0), "")
         }
         return (.notice, "当前没有在监听，看不到递进译文", "先点「开始」听两句，再回来检查")
     }
 
     // MARK: 5) 定稿翻译
 
-    private func checkFinalTranslate(_ model: AppModel) async throws -> (VerifyHealth, String, String) {
-        let recent = Array(model.cues.suffix(3))
+    private func checkFinalTranslate(_ provider: VerifySnapshotProviding) async throws -> (VerifyHealth, String, String) {
+        let snap = provider.verifySnapshot
+        let recent = Array(snap.cues.suffix(3))
         if !recent.isEmpty {
             var empty = 0
             var placeholder = 0
@@ -412,8 +417,8 @@ final class VerifyCenter: ObservableObject {
                 let t = c.target.trimmingCharacters(in: .whitespacesAndNewlines)
                 if t.isEmpty { empty += 1; continue }
                 if t == c.source { placeholder += 1; continue }
-                if !Self.languageMatches(target: model.targetLocale, output: t) { langBad += 1 }
-                if model.targetLocale.hasPrefix("zh"),
+                if !Self.languageMatches(target: snap.targetLocale, output: t) { langBad += 1 }
+                if snap.targetLocale.hasPrefix("zh"),
                    let problem = LocalLLMTranslator.numberMismatch(source: c.source, translation: t) {
                     numberBad.append(problem)
                 }
@@ -432,23 +437,17 @@ final class VerifyCenter: ObservableObject {
         }
         // 还没有历史：当场做一次真实定稿翻译（不改模型、不改路由状态，auto_fallback 结束后恢复）
         let src = Demo.source
-        let wasFallback = model.engine.mtPhase == .fallback
-        if model.runMode == .autoFallback { model.engine.resetSwitch() }
-        defer {
-            if model.runMode == .autoFallback {
-                if wasFallback { _ = model.engine.useFallback(true) } else { model.engine.resetSwitch() }
-            }
-        }
         do {
-            let (out, elapsed) = try await model.engine.translate(src)
+            let (out, elapsed) = try await provider.verifyTranslateDemo(src)
             let t = out.trimmingCharacters(in: .whitespacesAndNewlines)
+            let targetLocale = provider.verifySnapshot.targetLocale
             if t.isEmpty || Self.normalize(t) == Self.normalize(src) {
                 return (.problem, "定稿译文为空或与原文相同", "检查「模型」页翻译模型 / 「通用 › 高级」里的翻译方式")
             }
-            if !Self.languageMatches(target: model.targetLocale, output: t) {
+            if !Self.languageMatches(target: targetLocale, output: t) {
                 return (.notice, "译文语言和目标语言对不上：「\(String(t.prefix(24)))」", "确认主窗口顶部的语言对和「模型」页翻译模型是否匹配")
             }
-            if model.targetLocale.hasPrefix("zh"),
+            if targetLocale.hasPrefix("zh"),
                let problem = LocalLLMTranslator.numberMismatch(source: src, translation: t) {
                 return (.notice, "数字 没完整出现在译文里（\(problem)）：「\(String(t.prefix(32)))」", "可换更大的 Transformer 翻译模型")
             }
@@ -477,8 +476,8 @@ final class VerifyCenter: ObservableObject {
 
     // MARK: 小工具
 
-    private static func metaLine(_ model: AppModel) -> String {
-        "运行模式 \(model.runMode.rawValue)（\(model.routingStatusText)）；识别 \(model.asrTransformerModel.label) / \(model.asrFallbackModel.label)；翻译 \(model.mtTransformerModel.label)；兜底机翻 \(model.translationMode.label)"
+    private static func metaLine(_ snapshot: VerifySnapshot) -> String {
+        "运行模式 \(snapshot.runMode.rawValue)（\(snapshot.routingStatusText)）；识别 \(snapshot.asrTransformerModel.label) / \(snapshot.asrFallbackModel.label)；翻译 \(snapshot.mtTransformerModel.label)；兜底机翻 \(snapshot.translationMode.label)"
     }
 
     private static func normalize(_ s: String) -> String {
