@@ -38,14 +38,14 @@
 | **两条翻译通道** | 端侧 `Translation.framework`,或在线接口(腾讯交互翻译为主,有道 / MyMemory 备份)。**二选一,不做看不见的降级** |
 | **字幕浮层** | 九宫格锚点(屏幕按 3×3 等分,字幕只在该格内定位)+ 格内位置 0–100%、自动字幕宽度(默认开,按内容自适应;关闭后按百分比限宽)、动态行数(最多 12 行;字幕较多时底板自动变透)、背景(毛玻璃 / 纯色 / 无)、颜色、字体、字号行距、不透明度、鼠标穿透、始终置顶;可选是否允许覆盖菜单栏与 Dock |
 | **显示内容** | 「显示译文」「显示原文」两个独立开关 → 双语 / 只译文 / 只原文 / 都不显示 |
-| **字幕停留与切换** | 停留时长可选**自动**(按主行字数估算 2.2–9 秒)或**固定** 1.5–12 秒;切换方式可选**直接切换**(零过渡)或**交叉淡化**(0.08–1.00 秒,默认 0.30 秒:新字幕块原地淡入、老字幕块原地淡出,只变透明度,块不移动;同一时刻最多两块) |
+| **字幕停留与切换** | 停留时长可选**自动**(按主行字数估算 2.2–9 秒)或**固定** 1.5–12 秒;切换方式可选**直接切换**(零过渡)或**老句上移**(新句 0.08–1.00 秒淡入,默认 0.30 秒;老句整块一帧上移到新句正上方 8pt,读完所需时间满足后再按 0.8 秒淡出;同一时刻最多两块) |
 | **朗读** | `AVSpeechSynthesizer`,音色 / 语速 / 音量;新句永远打断旧句(barge-in),不排队 |
 | **样式预设** | 把整套外观 + 位置 + 显示内容 + 停留存成预设,换场景一键切回 |
 | **双语行规则** | 一个字幕块最多两行:译文 + 原文(各自可关)。译文未返回时只画一行,不重复同一句 |
 | **保序与积压** | 定稿句子先入队再上屏,快语速不会「后句覆盖前句」;译文按句回填,迟到的译文补到原句(不串行);积压超过 3 句时整块不透明度降到 75%,队列消化后自动恢复 |
 | **本地模型管理** | 查看识别 / 翻译包的安装状态与磁盘占用,逐项下载;可关闭「自动安装」改为纯手动。**系统不提供删除资产的接口**,App 不提供删除入口,只在需要释放空间时指到「语言与地区」 |
 
-新句出现时,上一句不是被硬切掉:交叉淡化里老块原地淡出、新块原地淡入,两块都不移动。停留时长可选「自动」(按主行字数估算)或「固定」秒数。
+新句出现时,上一句不是被硬切掉:老句整块一帧移到新句正上方,保持清晰到读完所需时间后再慢慢淡出;新句在原位淡入,两块都不做滑动或尺寸动画。停留时长可选「自动」(按主行字数估算)或「固定」秒数。
 
 ## 系统要求
 
@@ -77,41 +77,50 @@ open build/RealtimeCap.app
 
 ## 架构
 
+**2026-12-28 解耦与模块化改造后：11 个 SwiftPM target，依赖只能向下。红线规则与门禁见 [docs/architecture-rules.md](docs/architecture-rules.md)。**
+
 ```
  系统正在播放的声音
-         │  Core Audio Process Tap(不申请屏幕录制,不重启进程)
+         │  Core Audio Process Tap
          ▼
-   SystemAudioTap ──PCM──▶ StreamTranscriber ──局部结果/定稿──▶ AppModel
-                            (Speech.framework)                   │
-                                              ┌──────────────────┴──────────────────┐
-                                              ▼                                     ▼
-                                     LanguageTranslator                    RemoteTranslator
-                                    (端侧 Translation)                (HTTP · 腾讯/有道/MyMemory)
-                                              └──────────────────┬──────────────────┘
-                                                                 ▼
-                                    SubtitleStyle.lines(target:source:)  ← 显示开关只在这里生效
-                                              │
-                     ┌────────────────────────┼────────────────────────┐
-                     ▼                        ▼                        ▼
-              字幕浮层(NSPanel)        主窗口实时行          设置页预览 / 尺寸测量
-                                              │
-                                              └──▶ SpeechOutput(AVSpeechSynthesizer,barge-in)
+   SystemAudioTap ──PCM──▶ StreamTranscriber ──事件──▶ SessionController
+   (RTCore)                (RTASR / LocalASR)            (RTPipeline)
+                                                          │
+                                              PipelineCoordinator.handle
+                                                          │
+               ┌──────────────────────────────────────────┼──────────────────────────┐
+               ▼                                          ▼                          ▼
+        EndpointSplitter                          TranslationDispatcher        SubtitleStage
+        (断句)                                    (节流/缓存/兜底)             (上屏状态/停留)
+               │                                          │                          │
+               │                              SentenceQueue（按 id 回填译文）        │
+               │                                          │                          │
+               └──────▶ commitCurrent ────────────────────┴──▶ CueRecorder / SpeechController / SubtitleOverlay
+                                                               (落盘)        (朗读)          (RTUI 浮层)
 ```
 
-| 位置 | 职责 |
-|---|---|
-| `Sources/RTCore/SystemAudioTap.swift` | Process Tap → 聚合设备 → `AudioDeviceIOProc` 的采集链路 |
-| `Sources/RTCore/StreamTranscriber.swift` | 流式识别;缺模型时在**下载之前**抛 `ModelUnavailable` |
-| `Sources/RTCore/LanguageTranslator.swift` | 端侧翻译会话与就绪等待 |
-| `Sources/RTCore/RemoteTranslator.swift` | 在线翻译:多后端调度、600 条 LRU 缓存、连接复用 |
-| `Sources/RTCore/AudioProcesses.swift` | 枚举音频进程;采集永远排除自身,否则朗读会被再识别一遍(自激) |
-| `Sources/RTCapApp/AppModel.swift` | 全部状态与调度:投机翻译、定稿、启停、权限、模型检查 |
-| `Sources/RTCapApp/SubtitleStyle.swift` | 样式模型 + Codable + 预设;`Lines` 决定「画哪几行」 |
-| `Sources/RTCapApp/SubtitleOverlay.swift` | 无边框浮层、鼠标穿透、尺寸测量 |
-| `Sources/RTCapApp/Views.swift` | 主界面 + 设置页(页面顺序见 `docs/spec.html`) |
-| `Sources/RTCapApp/SpeechOutput.swift` | 朗读:音色/语速/音量,新句打断旧句 |
-| `Sources/RTCapApp/ModelManager.swift`<br>`Sources/RTCapApp/OfflineModels.swift` | 模型安装状态、下载、磁盘占用统计 |
-| `Sources/rtcap/main.swift` | 命令行延迟基准:打印每条字幕的 ASR / MT / 端到端耗时 |
+| Target | 职责 | 主要文件 |
+|---|---|---|
+| `RTCore` | 系统采集 / 识别 / 翻译 / 朗读底层适配、`Log`、`RuntimePaths` | `SystemAudioTap` `StreamTranscriber` `LanguageTranslator` `RemoteTranslator` `AudioProcesses` `SpeechOutput` `Log` `RuntimePaths` |
+| `RTModel` | 共享纯值类型 + 端口协议（`Clock` / `OverlayContent` / `VerifySnapshot`） | `Cue` `PendingSentence` `RoutingConfig` `Ports` `SettingsEnums` `AudioClockStart` `VerifySnapshot` |
+| `RTASR` | 本地识别后端与识别事件 | `LocalASR` `ASRSentenceFusion` `ASRStreamingPolicy` |
+| `RTTranslation` | 翻译引擎 + 本地 Transformer 客户端 | `TranslationEngine` `LocalLLMTranslator` |
+| `RTStyle` | 字幕样式值类型 + 持久化 + 浮层渲染端口 | `SubtitleStyle` `OverlayRendering` |
+| `RTVerify` | 过程验证 / Transformer 复核 / 验证中心 | `ProcessVerifier` `ProcessReviewer` `VerifyCenter` |
+| `RTPipeline` | 流水线每一段一个对象 + 编排（`SettingsStore` 是配置唯一读写口） | `PipelineCoordinator` `SettingsStore` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService` `ProcessGateAdapter` `SubtitleLog` |
+| `RTUI` | 主界面 / 设置页 / 浮层 / 验证页视图；只通过 `AppFacade` 协议读状态 | `Views/*` `SubtitleOverlay` `VerifyPaneView` `SettingsUIState` `AppFacade` |
+| `RTProbes` | 57 个验收探针 + `ProbeRegistry` 表驱动（只给验收用） | `ProbeRegistry` `ProbeHost` `*Probe.swift` |
+| `RTCapApp` | `@main` + `AppDelegate` + `AppModel`（门面 / 装配根，≤ 300 行） | `RealtimeCapApp` `AppDelegate` `AppModel` `AppModel+PipelineForwarding` `AppModel+VerifySnapshot` `AppModel+Conformances` |
+| `rtcap` | 命令行延迟基准 | `main.swift` |
+
+**低耦合红线（摘要，全文与例表见 [docs/architecture-rules.md](docs/architecture-rules.md)）**：
+
+- 依赖只能向下：`Package.swift` 的 `dependencies` 与 `scripts/check-imports.sh` 的允许表双重固化，反向 import 直接拦；只有 `RTCapApp` 能 import `RTCapApp`，只有 `RTProbes`/`RTUI`/`RTCapApp` 能 import `RTProbes`。
+- `AppModel` 只做门面与装配根：业务模块（RTCore/RTModel/RTASR/RTTranslation/RTStyle/RTVerify/RTPipeline/RTUI）的代码行不许出现 `AppModel`；视图只认 `AppFacade` 协议；探针只认 `ProbeHost` 协议。
+- 状态唯一归属：一份可变状态只有一个 owner，跨模块只给只读快照（`Equatable` 值类型）或窄协议，禁止反向持有上游对象、禁止 `didSet` 跨对象推送。
+- 设置只在 `SettingsStore` 读写；新文件不许直接摸 `UserDefaults`（现有遗留文件白名单只减不增）。
+- 探针只在 `RTProbes`；日志只走 `Log.write`；单文件 ≤ 2000 行；零第三方依赖。
+- 每次改代码先跑：`swift test`、`./preflight.sh`（开头含 `scripts/check-imports.sh` 依赖方向门禁），并按 [docs/architecture-rules.md](docs/architecture-rules.md) §7 的红色自查命令逐条核对。
 
 ## 几个刻意的设计决定
 
@@ -138,7 +147,7 @@ open build/RealtimeCap.app
 | `verify-dup.sh` | 打断后的重复定稿:同句连喂 10 次只落 1 条、其余 9 次被挡、换句不被误杀 | 5 |
 | `verify-repeat.sh` | 同段音频重复定稿:同文本同区间被挡、微漂仍挡、音频前进放行、新文本放行 | 5 |
 | `verify-near.sh` | 近似重复:差一字判同句、完全不同不误判、长短悬殊不误判、合并后只留一条 | 6 |
-| `verify-transition.sh` | 字幕块交叉淡化:日志逐帧 + screencapture 逐帧(≥10 帧/秒)验证淡入/淡出单调且重叠、位置不漂移、无出框、行不重叠、同句无过渡、cut 无过渡、清屏只淡出、快速连换 ≤2 块 | 89 |
+| `verify-transition.sh` | 字幕换句老句上移:日志逐帧 + screencapture 逐帧(≥10 帧/秒)验证新句淡入、老句一帧上移 8pt/保持/读够后淡出、补翻重计时、上让、无出框/行重叠、同句无过渡、cut 无过渡、清屏两块同淡、快速连换 ≤2 块 | 49 |
 | `verify-logfile.sh` | 记录落盘:内存封顶 100、磁盘 150 全量、正常退出删文件、强杀后重启清空 | 8 |
 | `verify-queue.sh` | 保序队列:五句快语速顺序正确、前句不丢、译文不错配、积压降透明后恢复 | 6 |
 | `verify-lines.sh` | 行组合:双语时先行句只留译文、当前句译文+原文、译文缺失不重复、单语各就一行 | 9 |
@@ -176,16 +185,28 @@ open build/RealtimeCap.app
 ## 目录
 
 ```
-Sources/RTCore/     采集、识别、翻译(RTCore,无 UI 依赖)
-Sources/RTCapApp/   SwiftUI 应用:状态、浮层、主界面、设置
-Sources/rtcap/      命令行延迟基准
-Resources/          Info.plist、AppIcon.icns
-docs/program.md     程序说明(完整版):架构、数据流、设计取舍、配置项、验收与限制
-docs/spec.html      技术方案与可行性分析(含延迟预算、页序与交互推理)
-docs/windows-port.md Windows 移植评估
-docs/images/        README 截图
-*.sh                构建、打包、四个验收脚本
-icon.swift          图标生成器(程序化绘制,输出 icns)
+Sources/RTCore/          采集、识别、翻译、朗读底层 + Log / RuntimePaths（无 UI 依赖）
+Sources/RTModel/         共享值类型 + 端口协议（仅 Foundation）
+Sources/RTASR/           本地识别后端（LocalASR / 句子融合 / 识别流策略）
+Sources/RTTranslation/   翻译引擎 + LocalLLMTranslator
+Sources/RTStyle/         字幕样式 + 持久化 + OverlayRendering 端口
+Sources/RTVerify/        过程验证 + Transformer 复核 + 验证中心
+Sources/RTPipeline/      流水线对象（SettingsStore / EndpointSplitter / SentenceQueue / SubtitleStage …）+ PipelineCoordinator
+Sources/RTUI/            主窗 / 设置页 / 浮层 / 验证页视图 + AppFacade 协议
+Sources/RTProbes/        57 个验收探针 + ProbeRegistry（只给验收）
+Sources/RTCapApp/        @main + AppDelegate + AppModel 门面（装配根）
+Sources/rtcap/           命令行延迟基准
+Tests/RealtimeCapTests/  43 个 XCTest 单测
+Resources/               Info.plist、AppIcon.icns
+docs/architecture-rules.md 低耦合模块化开发规范（硬规则 + 门禁）
+docs/program.md          程序说明(完整版):架构、数据流、设计取舍、配置项、验收与限制
+docs/refactor-phase*.md  解耦与模块化改造阶段报告（阶段 0–5）
+docs/spec.html           技术方案与可行性分析(含延迟预算、页序与交互推理)
+docs/windows-port.md     Windows 移植评估
+docs/images/             README 截图
+scripts/                 check-imports.sh（依赖方向门禁）
+*.sh                     构建、打包、验收脚本
+icon.swift               图标生成器(程序化绘制,输出 icns)
 ```
 
 ## 说明

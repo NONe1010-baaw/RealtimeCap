@@ -369,14 +369,14 @@ public struct TransitionStyle: Codable, Equatable, Sendable {
     public enum Mode: String, Codable, CaseIterable, Sendable {
         /// 直接切换:零延迟,画面瞬变
         case cut
-        /// 交叉淡化：换句时新块原地淡入、老块原地淡出，只变透明度，块不移动
-        /// （配置原值仍叫 fade，旧配置兼容）。
+        /// 老句上移：换句时新句在原位淡入，老句整块一帧移到新句正上方，
+        /// 保持清晰到读完所需时间满足后再淡出（配置原值仍叫 fade，旧配置兼容）。
         case fade
 
         public var label: String {
             switch self {
             case .cut: return "直接切换"
-            case .fade: return "交叉淡化"
+            case .fade: return "老句上移"
             }
         }
     }
@@ -384,11 +384,9 @@ public struct TransitionStyle: Codable, Equatable, Sendable {
     public var mode: Mode = .fade
     /// 配置版本:2 = 默认时长由 0.18 抬到 0.30。旧配置加载时一次性抬升。
     public var schemaVersion: Int = 2
-    /// 过渡时长（界面「过渡时长」）：交叉淡化时新块淡入 / 老块淡出都用这个时长
-    /// （ease-in-out，只动不透明度，两边同时进行）。
+    /// 过渡时长（界面「过渡时长」）：换句时新句在主位置淡入的时长（ease-in-out，只动不透明度）。
     public var duration: Double = 0.30
-    /// 历史字段（旧版「老句上移」的老句淡出时长）：2026-12-27 第三版改回原地交叉淡化后不再参与渲染，
-    /// 仅照常解码 / 写回以兼容旧配置（缺省 0.8，夹 0.3–2.0）。
+    /// 老句淡出时长（秒）：老句上移并读够后，按这个时长淡出并移除（默认 0.8，夹 0.3–2.0）。
     public var oldFadeDuration: Double = 0.8
     public static let minDuration = 0.08
     public static let maxDuration = 1.00
@@ -547,8 +545,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         // 是同一句话 —— 双语下会画出两行一模一样的字。这种情况只保留一行。
         if !t.isEmpty, !s.isEmpty, sameSubtitleText(t, s) { s = "" }
         // 上一句只画「主行」:当前句显示译文就留译文,只显示原文就留原文。
-        // 注意：浮层自 2026-12-27 起不再传 previousTarget/previousSource（取消上一句叠放），
-        // 这里的 previous 只有在显式传参时才会被填上（纯函数测试仍按旧口径验）。
+        // 浮层老块已改为独立冻结快照渲染（SubtitleOverlay 的 outgoing + oldBlockFrame），
+        // 这里的 previous 仍只作为旧接口 / 单测的兼容字段。
         let p = showTarget ? previousTarget : (showSource ? previousSource : "")
         return Lines(target: t, source: s,
                      sourceMaxLines: t.isEmpty ? max(1, size.maxLines) : 1,

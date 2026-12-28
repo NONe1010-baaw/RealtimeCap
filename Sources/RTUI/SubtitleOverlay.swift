@@ -12,19 +12,20 @@ import RTTranslation
 // MARK: - 字幕块
 //
 // 2026-12-27 第一版：字幕从「一块会随内容长高/变宽的窗口」改成「块组件 + 固定画布」。
-// 2026-12-27 第三版（设置精简 + 按设计截图改回「原地交叉淡化」）：
+// 最新版（老句上移，读够再慢慢消失）：
 //
 //   · 每条字幕是一个独立的块：自己的文字（译文行 + 原文行）+ 自己的圆角背景框；
 //   · 底层 NSPanel 是一块固定透明画布（覆盖字幕可用区域），窗口 frame 永不随内容变化，
 //     也不做 NSAnimationContext / animator 的 frame 动画；
-//   · 换句（transition.mode == fade，界面叫「交叉淡化」）：
-//       新块按最终位置与大小直接出现、不透明度 0→1；
-//       老块（切换前屏幕上那一整块的冻结快照）保持原位置原大小、不透明度 1→0；
-//       两者同时进行、同一时长 transition.duration（默认 0.30s，ease-in-out），淡出结束后移除老块；
-//       两块各自对齐到同一个字幕定位点（九宫格锚点），过渡时两块都不移动；
-//   · 过渡还没结束又来新句：立即丢弃正在淡出的老块，用此刻的当前块作新老块重新开始（始终最多两块）；
+//   · 换句（transition.mode == fade，界面叫「老句上移」）：
+//       新块在主位置按最终大小直接出现、不透明度 0→1（时长 transition.duration，默认 0.30s）；
+//       老块（切换前屏幕上那一整块的冻结快照）一帧上移到新块正上方（底边贴新块顶边 + 8pt，不滑动）；
+//       老块先保持完全清晰，直到「读完所需时间 − 已完整显示的时间」满足，再按 oldFadeDuration 淡出并移除；
+//       两块水平对齐同一定位点，最多两块、不重叠；顶到可用区域上边放不下时老块不保留；
+//   · 过渡中途又来新句：只保留两块——当前块立刻成为新老块并一帧补到完全清晰，更早的老块直接移除；
 //   · 同句内文字更新（变长 / 灰色译文变白 / 补全）直接原地换字，不做任何淡入淡出 / 位移 / 尺寸过渡；
-//   · 清屏 / 停留到期：当前块与正在淡出的老块一起按 transition.duration 淡出；
+//       当前块变高时，上方老块跟着瞬时上让，始终保持 8pt 间距；老块自己的补翻回填原地改字并重新计读时；
+//   · 清屏 / 停留到期：当前块与上方老块一起按 transition.duration 淡出（不再等阅读时间）；
 //   · 直接切换（cut）：一帧换掉，没有任何淡入淡出、不保留老块；
 //   · 首次显示 / 预览浮层：直接出现在最终位置，只做淡入；结束只淡出。
 //
@@ -36,7 +37,7 @@ import RTTranslation
 /// 一条字幕块的渲染规格（内容 + 冻结的样式快照）。
 /// 老块用它冻结「切换前屏幕上正在显示的那一整块」；当前块每次 reconcile 用最新样式重建。
 public struct OverlayBlockSpec: Equatable {
-    /// 只含 target / source 两行（previous 不再渲染，恒为空）。
+    /// 当前块 / 老块冻结快照自己的两行（老块用切换那一刻的整块快照，不读 previous 字段）。
     public var lines: SubtitleStyle.Lines
     /// 译文是否还是投机结果（灰色）。
     public var provisional: Bool
@@ -51,15 +52,15 @@ public struct OverlayBlockSpec: Equatable {
     public var isEmpty: Bool { lines.target.isEmpty && lines.source.isEmpty }
 }
 
-/// 浮层舞台状态：当前块 + 正在淡出的老块（切换前那一整块的冻结快照），以及各自的不透明度。只在主线程改。
+/// 浮层舞台状态：当前块 + 上方老块（切换前那一整块的冻结快照），以及各自的不透明度。只在主线程改。
 @MainActor
 public final class OverlayStageModel: ObservableObject {
     @Published public var current: OverlayBlockSpec?
     @Published public var currentAlpha: Double = 1
-    /// 老块（切换前屏幕上那一整块的冻结快照）：原地保持原位置原大小，不透明度 1→0 淡出，结束后移除。
+    /// 老块（切换前屏幕上那一整块的冻结快照）：一帧上移到当前块正上方，读够后淡出，结束后移除。
     @Published public var outgoing: OverlayBlockSpec?
     @Published public var outgoingAlpha: Double = 0
-    /// 老块阶段（只给探针日志看）：none / fade
+    /// 老块阶段：none / hold（保持清晰等读完）/ fade（淡出中）/ clear（清屏一起淡出也记 fade）
     @Published public var outgoingPhase: String = "none"
 }
 
@@ -185,8 +186,9 @@ public struct SubtitleBlockView: View {
     }
 }
 
-/// 浮层舞台：固定画布上最多两块 —— 当前块 + 正在淡出的老块，各自对齐到同一个字幕定位点（九宫格锚点）。
-/// 几何每帧现算（纯函数），过渡只改 `.opacity()`，没有任何滑动/尺寸动画（两块都不移动）。
+/// 浮层舞台：固定画布上最多两块 —— 当前块 + 新块正上方的老块（底边贴新块顶边 + 8pt，不重叠）。
+/// 新块在主位置淡入；老块一帧上移、保持清晰读完后再淡出。几何每帧现算（纯函数），
+/// 过渡只改 `.opacity()`，没有任何滑动/尺寸动画；当前块长高时老块跟着瞬时上让。
 public struct SubtitleStageView: View {
     @ObservedObject public var stage: OverlayStageModel
 
@@ -195,8 +197,9 @@ public struct SubtitleStageView: View {
             ZStack(alignment: .topLeading) {
                 Color.clear
                 let curFrame = stage.current.flatMap { frame($0, canvas: geo.size) }
+                let oldFrame = oldLayoutFrame(stage.outgoing, currentFrame: curFrame, canvas: geo.size)
                 if let old = stage.outgoing, !old.isEmpty, stage.outgoingAlpha > 0.001,
-                   let of = frame(old, canvas: geo.size) {
+                   let of = oldFrame {
                     block(old, rect: of, canvasHeight: geo.size.height, alpha: stage.outgoingAlpha)
                 }
                 if let cur = stage.current, !cur.isEmpty, let cf = curFrame {
@@ -207,14 +210,24 @@ public struct SubtitleStageView: View {
         }
     }
 
-    /// 块在其字幕定位点（九宫格锚点）上的矩形（AppKit 坐标，画布内）——当前块与老块用同一套算法，
-    /// 各自按自身内容排版，所以换句过渡时两块都不移动。
+    /// 当前块在其字幕定位点（九宫格锚点）上的矩形（AppKit 坐标，画布内）。
     private func frame(_ spec: OverlayBlockSpec, canvas: CGSize) -> CGRect? {
         let area = CGRect(origin: .zero, size: canvas)
         let maxWidth = spec.style.position.maxWidth(forAreaWidth: canvas.width)
         let size = SubtitleMetrics.fixedBox(style: spec.style, lines: spec.lines,
                                             maxWidth: maxWidth, screenWidth: spec.screenWidth)
         return SubtitleMetrics.blockFrame(style: spec.style, size: size, in: area)
+    }
+
+    /// 老块矩形：底边贴当前块顶边 + 8pt；顶到可用区域上边放不下返回 nil（不画老块）。
+    private func oldLayoutFrame(_ spec: OverlayBlockSpec?, currentFrame: CGRect?, canvas: CGSize) -> CGRect? {
+        guard let spec, !spec.isEmpty, let currentFrame else { return nil }
+        let area = CGRect(origin: .zero, size: canvas)
+        let maxWidth = spec.style.position.maxWidth(forAreaWidth: canvas.width)
+        let size = SubtitleMetrics.fixedBox(style: spec.style, lines: spec.lines,
+                                            maxWidth: maxWidth, screenWidth: spec.screenWidth)
+        return SubtitleMetrics.oldBlockFrame(oldStyle: spec.style, oldSize: size,
+                                             currentFrame: currentFrame, in: area)
     }
 
     @ViewBuilder
@@ -607,9 +620,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     private var canvasScreenID: UInt32?
 
     /// 换句：宿主 pushCurrentUp 开头经 `beginReplaceBlock(shownFor:)` 置位；下一次 reconcile 时把「此刻的当前块」冻结成老块快照，
-    /// 与即将出现的新句同时做原地交叉淡化（新块 0→1，老块 1→0）。
+    /// 一帧移到新句正上方，按「读完所需时间 − 已完整显示多久」保持清晰后再用 oldFadeDuration 淡出。
     private var awaitingReplacement = false
-    /// 这一句「已完整显示多久」（秒）—— 宿主在 `beginReplaceBlock(shownFor:)` 里给（交叉淡化只用它记日志）。
+    /// 这一句「已完整显示多久」（秒）—— 宿主在 `beginReplaceBlock(shownFor:)` 里给。
     private var pendingShownFor: Double = 0
 
     // 计时（60Hz 推进；只动不透明度，几何一律瞬时，不做任何位移/尺寸动画）
@@ -617,11 +630,14 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     private var curFadeStart: Date?
     private var curFadeDur: Double = 0.3
     private var curFadeFrom: Double = 1
-    // 老块淡出（与当前块淡入同时进行、同一时长 transition.duration）
+    // 老块：先 hold（保持清晰等读完），到点后 fade（按 oldFadeDuration 淡出）
+    private var oldHoldUntil: Date?
+    private var oldHoldNeed: Double = 0
+    private var oldHoldShownFor: Double = 0
     private var oldFadeStart: Date?
-    private var oldFadeDur: Double = 0.3
+    private var oldFadeDur: Double = 0.8
     private var oldFadeFrom: Double = 1
-    // 清屏：当前块 + 正在淡出的老块一起淡出
+    // 清屏：当前块 + 上方老块一起淡出
     private var clearStart: Date?
     private var clearDur: Double = 0.3
     private var clearFromCur: Double = 1
@@ -773,10 +789,47 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     }
 
     /// 内容快照（文本 / 临时态 / 积压透明度）。相等就跳过，避免多余重排。
+    /// 上一句（老块）的补翻/复核回填也走这里：文字变了原地换字并重新计可读时间。
     public func apply(_ content: OverlayContent) {
         guard self.content != content else { return }
         self.content = content
+        syncOldWithContent()
         contentDidChange()
+    }
+
+    /// 老块补翻/复核回填：原地改字、改灰/白；文字变了就从此刻起重新补足可读时间再淡出。
+    private func syncOldWithContent() {
+        guard !awaitingReplacement, clearStart == nil, let old = stage.outgoing else { return }
+        let c = content
+        // 清屏瞬间宿主会分几步清空 current/previous；只接受「当前句仍在屏上」的正常回填。
+        guard !(c.target.isEmpty && c.source.isEmpty) else { return }
+        guard !(c.previousTarget.isEmpty && c.previousSource.isEmpty) else { return }
+        var updated = old
+        updated.lines = old.style.lines(target: c.previousTarget, source: c.previousSource)
+        updated.provisional = c.previousProvisional
+        guard !updated.isEmpty else { return }
+        let linesChanged = updated.lines != old.lines
+        let colorChanged = updated.provisional != old.provisional
+        if linesChanged {
+            let now = Date()
+            let need = updated.style.holdSeconds(target: updated.lines.target,
+                                                 source: updated.lines.source)
+            stage.outgoing = updated
+            stage.outgoingAlpha = 1
+            if animDebug {
+                Log.write(String(format: "animprobe: old-update text=1 need=%.2f", need)
+                          + " t=\(Int(now.timeIntervalSince1970 * 1000))")
+            }
+            armOldTiming(shownFor: 0, need: need, at: now, reason: "old-update")
+            if oldFrameInScreen(updated) == nil {
+                clearOutgoing(reason: "nofit")
+            }
+        } else if colorChanged {
+            stage.outgoing = updated
+            if animDebug {
+                Log.write("animprobe: old-update text=0 color=1")
+            }
+        }
     }
 
     /// 样式快照。样式变化：重算画布（只有定位设置/屏幕变了才会真正动窗口）+ 重建当前块规格。
@@ -809,9 +862,10 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
 
     /// 新句将要替换屏上这一块（宿主 pushCurrentUp 开头调用；协议名 `beginReplaceBlock`）。
     ///
-    /// - shownFor：这一句「已完整显示多久」（秒；只用于探针日志）。
+    /// - shownFor：这一句「已完整显示多久」（秒），用来算老块上移后还要保持清晰多久。
     /// 浮层在这一刻之后的下一次 reconcile 里冻结「此刻屏幕上显示的那一整块」（含它此刻的灰色状态）；
-    /// 出现新句内容时：新块在原位 0→1 淡入，老块原地保持原位置原大小 1→0 淡出，同时进行同一时长。
+    /// 出现新句内容时：新块在主位置 0→1 淡入，老块一帧上移到新块正上方（底边 +8pt），
+    /// 保持清晰到「读完所需时间 − 已完整显示多久」满足，再按 oldFadeDuration 淡出并移除。
     public func beginReplaceBlock(shownFor: Double = 0) {
         guard isVisible else { return }
         awaitingReplacement = true
@@ -875,8 +929,13 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
                                              stage.current == nil ? 0 : 1, stage.currentAlpha))
         }
 
+        if !style.hold.keepPrevious, stage.outgoing != nil {
+            clearOutgoing(reason: "keepPrevOff")
+        }
+
         if awaitingReplacement {
             awaitingReplacement = false
+            let shownFor = pendingShownFor
             pendingShownFor = 0
             if cut {
                 // 直接切换：没有任何淡入淡出，也不保留老块
@@ -890,26 +949,37 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
                 return
             }
             guard let d = desired else {
-                // 换句之后没有新内容（清屏）：当前块 + 正在淡出的老块一起淡出
+                // 换句之后没有新内容（清屏）：当前块 + 上方老块一起淡出
                 startClear(style: style)
                 return
             }
-            // ---- 原地交叉淡化：新块按最终位置与大小 0→1；老块（切换前那一整块快照）原地保持原大小 1→0 ----
-            // 两者同时进行、同一时长 transition.duration（只动不透明度，块不移动）。
-            stopAllAnimations()
+            // ---- 老句上移 + 读够再慢慢消失 ----
+            // 新块在主位置按最终大小 0→1 淡入；老块（切换前那一整块冻结快照）一帧移到新块正上方
+            // （底边贴新块顶边 + 8pt），先保持清晰到剩余可读时间满足，再按 oldFadeDuration 淡出。
             let oldSpec = stage.current
+            stopAllAnimations()
+            let now = Date()
             stage.current = d
             stage.currentAlpha = 0
-            curFadeStart = Date()
+            curFadeStart = now
             curFadeDur = style.transition.clampedDuration
             curFadeFrom = 0
-            if let old = oldSpec, !old.isEmpty {
+            if style.hold.keepPrevious, let old = oldSpec, !old.isEmpty {
+                let need = old.style.holdSeconds(target: old.lines.target, source: old.lines.source)
+                let hold = max(0, need - shownFor)
                 stage.outgoing = old
                 stage.outgoingAlpha = 1
-                stage.outgoingPhase = "fade"
-                oldFadeStart = Date()
-                oldFadeDur = style.transition.clampedDuration
-                oldFadeFrom = 1
+                if oldFrameInScreen(old) == nil {
+                    // 顶到可用区域上边放不下：老块不保留，避免叠字/跑出屏幕。
+                    clearOutgoing(reason: "nofit")
+                } else {
+                    if animDebug {
+                        Log.write(String(format: "animprobe: old-shift shownFor=%.2f need=%.2f hold=%.2f gap=%.0f",
+                                         shownFor, need, hold, Double(SubtitleMetrics.oldBlockGap))
+                                  + " t=\(Int(now.timeIntervalSince1970 * 1000))")
+                    }
+                    armOldTiming(shownFor: shownFor, need: need, at: now, reason: "shift")
+                }
             } else {
                 stage.outgoing = nil
                 stage.outgoingAlpha = 0
@@ -949,7 +1019,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
                 return
             }
             if stage.current == nil {
-                // 空屏 → 新块出现（首次显示 / 预览）：只淡入；正在淡出/保持的老块立即移除（同屏最多两块，新句优先）
+                // 空屏 → 新块出现（首次显示 / 预览）：只淡入；老块立即移除（同屏最多两块，新句优先）
                 stopAllAnimations()
                 stage.outgoing = nil
                 stage.outgoingAlpha = 0
@@ -965,8 +1035,12 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             }
             if stage.current != d {
                 // 同句内更新（文字变长 / 译文变白 / 补全）：原地换字，不碰透明度、不启动任何过渡。
-                // 老块是切换前那一整块的冻结快照，不随新句内容更新（它只按自己的淡出计时走）。
+                // 上方老块保持冻结内容与计时；它随当前块变高瞬时上让（几何每帧重算）。
                 stage.current = d
+                if stage.outgoing != nil, let old = stage.outgoing, oldFrameInScreen(old) == nil {
+                    // 当前块变高后上方放不下老块：提前移除，避免叠字/出界。
+                    clearOutgoing(reason: "nofit")
+                }
                 logTick("update")
             }
             return
@@ -978,23 +1052,64 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         }
     }
 
-    /// 移除正在淡出的老块（淡出结束 / 被新过渡顶掉）。
+    /// 安排老块「保持清晰 → 淡出」计时；hold <= 0 时立即开始淡出。
+    private func armOldTiming(shownFor: Double, need: Double, at now: Date, reason: String) {
+        let hold = max(0, need - shownFor)
+        oldHoldNeed = need
+        oldHoldShownFor = shownFor
+        oldFadeStart = nil
+        oldFadeFrom = 1
+        stage.outgoingAlpha = 1
+        if hold > 0 {
+            oldHoldUntil = now.addingTimeInterval(hold)
+            stage.outgoingPhase = "hold"
+            if animDebug {
+                Log.write(String(format: "animprobe: old-hold rem=%.0f shownFor=%.2f need=%.2f reason=%@",
+                                 hold * 1000, shownFor, need, reason))
+            }
+        } else {
+            oldHoldUntil = nil
+            beginOldFade(at: now)
+        }
+        ensureAnimTimer()
+    }
+
+    /// 老块保持到点（或已经读够）后开始按 oldFadeDuration 淡出。
+    private func beginOldFade(at now: Date) {
+        guard stage.outgoing != nil else { return }
+        let dur = style.transition.clampedOldFadeDuration
+        oldHoldUntil = nil
+        oldFadeStart = now
+        oldFadeDur = dur
+        oldFadeFrom = stage.outgoingAlpha
+        stage.outgoingPhase = "fade"
+        if animDebug {
+            Log.write(String(format: "animprobe: old-fade begin dur=%.2f rem=%.0f", dur, dur * 1000)
+                      + " t=\(Int(now.timeIntervalSince1970 * 1000))")
+        }
+        ensureAnimTimer()
+    }
+
+    /// 移除正在保持/淡出的老块（淡出结束 / 被新过渡顶掉 / 上方放不下）。
     private func clearOutgoing(reason: String) {
         guard stage.outgoing != nil else { return }
         stage.outgoing = nil
         stage.outgoingAlpha = 0
         stage.outgoingPhase = "none"
+        oldHoldUntil = nil
         oldFadeStart = nil
+        oldFadeFrom = 1
         if animDebug {
             Log.write("animprobe: old-remove reason=\(reason) t=\(Int(Date().timeIntervalSince1970 * 1000))")
         }
     }
 
-    /// 清屏：当前块与正在淡出的老块一起按 transition.duration 淡出。
+    /// 清屏：当前块与上方老块一起按 transition.duration 淡出（不等老块阅读时间）。
     private func startClear(style: SubtitleStyle) {
         guard stage.current != nil || stage.outgoing != nil else { return }
         stopAnimTimerOnly()
         curFadeStart = nil
+        oldHoldUntil = nil
         oldFadeStart = nil
         clearStart = Date()
         clearDur = style.transition.clampedDuration
@@ -1030,8 +1145,10 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     private func stopAllAnimations() {
         stopAnimTimerOnly()
         curFadeStart = nil
-        oldFadeStart = nil
         clearStart = nil
+        oldHoldUntil = nil
+        oldFadeStart = nil
+        oldFadeFrom = 1
     }
 
     private func tick() {
@@ -1050,6 +1167,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
                 stage.outgoing = nil
                 stage.outgoingAlpha = 0
                 stage.outgoingPhase = "none"
+                oldHoldUntil = nil
+                oldFadeStart = nil
                 clearStart = nil
                 logTick("done")
                 stopAnimTimerOnly()
@@ -1059,7 +1178,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             return
         }
 
-        // 当前块淡入
+        // 当前块淡入（只动不透明度）
         if let cs = curFadeStart {
             let p = min(1, max(0, now.timeIntervalSince(cs) / curFadeDur))
             let e = Self.easeInOut(p)
@@ -1074,15 +1193,32 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             }
         }
 
-        // 老块淡出（原地、只动不透明度；与当前块淡入同时进行同一时长）
-        if let fs = oldFadeStart, stage.outgoing != nil {
-            let p = min(1, max(0, now.timeIntervalSince(fs) / oldFadeDur))
-            let e = Self.easeInOut(p)
-            stage.outgoingAlpha = oldFadeFrom * (1 - e)
-            if p >= 1 {
-                clearOutgoing(reason: "faded")
-            } else {
-                active = true
+        // 老块：hold 保持 a=1 等读完；到点后 fade 按 oldFadeDuration 淡出
+        if stage.outgoing != nil {
+            if stage.outgoingPhase == "hold" {
+                if let until = oldHoldUntil, now < until {
+                    stage.outgoingAlpha = 1
+                    active = true
+                } else {
+                    stage.outgoingAlpha = 1
+                    beginOldFade(at: now)
+                    active = true
+                }
+            } else if stage.outgoingPhase == "fade" {
+                if let fs = oldFadeStart {
+                    let p = min(1, max(0, now.timeIntervalSince(fs) / oldFadeDur))
+                    let e = Self.easeInOut(p)
+                    stage.outgoingAlpha = oldFadeFrom * (1 - e)
+                    if p >= 1 {
+                        clearOutgoing(reason: "faded")
+                    } else {
+                        active = true
+                    }
+                } else {
+                    // 兜底：清屏以外的 fade 阶段一定需要淡出起点
+                    beginOldFade(at: now)
+                    active = true
+                }
             }
         }
 
@@ -1206,9 +1342,17 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         return SubtitleMetrics.blockFrame(style: spec.style, size: size, in: area)
     }
 
-    /// 老块在屏幕坐标里的矩形：与当前块同一套定位（同一个九宫格锚点），按老块自身的冻结样式与内容算。
-    private func oldFrameInScreen(_ old: OverlayBlockSpec) -> CGRect {
-        blockRectInScreen(old)
+    /// 老块在屏幕坐标里的矩形：贴当前块顶边 + 8pt（当前块变高时瞬时上让）；
+    /// 顶到可用区域上边放不下返回 nil（调用方据此不保留老块）。
+    private func oldFrameInScreen(_ old: OverlayBlockSpec) -> CGRect? {
+        guard let cur = stage.current, !cur.isEmpty else { return nil }
+        let area = canvasFrame
+        let maxW = old.style.position.maxWidth(forAreaWidth: area.width)
+        let size = SubtitleMetrics.fixedBox(style: old.style, lines: old.lines,
+                                            maxWidth: maxW, screenWidth: old.screenWidth)
+        let curFrame = blockRectInScreen(cur, canvas: area)
+        return SubtitleMetrics.oldBlockFrame(oldStyle: old.style, oldSize: size,
+                                             currentFrame: curFrame, in: area)
     }
 
     // MARK: 鼠标命中区（clickThrough=false 时只有字幕块吃鼠标，画布空白处始终穿透）
@@ -1251,8 +1395,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         if let cur = stage.current, !cur.isEmpty, stage.currentAlpha > 0.01 {
             out.append(blockRectInScreen(cur).insetBy(dx: -2, dy: -2))
         }
-        if let old = stage.outgoing, !old.isEmpty, stage.outgoingAlpha > 0.01 {
-            out.append(oldFrameInScreen(old).insetBy(dx: -2, dy: -2))
+        if let old = stage.outgoing, !old.isEmpty, stage.outgoingAlpha > 0.01,
+           let of = oldFrameInScreen(old) {
+            out.append(of.insetBy(dx: -2, dy: -2))
         }
         return out
     }
@@ -1320,7 +1465,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         let canvasOriginY = canvasFrame.maxY
 
         let curFrame: CGRect? = stage.current.map { blockRectInScreen($0) }
-        let oldFrame: CGRect? = stage.outgoing.map { oldFrameInScreen($0) }
+        let oldFrame: CGRect? = stage.outgoing.flatMap { oldFrameInScreen($0) }
 
         func info(_ spec: OverlayBlockSpec?, _ alpha: Double, frame r: CGRect?) -> String {
             guard let spec, !spec.isEmpty, let r else {
@@ -1334,13 +1479,16 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
                           alpha, rectText(local), rectText(tl.box), tl.overlap ? 1 : 0, tl.count)
         }
 
+        let now = Date()
         let rem: Double
-        if let fs = oldFadeStart {
-            rem = max(0, oldFadeDur - Date().timeIntervalSince(fs))
+        if stage.outgoing != nil, stage.outgoingPhase == "hold", let until = oldHoldUntil {
+            rem = max(0, until.timeIntervalSince(now))
+        } else if stage.outgoing != nil, let fs = oldFadeStart {
+            rem = max(0, oldFadeDur - now.timeIntervalSince(fs))
         } else {
             rem = 0
         }
-        let blocks = (stage.current == nil ? 0 : 1) + (stage.outgoing == nil ? 0 : 1)
+        let blocks = (stage.current == nil ? 0 : 1) + (oldFrame == nil ? 0 : 1)
         let line = "animprobe: f=\(tickSeq) t=\(t) kind=\(kind) blocks=\(blocks) "
             + "cur{\(info(stage.current, stage.currentAlpha, frame: curFrame))} "
             + "old{\(info(stage.outgoing, stage.outgoingAlpha, frame: oldFrame))} "

@@ -22,16 +22,22 @@ extension ProbeHost {
     }
 
 
-    /// 2026-12-27 第三版「原地交叉淡化」过渡验收探针（RTCAP_ANIMPROBE=YES）。
+    /// 老句上移过渡验收探针（RTCAP_ANIMPROBE=YES）。
     ///
     /// 分阶段驱动：旧配置兼容 → 首次显示（只淡入）→ 同句增长 / 变灰（原地换字、无过渡）
-    /// → 换句（新块原地 0→1，老块原地 1→0，同时同长 0.30s）→ 快速连续换句（0.1s × 3，最多两块）
-    /// → 清屏（当前块 + 正在淡出的老块一起淡出）→ 直接切换（无过渡、不保留老块）
+    /// → 换句未读够（新块 0→1；老块一帧上移到新块正上方 8pt，保持清晰约 1.1s 后 0.8s 淡出）
+    /// → 老块保持期间当前块变高（老块瞬时上让、间距仍 8pt）
+    /// → 老块补翻回填（原地改字、重新补足 1.6s 再淡出）
+    /// → 换句已读够（老块上移后立刻开始 0.8s 淡出，没有 hold 帧）
+    /// → 快速连续换句（0.1s × 3，始终最多两块，老块一帧补到完全清晰）
+    /// → 清屏（当前块 + 上方老块一起淡出）→ 直接切换（无过渡、不保留老块）
+    /// → 恢复后清屏（单块淡出）→ 关保留上一句（不保留老块）→ 顶部锚点无空间（不保留老块）
     /// → 预览浮层（只淡入 / 只淡出）。
     /// 每阶段打 `animprobe: phase=<名> t=<毫秒> window=<窗口号>`；浮层逐帧打
     /// `animprobe: f= t= kind= blocks= cur{a= r= tb= ov= n=} old{...} oldphase= rem=`；
-    /// 另有 `oldconf` / `old-remove` / `ev blockWillBeReplaced` / `ev reconcile` 事件行。
-    /// 外部脚本用 `screencapture -l <窗口号>` 以 ≥10 帧/秒抓帧，配合日志逐帧核对。
+    /// 另有 `oldconf` / `old-shift` / `old-hold` / `old-fade begin` / `old-update` / `old-remove`
+    /// / `ev blockWillBeReplaced` / `ev reconcile` 事件行。
+    /// 外部脚本用 `screencapture -l <窗口号>` 抓帧，配合日志逐帧核对。
     ///
     /// 走的是正式路径（直接改 currentSource/currentTarget、pushCurrentUp、clearOnScreen、previewOverlay），
     /// 不另写一套假布局。
@@ -43,8 +49,10 @@ extension ProbeHost {
             var st = orig
             st.transition.mode = .fade
             st.transition.duration = 0.30
+            st.transition.oldFadeDuration = 0.80
             st.hold.mode = .fixed
             st.hold.seconds = 1.6
+            st.hold.keepPrevious = true
             st.showTarget = true
             st.showSource = true
             st.size.dynamicLines = true
@@ -61,7 +69,7 @@ extension ProbeHost {
             overlay.applyStyle(styleStore.style)
             try? await Task.sleep(nanoseconds: 300_000_000)
 
-            // 0) 旧配置兼容：缺 oldFadeDuration → 默认 0.80；越界 → 夹到 2.00；label=交叉淡化
+            // 0) 旧配置兼容：缺 oldFadeDuration → 默认 0.80；越界 → 夹到 2.00；label=老句上移
             do {
                 let oldJSON = #"{"mode":"fade","schemaVersion":2,"duration":0.30}"#.data(using: .utf8)!
                 let dec = try JSONDecoder().decode(TransitionStyle.self, from: oldJSON)
@@ -73,7 +81,7 @@ extension ProbeHost {
                 trace("animprobe: oldconf error=\(error)")
             }
 
-            // 1) 首句：屏上空的 → 只做淡入（原地、最终位置与尺寸），无老块
+            // 1) 首句：屏上空的 → 只做淡入（原地、最终尺寸），无老块
             clearOnScreen()
             try? await Task.sleep(nanoseconds: 400_000_000)
             fullShownAt = 0
@@ -95,14 +103,37 @@ extension ProbeHost {
             targetIsProvisional = false
             try? await Task.sleep(nanoseconds: 500_000_000)
 
-            // 4) 换句（交叉淡化）：新块原地 0→1、老块原地 1→0，同时进行 0.30s，块不移动
+            // 4) 换句（未读够）：新块原地 0→1；老块一帧上移到新块正上方 +8pt，
+            //    保持清晰（需求 1.6s，已完整显示约 0.5s → 约 1.1s）后再 0.8s 淡出
             emitAnimPhase("nextSentence")
+            fullShownAt = RuntimeClock.now() - 0.50
             pushCurrentUp()
-            currentSource = "The second sentence appears in place while the first one fades out."
-            currentTarget = "第二句：新块原地淡入、老块原地淡出，只变透明度，块不移动。"
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            currentSource = "The second sentence appears in place while the first one moves above it."
+            currentTarget = "第二句：新块原地淡入，老块上移到上方保持清晰，读够再淡出。"
+            try? await Task.sleep(nanoseconds: 400_000_000)
 
-            // 5) 快速连续换句（0.1s 间隔）：始终最多两块；新句一来立刻丢弃正在淡出的老块，用当前块当新老块
+            // 5) 老块保持期间当前句变长撑高：老块跟着瞬时上让，间距仍 8pt、不叠字、不打断 hold
+            emitAnimPhase("sameGrowOld")
+            currentSource = "The second sentence grows taller while the previous block is still kept above it, so the old block shifts up instantly."
+            currentTarget = "第二句：当前句变高时，上方老块跟着瞬时上让，始终保持 8pt 间距、不叠字。"
+            try? await Task.sleep(nanoseconds: 250_000_000)
+
+            // 6) 老块补翻回填：原地改字（a 仍 1），从改字这一刻重新补足 1.6s 再淡出（0.8s）
+            emitAnimPhase("oldUpdate")
+            previousTarget = "第一句：补翻回来的完整译文，文字长度与旧译文不同。"
+            previousTargetIsProvisional = false
+            // 1.6s 保持 + 0.8s 淡出 + 2.1s 余量：给截图像素验证留足「老块已移除」窗口（抗低抓帧率）
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
+
+            // 7) 换句（已读够）：老块上移后立刻开始 0.8s 淡出，没有 hold 帧
+            emitAnimPhase("nextRead")
+            fullShownAt = RuntimeClock.now() - 5.0
+            pushCurrentUp()
+            currentSource = "The third sentence arrives after the previous one was read long enough."
+            currentTarget = "第三句：上一句已读够，上移后立刻淡出。"
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+
+            // 8) 快速连续换句（0.1s 间隔）：始终最多两块；新句一来立刻用当前块替换老块并一帧补到完全清晰
             emitAnimPhase("rapid")
             pushCurrentUp()
             currentSource = "Rapid A replaces the previous block."
@@ -117,13 +148,11 @@ extension ProbeHost {
             currentTarget = "快速连换 C：第三下，最后停在第二块与第三块。"
             try? await Task.sleep(nanoseconds: 1_100_000_000)
 
-            // 6) 清屏：新句上来 0.10s（两块都还在淡入/淡出中）就清屏 → 当前块 + 老块一起淡出
+            // 9) 清屏：新句上来 0.10s 左右就清屏 → 当前块 + 上方老块一起淡出
             emitAnimPhase("clear")
             pushCurrentUp()
             currentSource = "Clear test: a new sentence arrives, then the whole overlay is cleared mid-fade."
             currentTarget = "清屏测试：新句上来后还没淡完就清屏，两块一起淡出。"
-            // 等新块真的开始淡入并走到 ≥0.15 再清屏（原先固定 sleep 100ms：机器负载高时 reconcile 还没跑
-            // 就清了，清屏瞬间当前块 alpha=0，测不到「当前块 + 老块一起淡出」；纯探针时机，不改浮层行为）。
             let clearWaitStart = Date()
             var sawFadeIn = false
             while Date().timeIntervalSince(clearWaitStart) < 0.30 {
@@ -135,7 +164,7 @@ extension ProbeHost {
             clearOnScreen()
             try? await Task.sleep(nanoseconds: 1_100_000_000)
 
-            // 7) 直接切换：没有任何淡入淡出，也不保留老块
+            // 10) 直接切换：没有任何淡入淡出，也不保留老块
             var cutStyle = st
             cutStyle.transition.mode = .cut
             styleStore.style = cutStyle
@@ -148,13 +177,52 @@ extension ProbeHost {
             currentTarget = "直接切换：第二句，同帧替换。"
             try? await Task.sleep(nanoseconds: 600_000_000)
 
-            // 8) 切回 fade 后清屏（单块淡出）
+            // 11) 切回 fade 后清屏（单块淡出）
             emitAnimPhase("restore")
             clearOnScreen()
             styleStore.style = st
             try? await Task.sleep(nanoseconds: 900_000_000)
 
-            // 9) 预览浮层：空屏→只淡入；预览结束只淡出
+            // 12) 关闭「保留上一句」：换句不保留老块
+            var offStyle = st
+            offStyle.hold.keepPrevious = false
+            styleStore.style = offStyle
+            clearOnScreen()
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            currentSource = "Keep previous off: sentence one."
+            currentTarget = "保留上一句关闭：第一句。"
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            fullShownAt = RuntimeClock.now() - 0.20
+            emitAnimPhase("keepPrevOff")
+            pushCurrentUp()
+            currentSource = "Keep previous off: sentence two."
+            currentTarget = "保留上一句关闭：第二句，不保留老块。"
+            try? await Task.sleep(nanoseconds: 750_000_000)
+
+            // 13) 顶部锚点上方没空间：换句时不保留老块（避免叠字/出屏）
+            emitAnimPhase("topNoSpace")
+            styleStore.style = st
+            clearOnScreen()
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            var topStyle = st
+            topStyle.position.anchor = .topCenter
+            topStyle.position.offsetX = 0.5
+            topStyle.position.offsetY = 1.0
+            styleStore.style = topStyle
+            currentSource = "Top anchor: sentence one at the top edge."
+            currentTarget = "顶部锚点：第一句贴近屏幕上边。"
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            fullShownAt = RuntimeClock.now() - 0.20
+            pushCurrentUp()
+            currentSource = "Top anchor: sentence two replaces sentence one."
+            currentTarget = "顶部锚点：第二句替换第一句，上方没空间就不保留老块。"
+            try? await Task.sleep(nanoseconds: 750_000_000)
+
+            styleStore.style = st
+            clearOnScreen()
+            try? await Task.sleep(nanoseconds: 400_000_000)
+
+            // 14) 预览浮层：空屏→只淡入；预览结束只淡出
             emitAnimPhase("preview")
             previewOverlay(seconds: 1.2)
             try? await Task.sleep(nanoseconds: 2_600_000_000)

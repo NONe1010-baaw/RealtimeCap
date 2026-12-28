@@ -432,7 +432,7 @@ AudioHardwareCreateProcessTap(desc, &amp;tapID)
   <li><strong>保持与淡出</strong>:「读完所需时间」= <code>holdSeconds(target:source:)</code>(自动 1.6+0.125×字数夹 2.2–9 s／固定秒数);「已完整显示多久」= <code>fullShownAt</code>(完整文字上屏那一刻,灰色占位不算)。剩余 &gt; 0 就保持补足,≤ 0(早就读够)上移后立即淡出。</li>
   <li><strong>同句变高 / 老句补翻</strong>:新句块变高把老块往上顶(间距仍 8pt、不叠字;顶到屏幕上边放不下 → 提前移除老块);老句上移后被补翻改写 → 原地换字(底边仍固定在上方 8pt 处)并从改字那一刻起重新补足可读时间。</li>
   <li><strong>其余情形</strong>:清屏 / 停留到期 → 当前块与上方老块<em>一起</em>按 <code>duration</code> 淡出(不等老句阅读时间);首次 show / 设置页「预览浮层」→ 直接出现在最终位置只做淡入;同句内文字变长、灰色译文变白、翻译补全 → 原地换字不做任何过渡。</li>
-  <li><strong>「保留上一句」开关恢复生效</strong>(<code>hold.keepPrevious</code>,默认开,设置页有开关):关掉时换句后老句直接消失(不上移、不保留)。<code>previousHoldSeconds</code> 纯函数保留但不参与过渡。</li>
+  <li><strong>「保留上一句」配置生效</strong>(<code>hold.keepPrevious</code>,默认开):关掉时换句后老句直接消失(不上移、不保留)。设置页沿用 2026-12-27 精简布局,不单独放开关/老句淡出滑块(字段仍照常解码、写回、生效)。<code>previousHoldSeconds</code> 纯函数保留但不参与过渡。</li>
 </ul>
 
 <p><strong>鼠标穿透命中区</strong>(2026-12-27):<code>clickThrough = true</code>(默认)整块画布 <code>ignoresMouseEvents = true</code>;关掉(要拖字幕)时 30Hz 轮询鼠标位置,只有落在可见块(当前块 / 上方老块,外扩 2pt)上或拖动中才接收事件,画布空白处照常穿透。探针 <code>RTCAP_MOUSEPROBE</code>。</p>
@@ -441,7 +441,7 @@ AudioHardwareCreateProcessTap(desc, &amp;tapID)
 
 <p>数据层仍在换句那一刻立刻更新(不推迟 <code>duration/2</code>),只有渲染层的透明度在动。</p>
 
-<p>验收 <code>verify-transition.sh</code>(106 项):独立副本上跑 <code>RTCAP_ANIMPROBE</code> 分阶段探针(旧配置兼容 / 首次显示 / 同句增长 / 变灰 / 换句未读够 / 换句已读够 / 同句变高老句上让 / 老句补翻改写重新计时 / 快速连换 / 清屏 / cut / restore / preview),一路逐帧日志(60Hz tick:两块的不透明度 / 框 / 文字包围盒 / 行重叠 / oldphase / 剩余可读时间),一路用 <code>screencapture -o -l &lt;窗口号&gt;</code> 三路并行以 ≥10 帧/秒真实截帧(实测约 20 帧/秒),逐帧核对:新句淡入 0→1;老句在原位正上方 8pt 保持 a=1 到读够再单调 1→0(约 0.8s);任意帧文字包围盒都在自己块框内、无裁切出框;块内行不重叠;同句更新与 <code>cut</code> 在像素上没有中间态;清屏两块同淡;快速连续换句始终 ≤2 块。</p>
+<p>验收 <code>verify-transition.sh</code>(2026-12-28 恢复老句上移后重写,49 项):独立副本上跑 <code>RTCAP_ANIMPROBE</code> 分 15 阶段探针(旧配置兼容 / 首次显示 / 同句增长 / 变灰 / 换句未读够 / 同句变高老句上让 / 老句补翻改写重新计时 / 换句已读够 / 快速连换 / 清屏 / cut / restore / 关闭保留上一句 / 顶部无空间 / preview),一路逐帧日志(60Hz tick:两块的不透明度 / 框 / 文字包围盒 / 行重叠 / oldphase / 剩余可读时间),一路用 <code>screencapture -o -l &lt;窗口号&gt;</code> 三路并行以 ≥10 帧/秒真实截帧(实测约 20 帧/秒),逐帧核对:新句淡入 0→1;老句在原位正上方 8pt 保持 a=1 到读够再单调 1→0(约 0.8s);任意帧文字包围盒都在自己块框内、无裁切出框;块内行不重叠;同句更新与 <code>cut</code> 在像素上没有中间态;清屏两块同淡;快速连续换句始终 ≤2 块;关闭保留/顶部无空间不留老块。</p>
 
 <h3>被打断时:同一句只准提交一次</h3>
 
@@ -592,7 +592,7 @@ lastCommittedSource = src; lastCommittedAt = now()</pre>
     min(max(<span class="n">1.6</span> + <span class="n">Double</span>(chars) * <span class="n">0.125</span>, <span class="n">2.2</span>), <span class="n">9.0</span>)
 }</pre>
 
-<p>「旧句去哪」由<strong>老句上移</strong>负责:2026-12-27 第二版把「保留上一句」恢复生效(<code>hold.keepPrevious</code>,默认开,设置页有开关)——换句时上一句整块一帧移到新句正上方(8pt),保持清晰到「读完所需时间 − 已完整显示多久」满足,再按 <code>transition.oldFadeDuration</code>(默认 0.8s)淡出并移除;关掉开关则换句后上一句直接消失。清屏 / 停留到期是唯一例外:当前块与上方老块一起按 <code>duration</code> 淡出,不等老句阅读时间。<code>previousHoldSeconds</code> 纯函数保留但不调用。</p>
+<p>「旧句去哪」由<strong>老句上移</strong>负责:2026-12-27 第二版把「保留上一句」恢复生效(<code>hold.keepPrevious</code>,默认开;2026-12-27 精简设置页无独立开关,配置字段仍生效;2026-12-28 恢复渲染生效)——换句时上一句整块一帧移到新句正上方(8pt),保持清晰到「读完所需时间 − 已完整显示多久」满足,再按 <code>transition.oldFadeDuration</code>(默认 0.8s)淡出并移除;关掉开关则换句后上一句直接消失。清屏 / 停留到期是唯一例外:当前块与上方老块一起按 <code>duration</code> 淡出,不等老句阅读时间。<code>previousHoldSeconds</code> 纯函数保留但不调用。</p>
 
 <p>两个实现细节值得记下来,它们都是"看起来能用、实际会翻车"的那类:</p>
 
@@ -1078,14 +1078,14 @@ desc.processes = excludedProcessIDs     <span class="c">// 自己 + 语音合成
 
 <h3>2026-12-27 第三版:设置窗口精简(4 页签) + 字幕自动样式 + 液态玻璃 + 体验验证</h3>
 <p>依据《设置精简与验证改版-修改方案.md》,设置窗口改成 <strong>4 个自绘纯文字页签:通用 / 字幕 / 模型 / 验证</strong>(圆角矩形底 <code>Color.primary.opacity(0.07)</code> + 描边 0.12,选中填 0.14 + 加粗;不用系统玻璃胶囊、主窗口仍无切换栏)。「语音」并入「通用」;「通用」= 状态圆点(系统音频 / 语音识别 / 翻译) + 快速开关(字幕 / 语音) + 语音(音色 / 语速 / 音量 / 试听) + 折叠的「高级」(翻译方式 本地/在线、兜底机翻语言包、最近错误)。</p>
-<p><strong>字幕页</strong>只剩:预览卡、显示译文 / 显示原文、折叠「外观」(背景类型 毛玻璃/液态玻璃/无背景、背景不透明度(kind≠none)、模糊强度(仅毛玻璃)、圆角)、折叠「停留与切换」(消失时间、停留/自动时长、保留上一句、切换方式 直接切换/老句上移、新句淡入时长、老句淡出时长)、折叠「浮层位置与行为」(九宫格锚点、自动字幕宽度、最大宽度、折叠「位置微调」、覆盖菜单栏与 Dock、鼠标穿透、始终置于最前、预览浮层)、折叠「样式预设」。字号 / 行距 / 字重 / 字体 / 原文比例 / 译文颜色 / 原文颜色 / 动态行数 / 最大行数 / 自动设置 / 颜色深浅 / 厚度 / 背景颜色 等控件全部删除,由代码自动决定;旧 <code>style.json</code> 字段照常解码、不报错、不参与渲染。</p>
+<p><strong>字幕页</strong>（四页签定稿布局）只剩:预览卡、显示译文 / 显示原文、直接展开的「外观」(背景类型 毛玻璃/液态玻璃/无背景、背景不透明度(kind≠none)、模糊强度(仅毛玻璃)、圆角)、直接展开的「停留与切换」(消失时间、固定停留秒数、切换方式 直接切换/老句上移、过渡时长 + 老句上移脚注)、直接展开的「浮层位置与行为」(九宫格锚点、自动字幕宽度、最大宽度、折叠「位置微调」、鼠标穿透、始终置于最前、覆盖菜单栏与 Dock、预览浮层)、折叠「样式预设」。字号 / 行距 / 字重 / 字体 / 原文比例 / 译文颜色 / 原文颜色 / 动态行数 / 最大行数 / 自动设置 / 颜色深浅 / 厚度 / 背景颜色 / 保留上一句 / 老句淡出时长 等控件全部删除,由代码自动决定或保持配置默认;旧 <code>style.json</code> 字段照常解码、不报错、不参与渲染(过渡字段 <code>oldFadeDuration</code> 与 <code>hold.keepPrevious</code> 仍参与渲染)。</p>
 <ul>
   <li><strong>自动样式</strong>:字号 <code>clamp(round(屏宽/56), 20, 36)</code>;行距 <code>0.15×字号</code>;字重 Medium(5);系统字体;译文 <code>RGBA(1,1,1,1)</code>(未定稿灰 = 原文色)、原文 <code>RGBA(1,1,1,0.75)</code>;动态行数固定不限行(<code>lineLimit(nil)</code>);测量(<code>SubtitleMetrics</code>)与块视图(<code>SubtitleBlockView</code>)全部按 <code>screenWidth</code> 算同一个字号。</li>
   <li><strong>背景三分支</strong>:<code>blur</code> 毛玻璃 = <code>materialFor(effectiveMaterial)</code> + 黑 overlay(<code>effectiveOverlayAlpha</code>,沿用 blurAmount→材质档位映射);<code>liquidGlass</code> 液态玻璃 = <code>shape.fill(Color.clear).glassEffect(.regular.tint(Color.black.opacity(0.55 * backgroundOpacity)), in: shape)</code>(系统 Liquid Glass,无任何自绘高光/渐变;透明无边框 NSPanel 实机截图确认可渲染);<code>none</code> 无背景 = 透明 + 8 向 <code>radius: 0</code> 黑 <code>.shadow</code> 描边(宽 <code>max(1.2, 字号×0.06)</code>);旧 <code>solid</code> → 解码为 <code>liquidGlass</code>;未知值 → <code>blur</code>。</li>
   <li><strong>检测/测量层</strong>:<code>SubtitleStyle.autoFontSize(screenWidth:) / autoLineSpacing(fontSize:) / autoStrokeWidth(fontSize:) / autoTargetColor / autoSourceColor</code>;1470 → 26、1920 → 34、2560 → 36。</li>
 </ul>
 <p><strong>「验证」页 = 体验验证</strong>（注：同日第五版按用户要求改为「过程验证」，见本节末尾）(不再是开发验收工具):顶部只有一处「开始检查」(运行中变「停止」);5 项按顺序检查 —— 1 识别(测试音频或正在监听时读最近一句)、2 断句(粗切句数/碎句 &lt;4 字)、3 端点(尾静音判停/句末阈值/单句最长 + 判据快照)、4 递进翻译(灰色预览延迟 <code>progressiveLatencyMs</code>,说了 5 秒还无任何译文 → 异常)、5 定稿翻译(最近 cues 或当场一次真实翻译:非空、非原文、语言对、数字校验)。每项给 正常(绿)/注意(黄)/异常(红)/未测 之一 + 一句结果 + 需要时一句建议;底部一行总评(「体验正常，可以放心用」/「有 N 项需要注意：…」/「有 N 项异常：…」)。删掉了:勾选步骤、单独运行、运行全链路验证、复制报告、模拟 Transformer 延迟、报告文本块。旧键 <code>verifySelectedSteps / verifyModeEnabled / verifySimTransformerMs</code> 不再使用也不删。<code>RTCAP_VERIFYPROBE=YES</code> 走同一套 <code>verify.runAll(model:)</code>,输出 <code>verifyprobe: all running=… elapsed=… summary=…</code>、<code>verifyprobe: step N 名称 状态 毫秒 detail=…</code>、<code>verifyprobe: verdict=…</code>、<code>verifyprobe: report len=… text=…</code>、<code>verifyprobe: done</code>;画面日志前缀 <code>verify:</code>。</p>
-<p><strong>本轮回归</strong>:<code>verify-settings.sh</code>(32/32,<code>bgKind</code> 期望改为 <code>liquidGlass</code>)、<code>verify-display.sh</code>(13)、<code>verify-lines.sh</code>(9)、<code>verify-position.sh</code>(8)、<code>verify-hold.sh</code>(13)、<code>verify-model-modes.sh</code>(31 PASS)、<code>verify-transition.sh</code>(106/106,自动字号 26 / 行距 3.9 下逐帧 + 像素断言不变)。</p>
+<p><strong>本轮回归</strong>(2026-12-27 第三版当时):<code>verify-settings.sh</code>(32/32,<code>bgKind</code> 期望改为 <code>liquidGlass</code>)、<code>verify-display.sh</code>(13)、<code>verify-lines.sh</code>(9)、<code>verify-position.sh</code>(8)、<code>verify-hold.sh</code>(13)、<code>verify-model-modes.sh</code>(31 PASS)、<code>verify-transition.sh</code>(106/106,自动字号 26 / 行距 3.9 下逐帧 + 像素断言不变;2026-12-28 恢复老句上移后重写为 49 项并全过)。</p>
 <h3>2026-12-27 第五版:设置「验证」页改为「过程验证」（ProcessVerifier）</h3>
 <p>依据《设置改版-交接文档.md》与预览图 ④。用户原话:「验证应该是去检查识别、断句、端点、递进翻译、定稿翻译的正确……在整个翻译过程中进行过程验证……中间翻译的时候有什么小瑕疵,经过验证之后搞翻译的结果就是最完美的状态」。<strong>不是</strong>问题检测页 / 验收工具:「验证」= 翻译管线里的过程验证(逐环节校验 + 当场修正瑕疵)。</p>
 <p>新增 <code>Sources/RTCapApp/ProcessVerifier.swift</code>:<code>ProcessVerdict</code>(<code>ok / fixed(String) / deferUntilNextBlock(String) / reject(String)</code> + 可选 <code>output</code>)、<code>CorrectionRecord</code>、<code>ProcessVerificationLog</code>(<code>enabled</code> 绑 UserDefaults <code>processVerificationEnabled</code> 默认 true;<code>checkedCount</code> 已校验句 / <code>fixedCount</code> 自动修正处 / <code>recent</code> 最近 10 条;<code>suspendedForProbe</code> 旧探针临时挂起)、<code>ProcessVerifier</code> 五个环节(阈值集中常量):识别(空/乱码/语言不符 → 丢弃;重复循环「哈哈哈哈…」/「好的好的好的好的」→ 折叠去重)、断句(&lt;4 字无标点碎句 → defer 暂不定稿并到下一块;两句粘连 → 按标点拆开逐句入队)、端点(没标点刚过 2.2s 阈值 → 多等 0.6s 再判停，每句只拦一次;&gt;14s 强切照旧只标记)、递进翻译(语言不对 / 照抄 / 数字缺失 / 长度失调 → reject 该帧不上屏、不写缓存)、定稿翻译(空/照抄/语言不对/数字漏了/疑似漏译/重复;修复链:① 重试一次 ② 兜底机翻 ③ 取最好结果 / 都不行返回原文由队列「原文上屏+降级」，绝不空白)。</p>

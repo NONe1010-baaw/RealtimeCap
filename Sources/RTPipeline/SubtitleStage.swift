@@ -56,7 +56,7 @@ public final class SubtitleStage: ObservableObject {
         }
     }
     @Published public var previousTarget = "" { didSet { pushOverlayContent() } }
-    public var previousTargetIsProvisional = false
+    public var previousTargetIsProvisional = false { didSet { pushOverlayContent() } }
     /// 浮层读上一句（老块）的灰色状态：老句上移后补翻回来变白 → 原地换色（syncOldWithModel）。
     public var previousProvisionalForOverlay: Bool { previousTargetIsProvisional }
     @Published public var currentAsrMs: Double = 0
@@ -112,7 +112,10 @@ public final class SubtitleStage: ObservableObject {
         overlay.apply(OverlayContent(target: displayTarget,
                                      source: displaySource,
                                      targetIsProvisional: targetIsProvisional,
-                                     backlogAlpha: backlogAlpha))
+                                     backlogAlpha: backlogAlpha,
+                                     previousTarget: displayPreviousTarget,
+                                     previousSource: displayPreviousSource,
+                                     previousProvisional: previousTargetIsProvisional))
     }
 
     /// 显示浮层：先把当前内容与样式推齐再显示。

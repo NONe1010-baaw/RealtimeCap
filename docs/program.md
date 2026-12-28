@@ -21,82 +21,103 @@
 
 ## 2. 架构
 
+**2026-12-28 解耦与模块化改造（阶段 0–5）后：11 个 SwiftPM target，依赖只能向下；硬规则全文见 `docs/architecture-rules.md`。**
+
 ```
-┌──────────────────────── RTCore(无 UI 依赖) ────────────────────────┐
-│                                                                     │
-│  SystemAudioTap ──► StreamTranscriber ──► (事件流)                  │
-│  (Process Tap)      (SpeechTranscriber)                             │
-│                                                                     │
-│  LanguageTranslator (Translation.framework, 端上)                   │
-│  RemoteTranslator   (在线接口)                                       │
-└─────────────────────────────────────────────────────────────────────┘
-                              │
-┌──────────────────────────── RTCapApp(UI) ──────────────────────────┐
-│                                                                     │
-│  AppModel ─┬─ 句子队列(PendingSentence)                            │
-│            ├─ TranslationEngine(本地 / 在线二选一)                   │
-│            ├─ SubtitleOverlay(NSPanel + SwiftUI)                    │
-│            ├─ SpeechOutput(AVSpeechSynthesizer, barge-in)           │
-│            ├─ SubtitleLog(运行期流水)                                │
-│            └─ LocalModelManager(系统资产状态与下载)                   │
-│                                                                     │
-│  StyleStore ── style.json(样式、停留、位置、过渡、预设)               │
-│  Views ─────── 主窗口 / 设置 / 历史                                  │
-└─────────────────────────────────────────────────────────────────────┘
+┌────────────────────── RTCore（无 UI 依赖） ──────────────────────┐
+│  SystemAudioTap ──► StreamTranscriber ──► 事件                    │
+│  LanguageTranslator / RemoteTranslator / SpeechOutput             │
+│  Log / RuntimePaths / AudioProcesses                              │
+└───────────────────────────────┬───────────────────────────────────┘
+          ┌─────────────────────┼──────────────────────┐
+          ▼                     ▼                      ▼
+       RTASR               RTTranslation           RTStyle
+    LocalASR 等          TranslationEngine +      SubtitleStyle +
+                         LocalLLMTranslator       OverlayRendering
+          └──────────┬──────────┴───────────┬────────────┘
+                     ▼                      ▼
+               RTVerify（ProcessVerifier / ProcessReviewer / VerifyCenter）
+                     │
+                     ▼
+        RTPipeline（流水线每一段一个对象 + PipelineCoordinator 编排）
+        SettingsStore · EndpointSplitter · SentenceQueue · TranslationDispatcher
+        SubtitleStage · CueRecorder · SpeechController · SessionController
+        ModelAssetService · ProcessGateAdapter · SubtitleLog
+                     │
+           ┌─────────┴─────────┐
+           ▼                   ▼
+         RTUI               RTProbes（57 个验收探针，只给验收用）
+   Views / SubtitleOverlay / VerifyPaneView / AppFacade
+           │                   │
+           └─────────┬─────────┘
+                     ▼
+          RTCapApp（@main + AppDelegate + AppModel 门面，≤ 300 行）
+                     │
+                     ▼
+       RTModel（纯值类型 + 端口协议，仅 Foundation；谁都可以依赖它）
 ```
 
-依赖方向单一:`RTCapApp → RTCore`,反向无依赖。`RTCore` 可以单独编译成库。
+依赖只允许向下：`RTCapApp → RTUI / RTProbes / RTPipeline / RTVerify / RTASR / RTTranslation / RTStyle → RTCore / RTModel`。方向由 `Package.swift`（target dependencies）与 `scripts/check-imports.sh`（允许表，`preflight.sh` 自动跑）双重固化，反向 import 直接失败。每个业务 target 可单独 `swift build --target <名>` 编译。
 
-### 2.1 文件职责
+### 2.1 模块与文件职责
 
-| 文件 | 职责 |
-|---|---|
-| `RTCore/SystemAudioTap.swift` | Process Tap 采集系统输出音频,排除自身进程与 TTS |
-| `RTCore/StreamTranscriber.swift` | 包 `SpeechTranscriber`,输出 `.result/.failure/.log` 事件 |
-| `RTCore/AudioProcesses.swift` | 枚举发声进程;`selfAndSpeechSynthesisIDs()` 防自激 |
-| `RTCore/LanguageTranslator.swift` | 端上翻译(`Translation.framework`) |
-| `RTCore/RemoteTranslator.swift` | 在线翻译,含超时与重试 |
-| `RTCapApp/AppModel.swift` | 中枢:事件处理、句子队列、停留计时、朗读调度、诊断探针 |
-| `RTCapApp/SubtitleStyle.swift` | 全部可配置项的模型与纯函数(行选择、九宫格几何、停留时长) |
-| `RTCapApp/SubtitleOverlay.swift` | 无边框 `NSPanel` + SwiftUI 宿主 + 尺寸测量 + 拖动写回 |
-| `RTCapApp/Views.swift` | 主窗口、设置页(分段表单)、历史列表 |
-| `RTCapApp/SpeechOutput.swift` | 朗读队列,barge-in 打断旧句 |
-| `RTCapApp/ModelManager.swift` | 识别/翻译资产状态、下载、说明文案 |
-| `RTCapApp/OfflineModels.swift` | 已装语言列表与磁盘占用统计 |
-| `RTCapApp/SubtitleLog.swift` | 运行期字幕流水落盘(会话级) |
-| `RTCapApp/AppDelegate.swift` | 退出钩子(落盘 flush、流水清理)、菜单精简 |
+| Target | 职责 | 主要文件 |
+|---|---|---|
+| `RTCore` | 系统采集 / 识别 / 翻译 / 朗读底层适配 + `Log` + `RuntimePaths` | `SystemAudioTap` `StreamTranscriber` `LanguageTranslator` `RemoteTranslator` `AudioProcesses` `SpeechOutput` `Log` `RuntimePaths` |
+| `RTModel` | 共享纯值类型 + 端口协议（`Clock` / `OverlayContent` / `VerifySnapshot`） | `Cue` `PendingSentence` `RoutingConfig` `Ports` `SettingsEnums` `AudioClockStart` `VerifySnapshot` |
+| `RTASR` | 本地识别后端与识别事件 | `LocalASR` `ASRSentenceFusion` `ASRStreamingPolicy` |
+| `RTTranslation` | 翻译引擎 + 本地 Transformer 客户端 | `TranslationEngine` `LocalLLMTranslator` |
+| `RTStyle` | 字幕样式值类型 + 持久化 + 浮层渲染端口 | `SubtitleStyle` `OverlayRendering` |
+| `RTVerify` | 过程验证 / Transformer 复核 / 验证中心 | `ProcessVerifier` `ProcessReviewer` `VerifyCenter` |
+| `RTPipeline` | 流水线每一段一个对象 + 编排（`SettingsStore` 是配置唯一读写口） | `PipelineCoordinator` `SettingsStore` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService` `ProcessGateAdapter` `SubtitleLog` `OfflineModels` `LocalModelFiles` `ModelManager` |
+| `RTUI` | 主窗 / 设置页 / 浮层 / 验证页视图 + `AppFacade` 协议 | `Views/*` `SubtitleOverlay` `VerifyPaneView` `SettingsUIState` `AppFacade` |
+| `RTProbes` | 验收探针 + 表驱动注册表 | `ProbeRegistry` `ProbeHost` + 11 个 `*Probe` 文件 |
+| `RTCapApp` | `@main` + `AppDelegate` + `AppModel` 门面（装配根） | `RealtimeCapApp` `AppDelegate` `AppModel` `AppModel+PipelineForwarding` `AppModel+VerifySnapshot` `AppModel+Conformances` |
+| `rtcap` | 命令行延迟基准 | `main.swift` |
+
+### 2.2 低耦合模块化设计原则（硬规则，逐条执行；全文与反例见 `docs/architecture-rules.md`）
+
+1. **单一职责**：一个对象只持有一份可变状态、只做一类事。RTPipeline 每个阶段一个对象（`SettingsStore` 设置 / `EndpointSplitter` 断句 / `SentenceQueue` 队列与判重 / `TranslationDispatcher` 请求调度 / `SubtitleStage` 上屏状态 / `CueRecorder` 历史落盘 / `SpeechController` 朗读 / `SessionController` 启停与采集 / `ModelAssetService` 离线模型 / `ProcessGateAdapter` 验证接线），`PipelineCoordinator` 只做接线编排。
+2. **状态唯一归属 + 单向通知**：谁拥有谁改；跨模块只给只读快照（`Equatable` 值类型，如 `OverlayContent` / `VerifySnapshot`）或回调，禁止反向持有上游对象、禁止用 `didSet` 跨对象推送。
+3. **依赖单向 + 端口收窄**：下层不 import 上层；跨模块只过协议（`ASRBackend` / `OverlayRendering` / `VerifySnapshotProviding` / `Clock` / `AppFacade` / `ProbeHost`，每个 ≤ 6 成员），具体实现只在装配根注入。
+4. **编译器守门**：一个模块 = 一个 SwiftPM target（跨 target 只见 `public`）；`Package.swift` 写依赖、`scripts/check-imports.sh` 守门。附加两条：只有 `RTCapApp` 能 import `RTCapApp`；只有 `RTProbes` / `RTUI` / `RTCapApp` 能 import `RTProbes`。
+5. **门面不许长胖**：`AppModel` 只在 `RTCapApp` / `RTProbes` 出现，业务模块（RTCore/RTModel/RTASR/RTTranslation/RTStyle/RTVerify/RTPipeline/RTUI）的代码行出现 `AppModel` 即违规；`AppModel.swift` ≤ 300 行、`Sources/RTCapApp` 整个 target ≤ 900 行；视图只认 `AppFacade` 协议，探针只认 `ProbeHost` 协议。
+6. **设置只在 `SettingsStore`**：新文件不许直接 `UserDefaults`（历史遗留文件白名单只减不增）；日志只走 `Log.write`；探针只在 `RTProbes`（`ProbeRegistry` 注册）。
+7. **文件大小与零依赖**：单文件 ≤ 2000 行，新逻辑优先新文件（一文件一主题）；不引入任何第三方依赖。
+8. **行为不变**：解耦/重构只搬迁不改语义、不改 UI、不改阈值、不改日志；以 `swift test`（43 个纯逻辑用例）与 18 个 `verify-*.sh` 为回归基准。
+
+每次改代码的固定流程、红色自查命令见 `docs/architecture-rules.md` §3/§7；改动影响面对应关系见 `docs/change-checklist.md`。
 
 ---
 
 ## 3. 数据流(一次说话的全过程)
 
 ```
-系统音频 ──► Process Tap ──► SpeechTranscriber
-                                │  部分结果(每 0.3–0.6s)
-                                │  定稿结果(isSettled)
-                                ▼
-                          AppModel.handle
-                                │
-                  ┌─────────────┴──────────────┐
-                  │ 部分结果:直接更新实时行      │ 定稿结果:入队
-                  │ (旧行为,为朗读跟手)         │ PendingSentence{id,源,译?,时刻}
-                  └─────────────┬──────────────┘
-                                │
-                        翻译请求(带 id)
-                                │
-                       译文按 id 回填队列
-                                │
-                     advanceQueue():队首就绪才上屏
-                                │
-                  ┌─────────────┴──────────────┐
-                  │ 换句:当前块→老块淡出         │ commitCurrent:记历史 + 落盘
-                  │      新句  →当前块淡入       │
-                  └─────────────┬──────────────┘
-                                │
-                     SubtitleOverlay.reconcile
-          (固定透明画布 + 字幕块组件:九宫格定位,过渡只动透明度)
-                                │
-                         朗读(可选,barge-in)
+系统音频 ──► Process Tap ──► LocalASR（StreamTranscriber / asr_bridge）──► ASREvent
+                                                                           │
+                                                        PipelineCoordinator.handle(_:)
+                                                                           │
+                                       ┌───────────────────────────────────┤
+                                       ▼                                   ▼
+                              EndpointSplitter(断句)              SentenceQueue(入队/保序)
+                                       │                                   │
+                                       ▼                                   │
+                          TranslationDispatcher(节流/缓存/兜底)           │
+                                       │                                   │
+                                       ▼                                   │
+                    TranslationEngine(本地 / 在线二选一 / Transformer)     │
+                                       │  译文按 id 回填                    │
+                                       └────────────► SentenceQueue ◄──────┘
+                                                         │
+                                       advanceQueue():队首就绪才上屏
+                                                         │
+                                          SubtitleStage.commitCurrent
+                                        (当前块/上一块、停留计时、显示行)
+                                                         │
+                    ┌────────────────────────────────────┼────────────────────────────┐
+                    ▼                                    ▼                            ▼
+            SubtitleOverlay.apply                 CueRecorder.record            SpeechController
+            (RTUI 浮层，只吃快照)                  (历史 + SubtitleLog 落盘)      (可选，barge-in)
 ```
 
 ---
@@ -131,10 +152,10 @@ A 的译文回来又落到 B 头上(错配),且同句判重让纠正永远进不
 
 - 当前句停留:`auto` = `1.6 + 0.125 × 主行字数`,夹 2.2–9 s;或固定 1.5–12 s。
 - 到期清屏带单调令牌(`holdGeneration`),旧计时不许误伤新句。
-- 2026-12-27 第四版（按设计截图改回「原地交叉淡化」）：换句时上一句只以「老块」形式原地淡出
-  `transition.duration`（默认 0.30 s，与新块淡入同时），不再额外停留；停留计时只决定当前块到期清屏。
-  旧字段 `hold.keepPrevious` 仍照常解码写回（`previousTarget/Source` 仍维护，供历史/探针用），但不再影响浮层渲染，
-  设置页已无「保留上一句」开关。`previousHoldSeconds` 纯函数保留不参与过渡。
+- 当前（2026-12-28 恢复「老句上移」）：换句后上一句以老块留在新句正上方，保持清晰到
+  「读完所需时间 − 已完整显示多久」满足，再按 `transition.oldFadeDuration` 淡出（默认 0.8 s，夹 0.3–2.0 s）。
+  停留计时只决定当前块到期清屏；`hold.keepPrevious` 默认开，关掉时换句不留老块（精简设置页无独立开关，
+  配置字段仍生效）。`previousHoldSeconds` 纯函数保留不参与过渡。
 
 ### 4.5 自动宽度优先
 
@@ -158,30 +179,34 @@ A 的译文回来又落到 B 头上(错配),且同句判重让纠正永远进不
 
 边界:译文未返回时 `shown = source`,target 与 source 相同 → 必须去重,否则画出两行相同文字。
 
-### 4.8 切换方式可选(直接切换 / 交叉淡化)
+### 4.8 切换方式可选(直接切换 / 老句上移)
 
 旧实现是「窗口 frame 动画(`NSAnimationContext`) + SwiftUI `.animation(value: lines)` 内容动画」两层叠加,
 加上 `GeometryReader` 左上对齐、自动宽度动画期间按中间宽度重算换行,表现为字幕上下跳、被框裁、飞出框、两行叠字。
-2026-12-27 整体替换为「字幕块 + 固定透明画布」;同日先后试过「原地交叉淡化 → 老句上移 →（按设计截图定稿）
-回到**原地交叉淡化**」（界面「切换方式：直接切换 / 交叉淡化」+「过渡时长」，与《设置精简与验证改版》§2.1 一致）:
+2026-12-27 整体替换为「字幕块 + 固定透明画布」;同日先后试过「原地交叉淡化 → 老句上移 → 原地交叉淡化」,
+**2026-12-28 按用户确认恢复「老句上移」**（界面「切换方式：直接切换 / 老句上移」+「过渡时长」；配置原值仍为 `fade` / `cut`）:
 
 - 底层 `NSPanel` 是一块固定透明画布:创建 / 切屏 / 改定位设置时一次性 `setFrame` 定位到覆盖字幕区域的矩形,
   之后内容变化时窗口 frame 永不变(没有任何窗口级位置 / 尺寸动画);
 - 每条字幕是一个独立的块组件(`SubtitleBlockView`):自己的文字(译文 + 原文)+ 自己的圆角背景框,
   按自身内容排版,内容裁剪在圆角框内;同句内文字变长撑高时框瞬时换成新尺寸,锚点边固定(底部定位时底边不动、向上长);
-- 同一时刻最多两块:当前块 + 正在淡出的老块(切换前屏幕上那一整块的冻结快照,含当时的译文 / 原文 / 灰色状态,
-  不随后续新句内容更新);两块各自对齐到同一个九宫格定位点,过渡时两块都不移动;
-- 换句(`fade`,界面文案「交叉淡化」):
-  - 新块按最终位置与大小直接出现,不透明度 0→1(`transition.duration`,默认 0.30 s,ease-in-out,60Hz 定时驱动);
-  - 老块保持原位置原大小,不透明度 1→0,与新块**同时**、**同一时长**进行;
-  - 淡出结束后移除老块;
-- 过渡没结束又来新句:立即移除正在淡出的老块,用此刻的当前块冻结成新老块重新开始(始终 ≤2 块);
-- 清屏 / 停留到期:当前块与正在淡出的老块**一起**按 `transition.duration` 淡出;
-- `cut`(直接切换):同一帧换块,没有任何淡入淡出,也不保留老块;
-- 首次 show / 设置页「预览浮层」:直接出现在最终位置,只做淡入(无位移 / 尺寸动画);结束只淡出;
-- 同句内文字变长、灰色译文变白、翻译补全:原地换字,不做任何过渡;
-- 旧字段 `transition.oldFadeDuration`(原老句上移用)与 `hold.keepPrevious` 继续解码写回但不参与渲染,设置页不再有
-  「保留上一句 / 新句淡入时长 / 老句淡出时长」控件。
+- 同一时刻最多两块:当前块 + 换句时上移的老块(切换前屏幕上那一整块的冻结快照,含当时的译文 / 原文 / 灰色状态);
+  老块底边贴新句块顶边 + 8pt、与当前块同一锚点水平对齐,不重叠;
+- 换句(`fade`,界面文案「老句上移」):
+  - 新块在主位置出现,不透明度 0→1(`transition.duration`,默认 0.30 s,ease-in-out,60Hz 定时驱动);
+  - 老块整块**一帧**上移到新句正上方,先保持完全清晰(a=1),直到「读完所需时间 − 已完整显示多久」满足,
+    再按 `transition.oldFadeDuration`（默认 0.8 s,夹 0.3–2.0 s）淡出并移除；已经读够则上移后立即淡出；
+  - 读完所需时间用 `holdSeconds(target:source:)`(自动 1.6+0.125×主行字数夹 2.2–9 s / 固定秒数),
+    已完整显示时间从 `fullShownAt` 起算(灰色占位不算)；
+- 老块补翻/复核回填:上一句文字变化时老块原地换字（底边仍贴当前块顶边 + 8pt），并从改字那一刻起重新补足可读时间；
+- 同句当前块变高:老块瞬时跟着上让保持 8pt 间距；顶到屏幕上边放不下时直接移除老块(`nofit`)；
+- 过渡没结束又来新句:只保留两块——当前块立即变成新老块，更早那块移除；
+- 清屏 / 停留到期:当前块与上方老块**一起**按 `transition.duration` 淡出；
+- `cut`(直接切换):同一帧换块,没有任何淡入淡出,也不保留老块；
+- 首次 show / 设置页「预览浮层」:直接出现在最终位置,只做淡入(无位移 / 尺寸动画);结束只淡出；
+- 同句内文字变长、灰色译文变白、翻译补全:原地换字,不做任何过渡；
+- 配置字段 `hold.keepPrevious`(默认 true) 控制换句是否保留老块，`transition.oldFadeDuration`(默认 0.8 s) 控制老块淡出时长；
+  两者继续解码/写回并生效，但沿 2026-12-27 精简设置页不增加「保留上一句 / 老句淡出时长」控件（`duration` 滑块仍在）。
 
 数据层仍在换句那一刻立刻更新,只有渲染层的透明度(以及新句块尺寸的瞬时变化)在动。
 
@@ -222,9 +247,9 @@ A 的译文回来又落到 B 头上(错配),且同句判重让纠正永远进不
 | 背景 | `kind`(`blur` 毛玻璃 / `liquidGlass` 液态玻璃(系统 `glassEffect`) / `none` 无背景;旧 `solid` → `liquidGlass`,未知 → `blur`)/ `cornerRadius` / `paddingH` / `paddingV` / `blurAmount`(模糊强度 0–1,默认 0.25,仅毛玻璃用) / `colorDepth` `thickness`(旧字段保留兼容,不进界面) | `color` 固定黑、不参与界面 |
 | 字体 / 字号 / 颜色 | **2026-12-27 起全部自动**(旧字段 `font.*` / `size.*` / `textColor` / `sourceColor` / `dynamicLines` / `autoAppearance` / `appearance` 仍照常解码写回,不参与渲染) | 自动字号 `clamp(round(屏宽/56),20,36)`;行距 `0.15×字号`;字重 Medium(5);系统字体;译文纯白、原文白 75%;无背景时描边 `max(1.2, 字号×0.06)` pt |
 | 显示 | `showTarget` / `showSource` | 各自独立,四组合 |
-| 停留 | `hold.mode(auto\|fixed)` / `hold.seconds`；`hold.keepPrevious` 为历史字段（仍解码写回，不参与渲染） | 1.5–12 s |
+| 停留 | `hold.mode(auto\|fixed)` / `hold.seconds`；`hold.keepPrevious`（默认 true，换句保留老块；精简界面无开关） | 1.5–12 s |
 | 位置 | `position.anchor` / `offsetX` / `offsetY` / `autoWidth` / `maxWidthRatio` / `includeSystemBars` / `layoutVersion` | 九宫格;偏移 0–1 |
-| 过渡 | `transition.mode(cut\|fade)` / `transition.duration`；`transition.oldFadeDuration` 为历史字段（仍解码写回，不参与渲染） | duration 0.08–1.00 默认 0.30；`fade` = 交叉淡化（新块原地 0→1、老块原地 1→0，同时同长） |
+| 过渡 | `transition.mode(cut\|fade)` / `transition.duration` / `transition.oldFadeDuration` | duration 0.08–1.00 默认 0.30（新句淡入）；`fade` = 老句上移（老句一帧上移 8pt、读够后按 oldFadeDuration 0.3–2.0 默认 0.8 淡出） |
 | 预设 | `presets[]` | 命名样式快照 |
 
 写盘入口挂在数据层(`StyleStore.style.didSet`,400 ms 防抖),不挂视图的 `onChange`——
@@ -278,7 +303,7 @@ ObservableObject;顶层代码需要 `-parse-as-library`。
 | `verify-position.sh` | 九宫格:九格拼满不重叠、四边贴边、居中、中心不越格、自动/手动宽度 | 25 |
 | `verify-dup.sh` | 打断后重复定稿:10 次只得 1 条、换句不被误杀 | 5 |
 | `verify-queue.sh` | 快语速保序:顺序正确、前句不丢、译文不错配、积压降透明后恢复 | 6 |
-| `verify-transition.sh` | 交叉淡化（2026-12-27 第四版重写，91 项）：日志逐帧 + 截图逐帧(≥10 帧/秒)验证新块原地 0→1、老块原地 1→0 同时同长(0.30s)、两块 rect 全程不漂移且同一锚点、老块=切换前冻结快照、快速连换 ≤2 块、清屏两块同淡、cut 无过渡、预览/首次只淡入、同句更新无过渡、块内 tb 在框内且行不重叠 | 91 |
+| `verify-transition.sh` | 老句上移（2026-12-28 按恢复后的实现重写，49 项）：日志逐帧 + 截图逐帧(≥10 帧/秒)验证新块 0.30s 淡入、老块一帧上移 8pt 并保持到读够再按 0.8s 淡出、补翻重计时、当前块变高老块上让、快速连换 ≤2 块、清屏两块同淡、cut/预览/关闭保留/顶部无空间、同句更新无过渡、块内行不重叠 | 49 |
 | `verify-lines.sh` | 双语/单语行组合、译文缺失不重复 | 9 |
 | `verify-logfile.sh` | 内存 100 / 磁盘全量、正常退出删除、强杀后重启清空 | 8 |
 | `verify-latency.sh` | 预热存在且 <400 ms、就绪队列每句 <150 ms | 4 |
@@ -322,13 +347,25 @@ ObservableObject;顶层代码需要 `-parse-as-library`。
 ## 12. 目录
 
 ```
-Sources/RTCore/       采集、识别、翻译(RTCore,无 UI 依赖)
-Sources/RTCapApp/     界面、队列、浮层、样式、落盘、模型管理
-Resources/            Info.plist、AppIcon.icns
-docs/                 本文件、spec.html(方案详解)、windows-port.md(移植评估)
-verify-*.sh           12 个验收脚本
-build.sh / package.sh 构建与打包
-icon.swift            图标生成(字标「译」)
+Sources/RTCore/          采集、识别、翻译、朗读底层 + Log / RuntimePaths（无 UI 依赖）
+Sources/RTModel/         共享值类型 + 端口协议（仅 Foundation）
+Sources/RTASR/           本地识别后端（LocalASR / 句子融合 / 识别流策略）
+Sources/RTTranslation/   翻译引擎 + LocalLLMTranslator
+Sources/RTStyle/         字幕样式 + 持久化 + OverlayRendering 端口
+Sources/RTVerify/        过程验证 + Transformer 复核 + 验证中心
+Sources/RTPipeline/      流水线对象（SettingsStore / EndpointSplitter / SentenceQueue / SubtitleStage …）+ PipelineCoordinator
+Sources/RTUI/            主窗 / 设置页 / 浮层 / 验证页视图 + AppFacade 协议
+Sources/RTProbes/        57 个验收探针 + ProbeRegistry（只给验收）
+Sources/RTCapApp/        @main + AppDelegate + AppModel 门面（装配根，≤300 行）
+Sources/rtcap/           命令行延迟基准
+Tests/RealtimeCapTests/  43 个 XCTest 单测
+Resources/               Info.plist、AppIcon.icns、asr_bridge.py 等
+docs/                    本文件、architecture-rules.md（低耦合模块化开发规范）、
+                         refactor-phase0~5-report.md（解耦改造阶段报告）、spec.html、windows-port.md
+scripts/                 check-imports.sh（依赖方向门禁）
+verify-*.sh              18 个验收脚本（preflight.sh 统一调用）
+build.sh / package.sh / preflight.sh   构建、打包、预检
+icon.swift               图标生成(字标「译」)
 ```
 
 ---
@@ -390,7 +427,7 @@ icon.swift            图标生成(字标「译」)
 
 ## 15. 2026-12-27 第三版：设置精简（4 页签）+ 字幕自动样式 + 液态玻璃 + 体验验证
 
-依据：《设置精简与验证改版-修改方案.md》。前四文档已完成，不动；过渡相关在本节先按「老句上移」保留，**同日第四版按用户设计截图已改回「原地交叉淡化」并重排四页，见 §16**（以 §16 为准）。
+依据：《设置精简与验证改版-修改方案.md》。前四文档已完成，不动；过渡相关在本节先按「老句上移」保留，**同日第四版按用户设计截图曾改回「原地交叉淡化」并重排四页（见 §16 历史记录）；2026-12-28 用户确认恢复「老句上移」，见 §20（当前以 §20 为准）**。
 
 ### 15.1 设置窗口 4 个自绘纯文字页签
 
@@ -430,11 +467,13 @@ icon.swift            图标生成(字标「译」)
 | `verify-position.sh` | 8/8 |
 | `verify-hold.sh` | 13/13 |
 | `verify-model-modes.sh` | 31 PASS 全过 |
-| `verify-transition.sh` | 106/106（§15 当时的老句上移版；第四版已改回交叉淡化并重写为 91 项，见 §16） |
+| `verify-transition.sh` | 106/106（§15 当时的老句上移版；§16 曾改回交叉淡化 91 项；2026-12-28 恢复老句上移为 49 项，见 §20） |
 
 ---
 
 ## 16. 2026-12-27 第四版：按设计截图重排设置四页 + 过渡改回「原地交叉淡化」
+
+> **历史记录，已被 §20 取代**：2026-12-28 用户确认字幕换句恢复「老句上移」，过渡与验收口径以 §20 为准；本节的设置四页布局仍有效。
 
 依据：用户提供的设置页设计截图（「设置页面按这个改」），与《设置精简与验证改版》§2.1 一致。动效与设置页冲突处以本节为准。
 
@@ -446,6 +485,8 @@ icon.swift            图标生成(字标「译」)
 - **验证**（`VerifyPane.swift` 视图重写，逻辑不变；**同日第五版已改为「过程验证」，见 §17**）：标题行左侧「体验验证 / 检查从听到 → 看懂，每一步是否正常」、右侧 `开始检查`（运行中 `停止`，borderedProminent）；5 行卡片（状态点 + 名称 88pt + 结果/建议 + 右侧状态字：正常绿 / 注意橙 / 异常红 / 未测灰）；卡片下 `测试音频 未选择 / 选择文件… / 清除` 行；总评（`● 体验正常，可以放心用` / `有 N 项需要注意：…` / `有 N 项异常：…`）；脚注「只看体验：识别、断句、端点、递进翻译、定稿翻译。没有勾选步骤 / 复制报告 / 模拟延迟。」。
 
 ### 16.2 过渡：改回原地交叉淡化（`SubtitleOverlay.swift` / `AppModel.swift` / `SubtitleStyle.swift`）
+
+> **本节已被 §20 取代**：2026-12-28 恢复老句上移，`.fade` 文案为「老句上移」，`oldFadeDuration` 与 `keepPrevious` 恢复生效。
 
 - `TransitionStyle.Mode.fade.label` = **交叉淡化**（配置 rawValue 仍 `fade`）。
 - `SubtitleStageView`：老块用与当前块同一套 `frame(spec, canvas:)`（同一九宫格锚点）定位，去掉「老块贴当前块顶边 + 8pt」的上移布局。
@@ -551,3 +592,50 @@ icon.swift            图标生成(字标「译」)
 - 测试基建小修（不影响产品行为）：`verify-hold.sh` 日志小时正则改为 `\d+`（跨零点单数字小时 `[0:12:34]` 之前匹配不到）；`verify-transition.sh` 动效探针 clear 阶段改为等当前块淡入到 ≥0.15 再清屏（`overlay.probeCurrentAlpha`，替代固定 sleep 100ms，机器负载高时 reconcile 迟到的竞态）；像素「老块淡出持续 ≥0.15s」在只有 1 个中间采样帧时用「前帧→后帧」括号时长（≥0.15s）佐证（采样抖动兜底，仍需至少 1 个中间帧）。
 - 版本：`Resources/Info.plist` `CFBundleShortVersionString 0.1.1` / `CFBundleVersion 2`。
 
+---
+
+## 19. 2026-12-28 解耦与模块化改造（版本 0.1.1 之后，当前结构）
+
+按交接包 `文档/07-解耦与模块化/项目解耦-模块化改造方案.md` 完成阶段 0–5，`AppModel.swift` 从 5,131 行降为 142 行门面，全仓拆为 11 个 SwiftPM target（`RTCore` / `RTModel` / `RTASR` / `RTTranslation` / `RTStyle` / `RTVerify` / `RTPipeline` / `RTUI` / `RTProbes` / `RTCapApp` / `rtcap`）。
+
+- **阶段 0–5 报告**：`docs/refactor-phase0-baseline.md` ～ `docs/refactor-phase5-report.md`（基线、纯搬运、去反向依赖、拆流水线对象、拆 target、补单测）。
+- **RTPipeline 对象**（13 个）：`SettingsStore`、`EndpointSplitter`、`CueRecorder`（+`CueText`）、`SentenceQueue`、`TranslationDispatcher`、`SubtitleStage`、`SpeechController`、`SessionController`、`ModelAssetService`（+`ModelManager`/`OfflineModels`/`LocalModelFiles`）、`ProcessGateAdapter`、`PipelineCoordinator`、`SubtitleLog`、`RuntimeClock`。
+- **端口协议**：`ASRBackend`（RTASR）、`OverlayRendering` + `OverlayContent`（RTStyle / RTModel）、`VerifySnapshotProviding` + `VerifySnapshot`（RTModel）、`Clock`（RTModel）、`AppFacade`（RTUI）、`ProbeHost`（RTProbes）；视图只认 `AppFacade`，探针只认 `ProbeHost`。
+- **门禁**：`Package.swift` 的 target 依赖 + `scripts/check-imports.sh`（`preflight.sh` 开头自动跑）；`Tests/RealtimeCapTests` 43 个 XCTest 单测（`swift test`，约 6 秒）。
+- **低耦合硬规则（长期生效，任何后续改动必须遵守）**：`docs/architecture-rules.md`（11 target 依赖允许表、9 条红线、反模式、改代码固定流程、红色自查命令）。交接包副本：`文档/07-解耦与模块化/低耦合模块化开发规范.md`。
+- **行为不变**：未改算法、阈值、UserDefaults 键名、日志前缀、视觉交互；18 个 `verify-*.sh` 回归与阶段 3 基线一致（见各阶段报告验收表）。
+
+
+---
+
+## 20. 2026-12-28 字幕换句恢复「老句上移」（在 §19 解耦结构上）
+
+用户核查换句效果时指出老块应在下一句出现时上移、而不是原地变化；确认修复后按「老句上移、读够再慢慢消失」恢复实现。
+
+### 20.1 行为
+
+- 新句在主位置 0→1 淡入（`transition.duration` 默认 0.30 s，ease-in-out，60Hz tick）。
+- 老句冻结快照一帧移到新句正上方：底边贴新句顶边 + 8pt，水平按同一锚点对齐；上移时直接补到 `alpha=1`，不滑不动尺寸。
+- 老句保持清晰直到「`holdSeconds(target:source:)` 读完所需时间 − 已完整显示多久」满足（已够则上移后立即淡出），再按 `transition.oldFadeDuration` 淡出（默认 0.8 s，夹 0.3–2.0 s）并移除；日志/探针记录 `old-shift`、`old-hold`、`old-fade`、`old-update`、`old-remove`。
+- 老句补翻/复核回填：`previousTarget/Source` 变化 → 老块原地换字，并从改字那一刻起重新补足可读时间；`previousProvisional` 变化只改色不重置计时。
+- 同句当前块变高：老块跟着上让保持 8pt 间距；顶部放不下时 `old-remove reason=nofit` 提前移除。
+- 快速连换始终最多两块；清屏/停留到期：当前块与老块一起按 `duration` 淡出；`cut` 一帧换块无老块；首次显示/预览只淡入；同句更新仍原地换字无过渡。
+- `hold.keepPrevious=false` 时换句不保留老块（探测阶段 `keepPrevOff` 验证）；设置页依 §16 精简布局不新增开关/滑块，字段仍可从配置读写。
+
+### 20.2 改动文件
+
+- `Sources/RTModel/Ports.swift`：`OverlayContent` 增加 `previousTarget / previousSource / previousProvisional`（带默认值兼容旧构造）。
+- `Sources/RTPipeline/SubtitleStage.swift`：`pushOverlayContent()` 下发上一句文字/临时态；`previousTargetIsProvisional.didSet` 推送。
+- `Sources/RTUI/SubtitleOverlay.swift`：恢复 `oldBlockFrame / oldFrameInScreen` 老块上移布局、`hold/fade` 状态机、补翻 `syncOldWithContent`、上让/`nofit`、清屏两块同淡、命中区与逐帧日志同步老块矩形。
+- `Sources/RTStyle/SubtitleStyle.swift`：`.fade` label 改「老句上移」；`duration` 注释为新句淡入；`oldFadeDuration` 恢复生效（默认 0.8，夹 0.3–2.0）。
+- `Sources/RTUI/Views/SettingsSubtitlesPane.swift`：过渡脚注改为「老句上移：换句时新句原地淡入，老句一帧移到新句上方保持清晰，读完所需时间后再淡出。」
+- `Sources/RTPipeline/PipelineCoordinator.swift`：`pushCurrentUp` 注释同步。
+- `Sources/RTProbes/OverlayProbes.swift`：`runAnimProbe` 扩为 15 阶段（`firstShow / sameGrow / sameProvisional / nextSentence / sameGrowOld / oldUpdate / nextRead / rapid / clear / cut / restore / keepPrevOff / topNoSpace / preview / done`），含旧配置兼容 `oldconf missing=0.80 clamped=2.00 label=老句上移`。
+- `verify-transition.sh`：按老句上移重写，独立副本 `com.realtimecap.desktop.animtest`、`RTCAP_STYLE_PATH`/`RTCAP_LOG_PATH` 隔离、3 路 `screencapture` 抓帧；断言日志逐帧状态 + 截图像素（老块 hold 区域有墨迹、移除后无墨迹、间隙无墨迹）。
+
+### 20.3 验收
+
+- `swift test`：43 tests / 0 failures；`scripts/check-imports.sh`：72 个 Swift 文件 PASS；`./build.sh`：成功。
+- `verify-transition.sh`：**49 PASS / 0 FAIL**（日志逐帧 + 截图像素，独立副本，用户配置未动；产物保留 `/tmp/rtcap-tr.1TnSyG`）。
+- 回归：`verify-lines` 9/9、`verify-hold` 13/13、`verify-dup` 5/5、`verify-position` 8/8、`verify-logfile` 8/8；`verify-queue` 5/1 为阶段 3/4 报告记录的旧夹具语义红（`甲译/乙译` 2 字假译文被 `looksTruncated` 截断保护压回原文，本次未改）。
+- 已安装：`/Applications/实时翻译.app` 更新为本次构建（`CFBundleShortVersionString 0.1.1` / `CFBundleVersion 2`，二进制 2026-12-28 13:25:22，`codesign --verify --deep --strict` 通过）。

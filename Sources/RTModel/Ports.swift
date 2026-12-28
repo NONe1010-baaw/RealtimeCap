@@ -5,13 +5,20 @@ import Foundation
 /// 浮层要显示的全部内容（文本 / 临时态 / 积压透明度）。
 /// 样式由 `applyStyle(_:)` 单独下发；浮层只吃这份只读值，不再持有/读取主模型。
 public struct OverlayContent: Equatable {
-    public init(target: String = "", source: String = "", targetIsProvisional: Bool = false, backlogAlpha: Double = 1) {
+    public init(target: String = "", source: String = "", targetIsProvisional: Bool = false, backlogAlpha: Double = 1,
+                previousTarget: String = "", previousSource: String = "", previousProvisional: Bool = false) {
         self.target = target; self.source = source; self.targetIsProvisional = targetIsProvisional; self.backlogAlpha = backlogAlpha
+        self.previousTarget = previousTarget; self.previousSource = previousSource
+        self.previousProvisional = previousProvisional
     }
     public var target: String = ""
     public var source: String = ""
     public var targetIsProvisional: Bool = false
     public var backlogAlpha: Double = 1
+    /// 上一句（屏幕上方老块）的文字快照。补翻/复核回填后由宿主更新，浮层据此原地改字并重新计可读时间。
+    public var previousTarget: String = ""
+    public var previousSource: String = ""
+    public var previousProvisional: Bool = false
 }
 
 /// 时钟端口：让状态机与单测脱离真实时间。默认实现 `RuntimeClockSource` 仍走 `RuntimeClock.now()` 的进程启动基准。

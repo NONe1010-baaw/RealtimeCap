@@ -51,7 +51,7 @@ extension SettingsView {
                     Slider(value: $store.style.transition.duration,
                            in: TransitionStyle.minDuration...TransitionStyle.maxDuration, step: 0.02)
                 }
-                Text("交叉淡化：换句时新块原地淡入、老块原地淡出，只变透明度，块不移动。")
+                Text("老句上移：换句时新句原地淡入，老句一帧移到新句上方保持清晰，读完所需时间后再淡出。")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

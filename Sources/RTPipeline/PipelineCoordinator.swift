@@ -272,8 +272,9 @@ public final class PipelineCoordinator {
     /// 这是「还没看清就被下一句替换」的直接对策:新句不抹掉旧句,而是把它顶上去。
     /// 关掉「保留上一句」时退化成老行为(直接清屏)。
     public func pushCurrentUp() {
-        // 2026-12-27 第三版（原地交叉淡化）：告诉浮层「屏上这一块要被新句替换了」——
-        // 浮层冻结当前块为老块快照，等新句出现时：新块原地 0→1 淡入、老块原地 1→0 淡出，同时同长。
+        // 老句上移：告诉浮层「屏上这一块要被新句替换了」——浮层冻结当前块为老块快照，
+        // 等新句出现时：新块在主位置 0→1 淡入，老块一帧上移到新句正上方，
+        // 按「读完所需时间 − 已完整显示多久」保持清晰后再用 oldFadeDuration 淡出。
         let shownFor = stage.fullShownAt > 0 ? max(0, RuntimeClock.now() - stage.fullShownAt) : 0
         overlay.beginReplaceBlock(shownFor: shownFor)
         // 上一句要离开屏幕了:先把它记进历史。

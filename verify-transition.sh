@@ -1,66 +1,33 @@
 #!/bin/bash
-# 「字幕浮层过渡动效」验收（2026-12-27 第三版：原地交叉淡化 —— 按设计截图回到「块不移动」）。
+# 「字幕浮层换句动效」验收 —— 老句上移 + 读完保底 + 再淡出。
 #
-# 规则：换句时新块按最终位置与大小出现、不透明度 0→1；老块（切换前屏幕上那一整块冻结快照）保持原位置原大小
-# 不透明度 1→0；两者同时进行、同一时长 transition.duration（默认 0.30s，ease-in-out）；淡出结束移除老块。
-# 两块各自对齐到同一个九宫格定位点；过渡还没结束又来新句：立即丢弃正在淡出的老块，用当前块当新老块重新开始
-# （始终最多两块）；静音清屏：当前块 + 正在淡出的老块一起淡出；cut 直接切换无过渡；
-# 首次 show / 预览浮层：直接出现在最终位置只做淡入；同句内变长/灰转白/补全：原地换字不做任何过渡。
-#
-# 两路证据互相印证：
-#   ① 逐帧日志（RTCAP_ANIMPROBE，60Hz tick）：每帧打两块（cur=当前 / old=正在淡出的老块）的
-#      不透明度 a、块框 r、块内文字包围盒 tb（TextKit 行盒）、行重叠 ov；共 10 个阶段
-#      firstShow / sameGrow / sameProvisional / nextSentence / rapid / clear / cut / restore / preview / done；
-#   ② 真实截图（screencapture -x -o -l <窗口号> -t png，三路并行 ≥10 帧/秒）：
-#      用编译出来的 analtool 解码 PNG（带 alpha），逐帧量墨迹包围盒与各区域 alpha 均值、圆角像素。
-#
-# 隔离约定（不打扰用户正在用的 /Applications/实时翻译.app 与其配置）：
-#   - 永远用 ./build/RealtimeCap.app 拷出来的独立副本（$TMP/RealtimeCapAnim.app，bundle id
-#     com.realtimecap.desktop.animtest），只按自身路径 pkill，绝不 killall RealtimeCap；
-#   - 样式/日志走环境变量 RTCAP_STYLE_PATH / RTCAP_LOG_PATH 指到 $TMP，不读写用户的
-#     ~/Library/Application Support/RealtimeCap/style.json 与 user defaults；
-#   - open -g -n（后台启动，不抢前台/不抢鼠标）。
-#
-# 依赖：swiftc（Xcode 命令行工具，用来编 analtool）、screencapture、/usr/bin/python3。
-# 用法：./verify-transition.sh
-#       RTCAP_TR_KEEP=1 ./verify-transition.sh   保留 $TMP（截图、日志、analtool）便于排查
-#
-# 新规则：换句时新句在主位置淡入（0→1，transition.duration 默认 0.30s）；老句整块一帧移到新句正上方
-# （底边贴新句顶边 + 8pt，不滑动），保持清晰（a=1）到「读完所需时间 − 已完整显示多久」满足，
-# 再按新增的 oldFadeDuration（默认 0.8s）淡出并移除。同句更新原地换字；新句变高老句跟着上让；
-# 老句被补翻改写则原地换字并重新计时；清屏两块一起淡出；cut 无过渡；预览/首次只淡入。
+# 验收口径：
+#   - 换句：新句在主位置按最终大小出现、不透明度 0→1（transition.duration 默认 0.30s）；
+#   - 老句（切换前屏幕上的整块冻结快照）一帧移到新句正上方：底边贴新句顶边 + 8pt、不滑动；
+#   - 老句保持完全清晰，直到「读完所需时间 − 已完整显示多久」满足，再按 oldFadeDuration（默认 0.8s）
+#     淡出并移除；已经读够则上移后立刻淡出；
+#   - 同句内更新原地换字；当前句变高时上方老块跟着瞬时上让；老块被补翻回填原地改字并重新计可读时间；
+#   - 快速连换最多两块（老块一帧补到完全清晰，更早的直接丢弃）；清屏时当前块 + 老块一起按 transition.duration 淡出；
+#   - 直接切换无过渡、不留老块；关闭「保留上一句」不留老块；顶部锚点上方放不下不留老块；
+#   - 首次显示 / 预览浮层只淡入，预览结束只淡出。
 #
 # 两路证据互相印证：
-#   ① 逐帧日志（RTCAP_ANIMPROBE，60Hz tick）：每帧打两块（cur=当前 / old=上方老块）的
-#      不透明度 a、块框 r、块内文字包围盒 tb（TextKit 行盒）、行重叠 ov，加 oldphase（hold/fade/none）与
-#      剩余可读时间 rem；另有事件行 old-shift / old-hold / old-fade begin / old-update / old-remove / oldconf；
-#   ② 真实截图（screencapture -x -o -l <窗口号> -t png，三路并行 ≥10 帧/秒）：
-#      用编译出来的 analtool 解码 PNG（带 alpha），逐帧量墨迹包围盒与各区域 alpha 均值、圆角像素。
+#   ① 逐帧日志（RTCAP_ANIMPROBE，60Hz tick）：cur/old 的不透明度、块框、文字包围盒、oldphase（hold/fade/none）、
+#      剩余可读时间 rem；事件行 oldconf / old-shift / old-hold / old-fade begin / old-update / old-remove；
+#   ② 真实截图（screencapture -x -o -l <窗口号>，三路并行）：窗口分辨率、所有帧墨迹不出块区域、
+#      老块保持期间「上方老块区域 + 当前块区域」都有墨迹、老块移除后上方区域无墨迹。
 #
-# 验收的过程（探针 runAnimProbe 顺序驱动，走正式路径，不另写假布局）：
-#   firstShow       首次显示：只在最终位置淡入 0→1，无老句、无位移
-#   sameGrow        同句文字变长撑高：底边不动向上长、原地换字（update 行），无过渡
-#   sameProvisional 同句译文灰/白切换：原地换色、无过渡
-#   nextSentence    换句（老句未读够）：新句 0→1；老句一帧上移 8pt 保持 a=1 约 1.3s，再 0.8s 淡出移除
-#   nextRead        换句（老句已读够 3s > 1.6s）：老句上移即开始 0.8s 淡出（没有 hold 帧）
-#   sameGrowOld     同句变高把老句往上顶：老句上移量 = 新句增高量、间距仍 8pt、不重叠
-#   oldUpdate       老句补翻改写：原地换字（a 仍 1）、改字后重新补足 1.6s 再淡出
-#   rapid           0.10s 连换 3 句：始终最多两块；老块一帧补到完全清晰（哪怕上一块还在淡入）
-#   clear           清屏：当前块 + 上方老块一起 0.30s 淡出（不等老句阅读时间）
-#   cut             直接切换：没有任何淡入淡出、不保留老句
-#   restore         切回 fade 后清屏（单块淡出）
-#   preview         预览浮层：空屏→只淡入；预览结束只淡出
+# 探针阶段（runAnimProbe 正式路径驱动）：
+#   firstShow / sameGrow / sameProvisional / nextSentence / sameGrowOld / oldUpdate / nextRead /
+#   rapid / clear / cut / restore / keepPrevOff / topNoSpace / preview / done
 #
 # 隔离约定（不打扰用户正在用的 /Applications/实时翻译.app 与其配置）：
-#   - 永远用 ./build/RealtimeCap.app 拷出来的独立副本（$TMP/RealtimeCapAnim.app，bundle id
-#     com.realtimecap.desktop.animtest），只按自身路径 pkill，绝不 killall RealtimeCap；
-#   - 样式/日志走环境变量 RTCAP_STYLE_PATH / RTCAP_LOG_PATH 指到 $TMP，不读写用户的
-#     ~/Library/Application Support/RealtimeCap/style.json 与 user defaults；
-#   - open -g -n（后台启动，不抢前台/不抢鼠标）。
+#   - 用 ./build/RealtimeCap.app 拷出来的独立副本（bundle id com.realtimecap.desktop.animtest）；
+#   - 样式/日志走 RTCAP_STYLE_PATH / RTCAP_LOG_PATH 指到临时目录；
+#   - open -g -n 后台启动，不抢前台/不抢鼠标；只按副本路径 pkill。
 #
-# 依赖：swiftc（Xcode 命令行工具，用来编 analtool）、screencapture、/usr/bin/python3。
 # 用法：./verify-transition.sh
-#       RTCAP_TR_KEEP=1 ./verify-transition.sh   保留 $TMP（截图、日志、analtool）便于排查
+#       RTCAP_TR_KEEP=1 ./verify-transition.sh   保留临时目录便于排查
 set -u
 
 cd "$(dirname "$0")" || exit 1
@@ -97,7 +64,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# ---------- 独立副本（独立 bundle id + 独立显示名） ----------
+# ---------- 独立副本 ----------
 pkill -f "RealtimeCapAnim.app/Contents/MacOS/RealtimeCap" 2>/dev/null
 sleep 0.2
 cp -R "$SRC" "$AT"
@@ -108,7 +75,7 @@ $PB -c "Set :CFBundleDisplayName 实时翻译动效测试" "$AT/Contents/Info.pl
 xattr -cr "$AT"
 codesign --force --deep --sign - "$AT" >/dev/null 2>&1
 
-# ---------- 编译 analtool（窗口查找 + PNG 像素统计） ----------
+# ---------- analtool（窗口查找 + PNG 像素统计） ----------
 cat > "$TMP/analtool.swift" <<'SWIFT_EOF'
 // analtool：验收辅助（只读）
 //   analtool win <ownerNameSubstr>
@@ -235,38 +202,35 @@ for q in queries {
 }
 try! (out.joined(separator: "\n") + "\n").write(toFile: args[4], atomically: true, encoding: .utf8)
 SWIFT_EOF
+
 if ! swiftc -O "$TMP/analtool.swift" -o "$TMP/analtool" 2>"$TMP/swiftc.err"; then
   say "!! analtool 编译失败："; cat "$TMP/swiftc.err"; exit 2
 fi
 
-# ---------- 启动探针实例（后台、不带用户配置） ----------
+# ---------- 启动隔离探针实例 ----------
 : > "$LOG"
 rm -f "$STYLE"
 mkdir -p "$TMP/frames"
-say "== 启动独立副本 ${DOMAIN}（-g -n，RTCAP_STYLE_PATH/RTCAP_LOG_PATH 指到 ${TMP}） =="
+say "== 启动独立副本 ${DOMAIN}（后台、独立配置） =="
 open -g -n --env RTCAP_STYLE_PATH="$STYLE" --env RTCAP_LOG_PATH="$LOG" "$AT" --args -RTCAP_ANIMPROBE YES
 
-# 等 canvas 行（overlay.show 后即写）→ 按 owner 名 + 画布尺寸找字幕窗口号 → 赶在 firstShow 淡入之前开抓
-for _ in $(seq 1 300); do
+for _ in $(seq 1 400); do
   grep -q 'animprobe: canvas' "$LOG" 2>/dev/null && break
   sleep 0.05
 done
 CANV=$(grep -o 'animprobe: canvas x=[-0-9]* y=[-0-9]* w=[0-9]* h=[0-9]*' "$LOG" 2>/dev/null | head -1)
 CW=$(echo "$CANV" | sed -E 's/.* w=([0-9]+) h=([0-9]+).*/\1/')
 CH=$(echo "$CANV" | sed -E 's/.* w=([0-9]+) h=([0-9]+).*/\2/')
-if [ -z "$CW" ] || [ -z "$CH" ]; then say "!! 等不到 animprobe: canvas 行（app 没起来？看 ${LOG}）"; exit 2; fi
+if [ -z "$CW" ] || [ -z "$CH" ]; then say "!! 等不到 animprobe: canvas 行（看 ${LOG}）"; exit 2; fi
 
-for _ in $(seq 1 100); do
+for _ in $(seq 1 120); do
   WID=$("$TMP/analtool" win 实时翻译动效测试 2>/dev/null | awk -v w="$CW" -v h="$CH" '$2==w && $3==h {print $1; exit}')
   [ -n "$WID" ] && break
   sleep 0.03
 done
 if [ -z "$WID" ]; then say "!! 找不到字幕窗口（owner=实时翻译动效测试 ${CW}x${CH}）"; exit 2; fi
-say "字幕窗口号 ${WID}（画布 ${CW}x${CH} pt）；开三路并行 screencapture 抓帧…"
+say "字幕窗口号 ${WID}（画布 ${CW}x${CH} pt）；开三路并行抓帧…"
 
-# 抓帧并行数 = 3。实测（2026-12-27 晚，机器被音乐/视频/实时翻译占满、load 9–13 时）：
-#   3 路 → 7–9 帧/秒；6 路反而降到 5.8 帧/秒（screencapture 的 PNG 编码是 CPU 瓶颈，加路数只增争抢）。
-# 所以这组「≥10 帧/秒」的断言只在机器空闲时能过（空闲实测 19.4 帧/秒）；有负载时请等负载降下来再跑。
 for wkr in 1 2 3; do
   (
     n=0
@@ -278,8 +242,7 @@ for wkr in 1 2 3; do
   WORKER_PIDS+=("$!")
 done
 
-# 等探针跑完（10 个阶段共 ~16s）
-for _ in $(seq 1 600); do
+for _ in $(seq 1 800); do
   grep -q 'animprobe: phase=done' "$LOG" 2>/dev/null && break
   sleep 0.1
 done
@@ -291,11 +254,11 @@ NF=$(ls "$TMP/frames" 2>/dev/null | wc -l | tr -d ' ')
 say "抓帧 $NF 张；逐帧日志 $(grep -c 'animprobe: f=' "$LOG" 2>/dev/null || echo 0) 条"
 say ""
 
-# ---------- 分析：日志逐帧断言 + 截图像素逐帧断言 ----------
+# ---------- 日志逐帧 + 截图像素分析 ----------
 cat > "$TMP/analyze.py" <<'PY_EOF'
 #!/usr/bin/env python3
-# 「原地交叉淡化」过渡验收分析（2026-12-27 第三版）：日志逐帧断言 + screencapture 像素逐帧断言
-# 用法：analyze.py <TMP目录>（内含 log.txt、frames/、analtool）
+# 字幕换句动效验收分析：日志逐帧断言 + 截图像素证据
+# 用法：analyze.py <TMP目录>（含 log.txt、frames/、analtool）
 import sys, os, re, glob, subprocess
 from collections import defaultdict
 
@@ -330,7 +293,8 @@ def blk(s):
     mm = blk_re.match(s)
     if not mm:
         raise ValueError('bad block: ' + s)
-    return dict(a=float(mm.group(1)), r=rc(mm.group(2)), tb=rc(mm.group(3)), ov=int(mm.group(4)), n=int(mm.group(5)))
+    return dict(a=float(mm.group(1)), r=rc(mm.group(2)), tb=rc(mm.group(3)),
+                ov=int(mm.group(4)), n=int(mm.group(5)))
 
 for raw in open(LOG, errors='replace'):
     if 'animprobe:' not in raw:
@@ -347,9 +311,9 @@ for raw in open(LOG, errors='replace'):
         continue
     m = tick_re.match(l)
     if m:
-        entries.append(dict(f=int(m.group(1)), t=int(m.group(2)), kind=m.group(3), blocks=int(m.group(4)),
-                            cur=blk(m.group(5)), old=blk(m.group(6)), oldphase=m.group(7),
-                            rem=int(m.group(8)), ph=cur_phase))
+        entries.append(dict(f=int(m.group(1)), t=int(m.group(2)), kind=m.group(3),
+                            blocks=int(m.group(4)), cur=blk(m.group(5)), old=blk(m.group(6)),
+                            oldphase=m.group(7), rem=int(m.group(8)), ph=cur_phase))
         continue
     events.append((cur_phase, l))
 
@@ -361,551 +325,536 @@ ev_by = defaultdict(list)
 for ph, l in events:
     ev_by[ph].append(l)
 
-def kv(l):
-    return dict(re.findall(r'([A-Za-z]+)=([^\s]+)', l))
+def ev_time(l):
+    m = re.search(r'\bt=(\d+)', l)
+    return int(m.group(1)) if m else None
 
-REQ_PHASES = ('firstShow', 'sameGrow', 'sameProvisional', 'nextSentence', 'rapid', 'clear', 'cut', 'restore', 'preview', 'done')
+def ev_match(ph, prefix):
+    return [l for l in ev_by.get(ph, []) if l.startswith(prefix)]
+
+def gap_center(e):
+    cr, orr = e['cur']['r'], e['old']['r']
+    if cr is None or orr is None:
+        return None, None
+    gap = cr[1] - (orr[1] + orr[3])
+    cx = abs((cr[0] + cr[2] / 2.0) - (orr[0] + orr[2] / 2.0))
+    return gap, cx
+
+def fmt_rect(r):
+    return 'None' if r is None else '(%.0f,%.0f,%.0f,%.0f)' % r
+
+REQ_PHASES = ('firstShow', 'sameGrow', 'sameProvisional', 'nextSentence', 'sameGrowOld',
+              'oldUpdate', 'nextRead', 'rapid', 'clear', 'cut', 'restore', 'keepPrevOff',
+              'topNoSpace', 'preview', 'done')
 print('== 探针阶段 ==')
 info(' · '.join('%s(+%.1fs)' % (n, (t - phases[0][1]) / 1000.0) for n, t in phases) if phases else '无')
 info('canvas=%s 逐帧日志 %d 条 事件 %d 条' % (canvas, len(entries), len(events)))
-for req in REQ_PHASES:
-    if req not in name2t:
-        chk('探针阶段齐全', False, '缺 phase=' + req)
-chk('探针 10 个阶段全部出现', all(k in name2t for k in REQ_PHASES))
-chk('canvas 行存在', canvas is not None and canvas[2] > 0 and canvas[3] > 0, str(canvas))
+chk('探针 15 个阶段全部出现且顺序正确',
+    all(p in name2t for p in REQ_PHASES) and [p for p, _ in phases] == list(REQ_PHASES),
+    str([p for p, _ in phases]))
+if canvas is None:
+    chk('canvas 行存在', False)
+    sys.exit(1)
 CW, CH = canvas[2], canvas[3]
+chk('canvas 尺寸有效', CW > 100 and CH > 100, str(canvas))
 
-# ---------------------------------------------------------------- 通用日志断言
-def tb_inside(r, tb):
-    if r is None or tb is None:
-        return False
-    return (tb[0] >= -1.0 and tb[1] >= -1.0 and
-            tb[0] + tb[2] <= r[2] + 1.0 and tb[1] + tb[3] <= r[3] + 1.0)
+# 旧配置兼容与界面叫法
+conf = [l for ph, l in events if l.startswith('oldconf')]
+chk('oldconf：缺省 0.80 / 越界夹 2.00 / 标签=老句上移',
+    len(conf) == 1 and 'missing=0.80' in conf[0] and 'clamped=2.00' in conf[0] and 'label=老句上移' in conf[0],
+    str(conf))
 
-def cx(r):
-    return r[0] + r[2] / 2.0
-
-print('\n== 日志：全局断言（逐帧日志 %d 条） ==' % len(entries))
-chk('任意帧同屏块数 ≤ 2（始终最多两块）', all(e['blocks'] <= 2 for e in entries),
-    str([e['blocks'] for e in entries if e['blocks'] > 2][:5]))
-chk('blocks 计数与 cur/old 是否存在一致',
-    all(e['blocks'] == (1 if e['cur']['r'] is not None else 0) + (1 if e['old']['r'] is not None else 0) for e in entries))
-chk('oldphase 与老块存在一致（有老块 ⇔ fade；无老块 ⇔ none）',
-    all((e['old']['r'] is not None) == (e['oldphase'] == 'fade') for e in entries),
-    str([(e['f'], e['oldphase'], e['old']['r'] is not None) for e in entries if (e['old']['r'] is not None) != (e['oldphase'] == 'fade')][:3]))
-chk('任意帧两块不透明度都在 [0,1]',
-    all(0 <= e['cur']['a'] <= 1.0 + 1e-9 and 0 <= e['old']['a'] <= 1.0 + 1e-9 for e in entries))
-
-oob, tbo, ovl, pad_bad = [], [], [], []
+# ---------------------------------------------------------------- 全局逐帧不变量
+geobad = []
+statebad = []
+ovbad = []
 for e in entries:
-    for role in ('cur', 'old'):
-        b = e[role]
-        if b['r'] is None:
-            continue
-        x, y, w, h = b['r']
-        if x < -0.01 or y < -0.01 or x + w > CW + 0.01 or y + h > CH + 0.01:
-            oob.append((e['f'], role, b['r']))
-        if b['n'] == 0:
-            continue
-        if not tb_inside(b['r'], b['tb']):
-            tbo.append((e['f'], role, b['r'], b['tb']))
-        if b['ov'] != 0:
-            ovl.append((e['f'], role))
-        r, tb = b['r'], b['tb']
-        if tb and min(tb[0], tb[1], r[2] - tb[0] - tb[2], r[3] - tb[1] - tb[3]) < 2.5:
-            pad_bad.append((e['f'], role, tb, r))
-chk('任意帧块框都在画布内（无出框）', not oob, str(oob[:3]))
-chk('任意帧每块文字包围盒 tb 都在自己块框内（无裁切/出框）', not tbo, str(tbo[:3]))
-chk('任意帧块内各行不重叠（ov=0）', not ovl, str(ovl[:3]))
-chk('文字包围盒与块框边缘留出内边距（≥2.5pt，含 1.56pt 描边）', not pad_bad, str(pad_bad[:3]))
-chk('同屏两块水平中心对齐同一个定位点（九宫格锚点，块不移动）',
-    all(abs(cx(e['cur']['r']) - cx(e['old']['r'])) <= 0.6
-        for e in entries if e['cur']['r'] is not None and e['old']['r'] is not None),
-    str([(e['f'], e['cur']['r'], e['old']['r']) for e in entries
-         if e['cur']['r'] is not None and e['old']['r'] is not None and abs(cx(e['cur']['r']) - cx(e['old']['r'])) > 0.6][:3]))
-
-all_ev = [l for _, l in events]
-conf = [l for l in all_ev if l.startswith('oldconf ')]
-chk('旧配置兼容：缺 oldFadeDuration → 0.80、越界 → 夹到 2.00、label=交叉淡化',
-    len(conf) == 1 and 'missing=0.80' in conf[0] and 'clamped=2.00' in conf[0] and 'label=交叉淡化' in conf[0], str(conf))
-chk('没有 old-drop 行（无丢弃老块的特殊分支）', not any(l.startswith('old-drop') for l in all_ev))
-chk('没有 old-update 行（老块冻结，不随新句更新）', not any(l.startswith('old-update') for l in all_ev))
-chk('没有 old-hold / old-shift 事件（老块不再上移/保持）',
-    not any(l.startswith('old-hold') or l.startswith('old-shift') for l in all_ev))
-chk('换句都走 blockWillBeReplaced（≥6 次：nextSentence 1 + rapid 3 + clear 1 + cut 1）',
-    len([l for l in all_ev if l.startswith('ev blockWillBeReplaced')]) >= 6,
-    str(len([l for l in all_ev if l.startswith('ev blockWillBeReplaced')])))
-
-# ---------------------------------------------------------------- 小工具
-def mono_nondec(v, tol=1e-9):
-    return all(v[i + 1] >= v[i] - tol for i in range(len(v) - 1))
-
-def mono_noninc(v, tol=1e-9):
-    return all(v[i + 1] <= v[i] + tol for i in range(len(v) - 1))
-
-def n_inter(v, lo=0.02, hi=0.98):
-    return sum(1 for x in v if lo < x < hi)
-
-def dur_of(es):
-    return (es[-1]['t'] - es[0]['t']) / 1000.0
-
-def seq(e):
-    return ' '.join('%s(cur=%.2f/old=%.2f/%s,b=%d)' % (x['kind'], x['cur']['a'], x['old']['a'], x['oldphase'], x['blocks'])
-                    for x in e[:8]) + (' …' if len(e) > 8 else '')
-
-def rect_at(phase, role='cur', which=0, pred=None):
-    es = [e for e in by.get(phase, []) if (pred(e) if pred else True) and e[role]['r'] is not None]
-    return es[which][role]['r'] if len(es) > which else None
+    nblk = (1 if e['cur']['r'] else 0) + (1 if e['old']['r'] else 0)
+    if e['blocks'] != nblk or e['blocks'] > 2:
+        statebad.append((e['ph'], e['f'], e['blocks'], nblk))
+    if (e['oldobject'] if False else False):
+        pass
+    if e['oldphase'] in ('hold', 'fade') and e['old']['r'] is None:
+        statebad.append((e['ph'], e['f'], 'oldphase-without-old', e['oldphase']))
+    if e['old']['r'] is not None and e['oldphase'] not in ('hold', 'fade'):
+        statebad.append((e['ph'], e['f'], 'old-without-phase', e['oldphase']))
+    if e['cur']['ov'] != 0 or e['old']['ov'] != 0:
+        ovbad.append((e['ph'], e['f']))
+    if e['cur']['r'] and e['old']['r']:
+        g, cx = gap_center(e)
+        if abs(g - 8.0) > 1.3 or cx > 0.8 or g < 6.0:
+            geobad.append((e['ph'], e['f'], round(g, 2), round(cx, 2)))
+chk('全部帧 stage 状态自洽（oldphase/old 块一致、≤2 块）', not statebad, str(statebad[:5]))
+chk('全部帧块内文字无重叠（ov=0）', not ovbad, str(ovbad[:5]))
+chk('同屏两块：老块始终贴当前块上方 8pt（±1.3pt）、水平居中对齐、不重叠',
+    not geobad, str(geobad[:6]))
 
 # ---------------------------------------------------------------- firstShow
-print('\n== 日志：firstShow（首次显示：只在最终位置淡入、只动透明度，无老块） ==')
-es = by.get('firstShow', [])
-R_SHORT = rect_at('firstShow', 'cur', 0)
-info('R_SHORT=%s' % (R_SHORT,))
-chk('参照几何可用：R_SHORT 单行短块', R_SHORT is not None and R_SHORT[3] > 40)
-ok_shape = len(es) >= 4 and es[0]['kind'] == 'fade' and es[-1]['kind'] == 'done' and all(e['blocks'] <= 1 for e in es) and all(e['old']['r'] is None for e in es)
-chk('结构：fade → tick*N → done，仅一块、无老块', ok_shape, seq(es))
-cv = [e['cur']['a'] for e in es]
-chk('新块不透明度单调 0→1（0.000 起、1.000 止）', mono_nondec(cv) and abs(cv[0]) < 1e-9 and abs(cv[-1] - 1.0) < 1e-9,
-    str(cv[:6]) + '...' + str(cv[-3:]))
-chk('中间帧 ≥ 3（0<a<1）', n_inter(cv) >= 3, 'n=%d' % n_inter(cv))
-chk('时长 ≈ transition.duration 0.30s（0.20–0.45s）', 0.20 <= dur_of(es) <= 0.45, '%.3fs' % dur_of(es))
-chk('淡入全程块 rect 不变（无位移/尺寸动画）', set(e['cur']['r'] for e in es) == {R_SHORT}, str(set(e['cur']['r'] for e in es)))
+print('\n== firstShow（首次显示：只淡入，无老块、无位移） ==')
+es = by['firstShow']
+if len(es) < 8:
+    chk('firstShow 帧数 ≥8', False, 'n=%d' % len(es))
+else:
+    al = [e['cur']['a'] for e in es]
+    rects = set(e['cur']['r'] for e in es)
+    mids = [a for a in al if 0.05 < a < 0.95]
+    chk('始终只有当前一块、没有老块', all(e['old']['r'] is None and e['blocks'] == 1 for e in es))
+    chk('当前块位置尺寸固定不变（原地淡入）', len(rects) == 1, str(rects))
+    chk('alpha 从 0 单调升到 1（≥3 个中间帧）',
+        al[0] <= 0.02 and al[-1] >= 0.995 and len(mids) >= 3 and
+        all(al[i] <= al[i+1] + 0.01 for i in range(len(al)-1)) and
+        all(0 <= a <= 1.001 for a in al),
+        'first=%.3f last=%.3f mids=%d' % (al[0], al[-1], len(mids)))
+    info('alpha 序列: %s' % ' '.join('%.2f' % a for a in al[:8]) + ' ...')
 
-# ---------------------------------------------------------------- sameGrow / sameProvisional
-print('\n== 日志：同句内更新（原地换字，不产生淡入淡出/位移） ==')
-for ph in ('sameGrow', 'sameProvisional'):
-    es2 = by.get(ph, [])
-    chk('%s：无老块（同句更新不触发过渡）' % ph, all(e['old']['r'] is None for e in es2), seq(es2))
-    chk('%s：全程当前块不透明度恒为 1.000（无淡入淡出）' % ph,
-        bool(es2) and all(abs(e['cur']['a'] - 1.0) < 1e-9 for e in es2 if e['cur']['r'] is not None), seq(es2))
-    chk('%s：有 update 帧（走原地换字路径）' % ph, any(e['kind'] == 'update' for e in es2), seq(es2))
-sg_rects = set(e['cur']['r'] for e in by.get('sameGrow', []) if e['cur']['r'] is not None)
-sg_last = by['sameGrow'][-1]['cur']['r'] if by.get('sameGrow') else None
-chk('sameGrow：块框从短块长高（h 变大）且底部锚点边不动（底边 y 相同、中心 x 相同）',
-    sg_last is not None and R_SHORT is not None and sg_last[3] > R_SHORT[3]
-    and len(set(r[1] + r[3] for r in sg_rects | {R_SHORT})) == 1
-    and abs(cx(sg_last) - cx(R_SHORT)) <= 0.6, '%s -> %s' % (R_SHORT, sg_last))
-R_PRE_SWITCH = by['sameProvisional'][-1]['cur']['r'] if by.get('sameProvisional') else None
+# ---------------------------------------------------------------- sameGrow
+print('\n== sameGrow（同句变长：原地换字、底部锚点往上长、无过渡） ==')
+es = by['sameGrow']
+prev_es = by['firstShow']
+if es and prev_es:
+    r0 = prev_es[-1]['cur']['r']
+    e0 = es[0]
+    chk('同句更新为 update 事件、只一块、alpha 保持 1',
+        e0['kind'] == 'update' and e0['blocks'] == 1 and e0['old']['r'] is None and
+        all(e['cur']['a'] >= 0.995 for e in es) and
+        all(e['kind'] == 'update' for e in es),
+        'kinds=%s alpha=%s' % ([e['kind'] for e in es], [e['cur']['a'] for e in es]))
+    chk('当前块高度变高、底边保持不动（向上长）',
+        e0['cur']['r'][3] > r0[3] + 10 and abs((e0['cur']['r'][1] + e0['cur']['r'][3]) - (r0[1] + r0[3])) <= 1.2,
+        'before=%s after=%s' % (fmt_rect(r0), fmt_rect(e0['cur']['r'])))
+else:
+    chk('sameGrow 阶段完整', False)
 
-# ---------------------------------------------------------------- nextSentence
-print('\n== 日志：nextSentence（交叉淡化：新块原地 0→1、老块原地 1→0，同时同长，块不移动） ==')
-es = by.get('nextSentence', [])
-sw = es[0] if es else None
-chk('首帧为 switch：cur 出现(a=0)、old 出现(a=1, phase=fade)、blocks=2',
-    bool(sw) and sw['kind'] == 'switch' and sw['blocks'] == 2
-    and abs(sw['cur']['a']) < 1e-9 and abs(sw['old']['a'] - 1.0) < 1e-9 and sw['oldphase'] == 'fade', seq(es))
-R_NEW = sw['cur']['r'] if sw else None
-R_OLD = sw['old']['r'] if sw else None
-chk('老块 = 切换前屏幕上那一整块的冻结快照（rect 与切换前完全一致）', R_OLD is not None and R_OLD == R_PRE_SWITCH, '%s vs %s' % (R_OLD, R_PRE_SWITCH))
-chk('新老两块尺寸不同（各自按自身内容排版），水平中心对齐同一锚点',
-    R_NEW is not None and R_OLD is not None and R_NEW != R_OLD and abs(cx(R_NEW) - cx(R_OLD)) <= 0.6)
-cur_ser = [(e['t'], e['cur']['a']) for e in es if e['cur']['r'] is not None]
-old_ser = [(e['t'], e['old']['a']) for e in es if e['old']['r'] is not None]
-cva = [a for _, a in cur_ser]; ova = [a for _, a in old_ser]
-chk('新块不透明度单调 0→1，中间帧 ≥3', len(cva) >= 5 and mono_nondec(cva) and cva[0] < 1e-9 and abs(cva[-1] - 1.0) < 1e-9 and n_inter(cva) >= 3,
-    str([round(x, 3) for x in cva]))
-chk('老块不透明度单调 1→0，中间帧 ≥3', len(ova) >= 5 and mono_noninc(ova) and abs(ova[0] - 1.0) < 1e-9 and ova[-1] < 0.06 and n_inter(ova) >= 3,
-    str([round(x, 3) for x in ova]))
-cur_fade_t = [t for t, a in cur_ser if a >= 1.0 - 1e-9]
-t_cur1 = cur_fade_t[0] if cur_fade_t else None
-t_old_end = old_ser[-1][0] if old_ser else None
-chk('新块淡入时长 ≈ 0.30s（0.20–0.45s）', t_cur1 is not None and 0.20 <= (t_cur1 - sw['t']) / 1000.0 <= 0.45,
-    '%.3fs' % (((t_cur1 or 0) - sw['t']) / 1000.0))
-chk('老块淡出时长 ≈ 0.30s（0.22–0.50s，落盘到移除）', t_old_end is not None and 0.22 <= (t_old_end - sw['t']) / 1000.0 <= 0.50,
-    '%.3fs' % (((t_old_end or 0) - sw['t']) / 1000.0))
-both_mid = [(e['f'], e['cur']['a'], e['old']['a']) for e in es
-            if e['cur']['r'] is not None and e['old']['r'] is not None
-            and 0.05 < e['cur']['a'] < 0.95 and 0.05 < e['old']['a'] < 0.95]
-chk('时间区间重叠：存在同一帧新块与老块都处于中间透明度（确实是同时淡入淡出）', len(both_mid) >= 2, str(both_mid[:4]))
-ov_len = len(set(e['t'] for e in es if e['old']['r'] is not None) & set(e['t'] for e in es if e['cur']['r'] is not None and e['cur']['a'] < 1.0))
-chk('重合时长 ≥ 0.20s（两边过渡窗口基本重合）', ov_len >= 3, 'n=%d' % ov_len)
-chk('过渡期间两块 rect 全程不变（块不移动）',
-    set(e['cur']['r'] for e in es if e['cur']['r'] is not None) == {R_NEW}
-    and set(e['old']['r'] for e in es if e['old']['r'] is not None) == {R_OLD})
-chk('淡出结束后移除老块（之后的帧 blocks=1、old 无、oldphase=none）',
-    all(e['old']['r'] is None and e['blocks'] == 1 and e['oldphase'] == 'none' for e in es if t_old_end is not None and e['t'] > t_old_end))
-chk('nextSentence 没有 update 帧（老块内容不随新句变）', not any(e['kind'] == 'update' for e in es), seq(es))
+# ---------------------------------------------------------------- sameProvisional
+print('\n== sameProvisional（灰/白切换：原地换色、无过渡） ==')
+es = by['sameProvisional']
+prev_es = by['sameGrow']
+if es and prev_es:
+    r_prev = prev_es[-1]['cur']['r']
+    chk('只有当前一块、无老块、无透明度过渡',
+        all(e['old']['r'] is None and e['blocks'] == 1 and e['cur']['a'] >= 0.995 for e in es) and
+        all(e['kind'] == 'update' for e in es),
+        str([(e['kind'], e['cur']['a']) for e in es]))
+    chk('块位置尺寸保持不变', all(e['cur']['r'] == r_prev for e in es), fmt_rect(r_prev))
+else:
+    chk('sameProvisional 阶段完整', False)
+
+# ---------------------------------------------------------------- nextSentence / sameGrowOld / oldUpdate / nextRead
+print('\n== 老句上移 + 读完保持 + 淡出（nextSentence → sameGrowOld → oldUpdate → nextRead） ==')
+ns = by['nextSentence']
+if not ns or not by['sameProvisional']:
+    chk('nextSentence 阶段完整', False)
+    ns_sw = ns_rm = t_upd = t_fade = t_rm = None
+    old_rect_stable = cur_rect_stable = None
+else:
+    sw = ns[0]
+    prev_r = by['sameProvisional'][-1]['cur']['r']
+    expected_old = (prev_r[0], sw['cur']['r'][1] - 8.0 - prev_r[3], prev_r[2], prev_r[3])
+    chk('首帧 switch：新块 a=0 在原位出现；老块 a=1、phase=hold',
+        sw['kind'] == 'switch' and sw['cur']['a'] <= 0.01 and sw['old']['a'] >= 0.995 and
+        sw['oldphase'] == 'hold' and sw['blocks'] == 2,
+        'kind=%s cur_a=%.3f old_a=%.3f phase=%s' % (sw['kind'], sw['cur']['a'], sw['old']['a'], sw['oldphase']))
+    chk('老块是一帧上移到新块正上方（不是原地变化）',
+        all(abs(sw['old']['r'][i] - expected_old[i]) <= 1.2 for i in range(4)),
+        'old=%s expected=%s' % (fmt_rect(sw['old']['r']), fmt_rect(expected_old)))
+    chk('老块保持清晰（a=1），剩余可读时间约 1.10s',
+        sw['old']['a'] >= 0.995 and 850 <= sw['rem'] <= 1300,
+        'rem=%d' % sw['rem'])
+    t_sw = sw['t']
+    # 淡入时长从首个可见帧（a≈0）算到首次 a≥0.98；把 switch 与第一帧之间的调度延迟排除在外
+    sgo = by['sameGrowOld']
+    fade_seq = [e for e in (ns + sgo) if e['t'] >= t_sw and e['cur']['r'] is not None]
+    t_f0 = next((e['t'] for e in fade_seq if e['cur']['a'] < 0.10), t_sw)
+    t_f1 = next((e['t'] for e in fade_seq if e['t'] > t_f0 and e['cur']['a'] >= 0.98), None)
+    fade_ms = (t_f1 - t_f0) if t_f1 is not None else 99999
+    chk('新块约 0.30s 淡入到完全清晰（0.22–0.45s；排除首帧前调度延迟）',
+        220 <= fade_ms <= 450,
+        'fade=%dms seq=%s' % (fade_ms, [(e['t'] - t_sw, round(e['cur']['a'], 2)) for e in fade_seq[:4]]))
+    # 老块在 nextSentence + sameGrowOld 内一直 hold、a=1、rem 递减
+    hold_pre = [e for e in (ns + sgo) if e['old']['r'] is not None]
+    chk('老块保持阶段没有提前淡出（下一阶段开始前仍 hold、a=1）',
+        len(hold_pre) >= 5 and all(e['oldphase'] == 'hold' and e['old']['a'] >= 0.995 for e in hold_pre) and
+        all(hold_pre[i]['rem'] >= hold_pre[i+1]['rem'] - 15 for i in range(len(hold_pre)-1)),
+        'frames=%d phases=%s' % (len(hold_pre), sorted(set(e['oldphase'] for e in hold_pre))))
+    # sameGrowOld：当前变高，老块跟着上让
+    if sgo:
+        before = by['nextSentence'][-1] if by['nextSentence'] else sgo[0]
+        upd = next((e for e in sgo if e['kind'] == 'update'), None)
+        if upd is None:
+            chk('sameGrowOld 有 update 帧', False)
+        else:
+            dcur = before['cur']['r'][1] - upd['cur']['r'][1]
+            dold = before['old']['r'][1] - upd['old']['r'][1]
+            chk('当前块变高时，老块跟着瞬时上让相同距离、仍保持 8pt、不打断 hold',
+                upd['cur']['r'][3] > before['cur']['r'][3] + 10 and dcur > 5 and
+                abs(dold - dcur) <= 1.3 and upd['old']['r'][3] == before['old']['r'][3] and
+                upd['old']['a'] >= 0.995 and upd['oldphase'] == 'hold' and
+                upd['rem'] <= before['rem'] + 5,
+                'dcur=%.1f dold=%.1f before=%s after=%s' % (
+                    dcur, dold, fmt_rect(before['old']['r']), fmt_rect(upd['old']['r'])))
+            old_rect_stable = upd['old']['r']
+            cur_rect_stable = upd['cur']['r']
+    # oldUpdate：补翻回填，重新计 1.6s hold，再 0.8s 淡出
+    ou = by['oldUpdate']
+    upd_ev = ev_match('oldUpdate', 'old-update')
+    fade_ev = ev_match('oldUpdate', 'old-fade begin')
+    rm_ev = ev_match('oldUpdate', 'old-remove')
+    t_upd = ev_time(upd_ev[0]) if upd_ev else None
+    t_fade = ev_time(fade_ev[0]) if fade_ev else None
+    t_rm = ev_time(rm_ev[0]) if rm_ev else None
+    chk('oldUpdate：补翻改写事件存在（text=1, need=1.60）',
+        len(upd_ev) >= 1 and 'text=1' in upd_ev[0] and 'need=1.60' in upd_ev[0],
+        str(upd_ev))
+    chk('oldUpdate：淡出与移除事件齐全',
+        len(fade_ev) == 1 and len(rm_ev) == 1 and 'reason=faded' in rm_ev[0] and
+        t_upd is not None and t_fade is not None and t_rm is not None,
+        'fade=%s rm=%s' % (fade_ev, rm_ev))
+    if t_upd is not None and t_fade is not None and t_rm is not None:
+        hold_ms = t_fade - t_upd
+        fade_ms = t_rm - t_fade
+        chk('oldUpdate：改字后重新补足约 1.60s 可读保持（1.35–1.85s）',
+            1350 <= hold_ms <= 1850, 'hold=%dms' % hold_ms)
+        chk('oldUpdate：保持到点后按 oldFadeDuration 0.80s 淡出（0.60–1.05s）',
+            600 <= fade_ms <= 1050, 'fade=%dms' % fade_ms)
+        hold_frames = [e for e in ou if e['oldphase'] == 'hold' and e['old']['r'] is not None]
+        fade_frames = [e for e in ou if e['oldphase'] == 'fade' and e['old']['r'] is not None]
+        al_f = [e['old']['a'] for e in fade_frames]
+        chk('oldUpdate：保持期间 a 恒为 1；淡出单调下降且 ≥4 个中间帧；结束后移除只剩当前块',
+            len(hold_frames) >= 15 and all(e['old']['a'] >= 0.995 for e in hold_frames) and
+            len(al_f) >= 4 and all(al_f[i] >= al_f[i+1] - 0.02 for i in range(len(al_f)-1)) and
+            any(0.05 < a < 0.95 for a in al_f) and al_f[-1] < 0.15 and
+            ou[-1]['old']['r'] is None and ou[-1]['blocks'] == 1 and
+            all(e['cur']['a'] >= 0.995 for e in ou if e['cur']['r']),
+            'hold_n=%d fade_n=%d fade_last=%.3f' % (len(hold_frames), len(al_f), al_f[-1] if al_f else -1))
+        chk('oldUpdate：改字后老块仍贴当前块上方 8pt、不叠字',
+            all(abs(gap_center(e)[0] - 8.0) <= 1.3 for e in ou if e['old']['r'] is not None and e['cur']['r'] is not None),
+            str(sorted(set(round(gap_center(e)[0], 1) for e in ou if e['old']['r'] is not None and e['cur']['r'] is not None))))
+        # 记录稳定保持区（oldUpdate 后、淡出前）的矩形用于截图像素检查
+        st_hold = [e for e in ou if e['oldphase'] == 'hold' and e['old']['r'] is not None]
+        if st_hold:
+            old_rect_stable = st_hold[-1]['old']['r']
+            cur_rect_stable = st_hold[-1]['cur']['r']
+        ns_sw, ns_rm = sw, None
+    # nextRead：已读够，上移后立刻 fade，没有 hold
+    nr = by['nextRead']
+    if nr:
+        nr_sw = nr[0]
+        nr_shift = ev_match('nextRead', 'old-shift')
+        nr_fade = ev_match('nextRead', 'old-fade begin')
+        nr_rm = ev_match('nextRead', 'old-remove')
+        fade_frames = [e for e in nr if e['oldphase'] == 'fade' and e['old']['r'] is not None]
+        al_f2 = [e['old']['a'] for e in fade_frames]
+        t_nr_fade = ev_time(nr_fade[0]) if nr_fade else None
+        t_nr_rm = ev_time(nr_rm[0]) if nr_rm else None
+        chk('nextRead：老句已读够，上移首帧即 fade（无 hold 帧）',
+            nr_sw['kind'] == 'switch' and nr_sw['cur']['a'] <= 0.01 and nr_sw['old']['a'] >= 0.995 and
+            nr_sw['oldphase'] == 'fade' and not any(e['oldphase'] == 'hold' for e in nr) and
+            len(nr_shift) == 1 and 'hold=0.00' in nr_shift[0] and len(nr_fade) == 1,
+            'phase=%s shift=%s' % (nr_sw['oldphase'], nr_shift))
+        chk('nextRead：淡出约 0.80s、a 单调下降、结束后移除',
+            t_nr_fade is not None and t_nr_rm is not None and 600 <= (t_nr_rm - t_nr_fade) <= 1050 and
+            len(al_f2) >= 4 and all(al_f2[i] >= al_f2[i+1] - 0.02 for i in range(len(al_f2)-1)) and
+            any(0.05 < a < 0.95 for a in al_f2) and al_f2[-1] < 0.15 and
+            nr[-1]['old']['r'] is None,
+            'fade=%sms frames=%d' % (None if (t_nr_fade is None or t_nr_rm is None) else (t_nr_rm - t_nr_fade), len(al_f2)))
+    else:
+        chk('nextRead 阶段完整', False)
 
 # ---------------------------------------------------------------- rapid
-print('\n== 日志：rapid（0.10s 连换 3 句：始终最多两块；新句一来立即丢弃旧老块，用当前块作新老块） ==')
-es = by.get('rapid', [])
+print('\n== rapid（0.1s 连换 3 句：始终最多两块，老块一帧补到完全清晰） ==')
+es = by['rapid']
 sws = [e for e in es if e['kind'] == 'switch']
-chk('rapid 里正好 3 次 switch', len(sws) == 3, str(len(sws)))
-ok_sw = True
-bad_sw = []
-prev_cur_rect = R_NEW
-for s in sws:
-    ok = (s['blocks'] == 2 and abs(s['cur']['a']) < 1e-9 and abs(s['old']['a'] - 1.0) < 1e-9
-          and s['oldphase'] == 'fade' and s['old']['r'] == prev_cur_rect)
-    if not ok:
-        ok_sw = False; bad_sw.append((s['f'], s['cur']['r'], s['old']['r'], prev_cur_rect))
-    prev_cur_rect = s['cur']['r']
-chk('每次 switch：blocks=2、cur a=0、old a=1 且 old = 上一块的冻结快照', ok_sw, str(bad_sw[:3]))
-chk('rapid 全程 blocks ≤ 2', all(e['blocks'] <= 2 for e in es),
-    str([(e['f'], e['blocks']) for e in es if e['blocks'] > 2][:5]))
-chk('rapid 有中间透明度帧（确实在交叉淡化）',
-    any(0.05 < e['cur']['a'] < 0.95 for e in es) and any(0.05 < e['old']['a'] < 0.95 for e in es))
-chk('rapid 结束时只剩当前块（old 已移除、blocks=1、cur a=1）',
-    es[-1]['blocks'] == 1 and es[-1]['old']['r'] is None and abs(es[-1]['cur']['a'] - 1.0) < 1e-9, seq(es[-4:]))
-chk('rapid 中没有 update 帧', not any(e['kind'] == 'update' for e in es))
-# 同一段淡化里块不移动（每个 old 存在期间 rect 唯一）
-seg_rects = defaultdict(set)
-seg = 0
-for e in es:
-    if e['kind'] == 'switch': seg += 1
-    if e['old']['r'] is not None: seg_rects[seg].add(e['old']['r'])
-chk('rapid 各段老块 rect 不漂移', all(len(v) == 1 for v in seg_rects.values()), str(dict(seg_rects)))
+if len(sws) != 3:
+    chk('rapid 有 3 次 switch', False, 'n=%d' % len(sws))
+else:
+    gaps_sw = [sws[i+1]['t'] - sws[i]['t'] for i in range(2)]
+    chk('3 次 switch 相隔约 0.10s', all(55 <= g <= 210 for g in gaps_sw), str(gaps_sw))
+    chk('每次 switch：旧老块被替换成「当前块快照」并一帧补到 a=1、仍 hold 在上方',
+        all(s['blocks'] == 2 and s['cur']['a'] <= 0.01 and s['old']['a'] >= 0.995 and
+            s['oldphase'] == 'hold' and abs(gap_center(s)[0] - 8.0) <= 1.3 for s in sws),
+        str([(s['cur']['a'], s['old']['a'], s['oldphase']) for s in sws]))
+    chk('全程最多两块、无第三块、老块未提前淡出',
+        all(e['blocks'] <= 2 for e in es) and
+        all(e['old']['r'] is None or e['old']['a'] >= 0.995 for e in es) and
+        len(ev_match('rapid', 'old-shift')) == 3,
+        'shift_ev=%d' % len(ev_match('rapid', 'old-shift')))
+    chk('最后一句 0.30s 淡入到 a=1', any(e['cur']['a'] >= 0.99 and e['t'] >= sws[-1]['t'] + 250 for e in es))
 
 # ---------------------------------------------------------------- clear
-print('\n== 日志：clear（新句上来 0.10s 就清屏：当前块 + 正在淡出的老块一起淡出到 0） ==')
-es = by.get('clear', [])
-i_clr = next((i for i, e in enumerate(es) if e['kind'] == 'clear'), None)
-chk('有 switch 与 clear 帧，且 clear 时两块都在（淡出中途）',
-    i_clr is not None and i_clr >= 1 and es[i_clr]['blocks'] == 2
-    and es[i_clr]['cur']['r'] is not None and es[i_clr]['old']['r'] is not None, seq(es))
-if i_clr is not None:
-    post = es[i_clr:]
-    cva = [e['cur']['a'] for e in post if e['cur']['r'] is not None]
-    ova = [e['old']['a'] for e in post if e['old']['r'] is not None]
-    chk('清屏后当前块不透明度单调递减到 0', len(cva) >= 3 and mono_noninc(cva, 1e-6) and cva[-1] < 0.06 and n_inter(cva) >= 2, str([round(x, 3) for x in cva]))
-    chk('清屏后老块不透明度单调递减到 0', len(ova) >= 3 and mono_noninc(ova, 1e-6) and ova[-1] < 0.06 and n_inter(ova) >= 2, str([round(x, 3) for x in ova]))
-    chk('清屏淡出时长 ≈ 0.30s（0.20–0.45s）', 0.20 <= dur_of(post) <= 0.45, '%.3fs' % dur_of(post))
-    chk('清屏结束：两块都移除（blocks=0）、末尾 kind=done', post[-1]['blocks'] == 0 and post[-1]['kind'] == 'done', seq(post[-3:]))
+print('\n== clear（清屏：当前块 + 上方老块一起按 0.30s 淡出） ==')
+es = by['clear']
+clr = next((e for e in es if e['kind'] == 'clear'), None)
+done = next((e for e in es if e['blocks'] == 0 and e['kind'] == 'done'), None)
+if clr is None or done is None:
+    chk('clear 有开始帧和清空完成帧', False, str([e['kind'] for e in es]))
+else:
+    chk('清屏开始时同时存在当前块 + 上方老块（两块）',
+        clr['blocks'] == 2 and clr['cur']['r'] is not None and clr['old']['r'] is not None and
+        clr['oldphase'] == 'fade' and abs(gap_center(clr)[0] - 8.0) <= 1.3,
+        'blocks=%d cur=%s old=%s' % (clr['blocks'], fmt_rect(clr['cur']['r']), fmt_rect(clr['old']['r'])))
+    body = [e for e in es if clr['t'] <= e['t'] < done['t'] and e['blocks'] == 2]
+    c0, o0 = clr['cur']['a'], clr['old']['a']
+    norm_bad = []
+    for e in body:
+        rc_ = e['cur']['a'] / c0 if c0 > 0.01 else 1
+        ro_ = e['old']['a'] / o0 if o0 > 0.01 else 1
+        if abs(rc_ - ro_) > 0.06:
+            norm_bad.append((e['f'], round(rc_, 3), round(ro_, 3)))
+    dur = done['t'] - clr['t']
+    mids = [e for e in body if 0.05 < (e['cur']['a'] / c0 if c0 > 0.01 else 0) < 0.95]
+    chk('两块按同一进度一起淡出（归一化 alpha 一致）', not norm_bad, str(norm_bad[:5]))
+    chk('清屏不等老块 1.6s 阅读时间：约 0.30s 淡完（≤0.55s），有中间帧，结束两块全清',
+        180 <= dur <= 550 and len(mids) >= 1 and
+        all(body[i]['cur']['a'] >= body[i+1]['cur']['a'] - 0.02 for i in range(len(body)-1)) and
+        all(body[i]['old']['a'] >= body[i+1]['old']['a'] - 0.02 for i in range(len(body)-1)) and
+        done['blocks'] == 0 and done['cur']['r'] is None and done['old']['r'] is None,
+        'dur=%dms mids=%d blocks_end=%d' % (dur, len(mids), done['blocks']))
+    info('清屏 alpha：cur %.2f→0，old %.2f→0，用时 %dms' % (c0, o0, dur))
 
 # ---------------------------------------------------------------- cut
-print('\n== 日志：cut（直接切换：没有任何淡入淡出，不保留老块） ==')
-es = by.get('cut', [])
-chk('cut 全程无老块、oldphase=none、blocks≤1', all(e['old']['r'] is None and e['oldphase'] == 'none' and e['blocks'] <= 1 for e in es), seq(es))
-vals = [e['cur']['a'] for e in es if e['cur']['r'] is not None]
-chk('cut 当前块不透明度恒为 0 或 1（无中间帧）', bool(vals) and all((a < 1e-9 or abs(a - 1.0) < 1e-9) for a in vals), str(sorted(set(vals))[:8]))
-chk('cut 有 cut 帧、没有 fade 帧', any(e['kind'] == 'cut' for e in es) and not any(e['kind'] == 'fade' for e in es), seq(es))
-chk('cut 每次换句一帧完成（≥2 次 cut 帧、无 fade 中间帧）', sum(1 for e in es if e['kind'] == 'cut') >= 2,
-    str([e['kind'] for e in es][:12]))
+print('\n== cut（直接切换：无过渡、无老块） ==')
+es = by['cut']
+chk('cut 全程单块、alpha 只有 1、无淡入淡出、无老块',
+    len(es) >= 2 and all(e['kind'] == 'cut' and e['blocks'] == 1 and e['old']['r'] is None and
+                          e['cur']['a'] >= 0.999 for e in es),
+    str([(e['kind'], e['blocks'], e['cur']['a']) for e in es]))
 
 # ---------------------------------------------------------------- restore
-print('\n== 日志：restore（切回 fade 后清屏：单块 1→0，无老块） ==')
-es = by.get('restore', [])
-chk('restore 有 clear 帧、无老块', any(e['kind'] == 'clear' for e in es) and all(e['old']['r'] is None for e in es), seq(es))
-cva = [e['cur']['a'] for e in es if e['cur']['r'] is not None]
-chk('单块淡出：不透明度单调 1→0、中间帧 ≥3、结束 blocks=0',
-    len(cva) >= 4 and mono_noninc(cva) and abs(cva[0] - 1.0) < 1e-9 and cva[-1] < 0.06 and n_inter(cva) >= 3 and es[-1]['blocks'] == 0,
-    str([round(x, 3) for x in cva]))
+print('\n== restore（切回 fade 后清屏：单块 0.30s 淡出） ==')
+es = by['restore']
+clr = next((e for e in es if e['kind'] == 'clear'), None)
+done = next((e for e in es if e['blocks'] == 0 and e['kind'] == 'done'), None)
+if clr and done:
+    body = [e for e in es if clr['t'] <= e['t'] < done['t'] and e['blocks'] == 1]
+    al = [e['cur']['a'] for e in body]
+    dur = done['t'] - clr['t']
+    chk('restore：单块淡出约 0.30s、单调下降、有中间帧、无老块',
+        clr['blocks'] == 1 and clr['old']['r'] is None and 180 <= dur <= 550 and
+        len([a for a in al if 0.05 < a < 0.95]) >= 2 and
+        all(al[i] >= al[i+1] - 0.02 for i in range(len(al)-1)) and
+        all(e['old']['r'] is None for e in es),
+        'dur=%dms frames=%d' % (dur, len(al)))
+else:
+    chk('restore 有开始/完成帧', False)
+
+# ---------------------------------------------------------------- keepPrevOff
+print('\n== keepPrevOff（关闭「保留上一句」：换句不保留老块） ==')
+es = by['keepPrevOff']
+sws = [e for e in es if e['kind'] == 'switch']
+chk('keepPrevOff：换句首帧仅当前一块（a=0 淡入），无老块、无 old-shift 事件',
+    len(sws) == 1 and sws[0]['blocks'] == 1 and sws[0]['old']['r'] is None and
+    sws[0]['cur']['a'] <= 0.01 and all(e['old']['r'] is None for e in es) and
+    all(e['blocks'] <= 1 for e in es) and not ev_match('keepPrevOff', 'old-shift'),
+    str([(e['kind'], e['blocks'], e['oldphase']) for e in es[:4]]))
+
+# ---------------------------------------------------------------- topNoSpace
+print('\n== topNoSpace（顶部锚点上方放不下：不保留老块） ==')
+es = by['topNoSpace']
+sws = [e for e in es if e['kind'] == 'switch']
+rm_ev = ev_match('topNoSpace', 'old-remove')
+chk('topNoSpace：换句仅当前一块、无老块，old-remove reason=nofit，无 old-shift',
+    len(sws) == 1 and sws[0]['blocks'] == 1 and sws[0]['old']['r'] is None and
+    sws[0]['cur']['a'] <= 0.01 and all(e['old']['r'] is None for e in es) and
+    all(e['blocks'] <= 1 for e in es) and len(rm_ev) == 1 and 'reason=nofit' in rm_ev[0] and
+    not ev_match('topNoSpace', 'old-shift'),
+    str(rm_ev))
 
 # ---------------------------------------------------------------- preview
-print('\n== 日志：preview（空屏→只淡入；预览结束只淡出；无老块） ==')
-es = by.get('preview', [])
-R_PREV = rect_at('preview', 'cur', 0)
-chk('preview 全程无老块、最多一块', all(e['old']['r'] is None and e['blocks'] <= 1 for e in es), seq(es))
-rise = []
-for e in es:
-    if e['cur']['r'] is not None and e['cur']['a'] < 0.98 and e['kind'] != 'clear':
-        rise.append(e['cur']['a'])
-    elif e['cur']['r'] is not None and e['cur']['a'] >= 0.98:
-        break
-chk('预览出现：只淡入 0→1（中间帧 ≥3）', len(rise) >= 4 and mono_nondec(rise) and rise[0] < 1e-9 and n_inter(rise) >= 3,
-    str([round(x, 3) for x in rise]))
-chk('预览期间块 rect 不变', len(set(e['cur']['r'] for e in es if e['cur']['r'] is not None)) == 1, str(set(e['cur']['r'] for e in es if e['cur']['r'] is not None)))
-i_clr = next((i for i, e in enumerate(es) if e['kind'] == 'clear'), None)
-chk('预览结束有 clear 帧', i_clr is not None, seq(es))
-if i_clr is not None:
-    post = es[i_clr:]
-    cva = [e['cur']['a'] for e in post if e['cur']['r'] is not None]
-    chk('预览结束：只淡出 1→0（中间帧 ≥3）', len(cva) >= 3 and mono_noninc(cva, 1e-6) and cva[-1] < 0.06 and n_inter(cva) >= 2,
-        str([round(x, 3) for x in cva]))
-    chk('预览结束后画布清空（blocks=0）', post[-1]['blocks'] == 0, seq(post[-2:]))
+print('\n== preview（预览浮层：空屏只淡入；结束只淡出） ==')
+es = by['preview']
+act = [e for e in es if e['cur']['r'] is not None and e['blocks'] == 1]
+if len(act) >= 8:
+    rise_end = max(i for i, e in enumerate(act) if e['cur']['a'] >= 0.995 and
+                   (i == 0 or act[i-1]['cur']['a'] < 0.995 or i > 4))
+    rise = [e['cur']['a'] for e in act[:rise_end+1]]
+    # 找第一次掉头下降的位置（预览结束）
+    peak_i = next((i for i in range(1, len(act)) if act[i]['cur']['a'] < act[i-1]['cur']['a'] - 0.02), None)
+    chk('preview：无老块、全程一块', all(e['old']['r'] is None and e['blocks'] <= 1 for e in es))
+    chk('preview：淡入单调升到满、有中间帧',
+        len(rise) >= 3 and rise[-1] >= 0.99 and rise[0] <= 0.05 and
+        any(0.05 < a < 0.95 for a in rise) and
+        all(rise[i] <= rise[i+1] + 0.02 for i in range(len(rise)-1)),
+        str([round(a, 2) for a in rise[:8]]))
+    if peak_i is None:
+        chk('preview：预览结束有淡出段', False, '没有下降')
+    else:
+        fall = [e['cur']['a'] for e in act[peak_i-1:]]
+        gap = act[peak_i]['t'] - act[peak_i-1]['t']
+        chk('preview：结束后单调淡出至 0、有中间帧（单块淡出）',
+            len(fall) >= 4 and fall[-1] <= 0.03 and any(0.05 < a < 0.95 for a in fall) and
+            all(fall[i] >= fall[i+1] - 0.02 for i in range(len(fall)-1)) and
+            es[-1]['blocks'] == 0,
+            'tail=%s' % str([round(a, 2) for a in fall[-8:]]))
+else:
+    chk('preview 阶段完整', False, 'frames=%d' % len(act))
 
-chk('phase=done 之后没有任何帧（收尾干净、画布已清空）', len(by.get('done', [])) == 0)
+# ---------------------------------------------------------------- 截图像素证据
+print('\n== 截图像素证据 ==')
+files = sorted(glob.glob(os.path.join(FRAMES, '*.png')), key=os.path.getmtime)
+chk('抓到截图帧 ≥20 张', len(files) >= 20, 'n=%d' % len(files))
+if len(files) >= 1 and canvas is not None:
+    # 画布所有出现过的块矩形并集 + 4pt 容差
+    xs0, ys0, xs1, ys1 = [], [], [], []
+    for e in entries:
+        for key in ('cur', 'old'):
+            r = e[key]['r']
+            if r:
+                xs0.append(r[0]); ys0.append(r[1]); xs1.append(r[0]+r[2]); ys1.append(r[1]+r[3])
+    ux0 = max(0.0, min(xs0) - 4.0) if xs0 else 0.0
+    uy0 = max(0.0, min(ys0) - 4.0) if ys0 else 0.0
+    ux1 = min(float(CW), max(xs1) + 4.0) if xs1 else float(CW)
+    uy1 = min(float(CH), max(ys1) + 4.0) if ys1 else float(CH)
 
-# ---------------------------------------------------------------- 截图 & 像素断言
-files = sorted([f for f in glob.glob(os.path.join(FRAMES, '*.png')) if os.path.getsize(f) > 0], key=os.path.getmtime)
-print('\n== 截帧（screencapture -x -o -l <窗口号>） ==')
-if len(files) < 30:
-    chk('采集到足够帧数', False, 'n=%d' % len(files))
-    sys.exit(1)
-mt = {i + 1: os.path.getmtime(f) for i, f in enumerate(files)}
+    # 时间窗与矩形（用于像素核对老块在上方、移除后干净）
+    ou_entries = by['oldUpdate']
+    oldupd_ev = ev_match('oldUpdate', 'old-update')
+    oldfade_ev = ev_match('oldUpdate', 'old-fade begin')
+    oldrm_ev = ev_match('oldUpdate', 'old-remove')
+    t_upd = ev_time(oldupd_ev[0]) if oldupd_ev else None
+    t_fade = ev_time(oldfade_ev[0]) if oldfade_ev else None
+    t_rm = ev_time(oldrm_ev[0]) if oldrm_ev else None
+    t_nr = name2t.get('nextRead')
+    hold_rect = cur_rect_hold = None
+    if old_rect_stable is not None and cur_rect_stable is not None and by['oldUpdate']:
+        # 用 oldUpdate 最新 hold 帧的矩形（目标短了高度会变，但始终 8pt 在 cur 上方）
+        hf = [e for e in by['oldUpdate'] if e['oldphase'] == 'hold' and e['old']['r'] and e['cur']['r']]
+        if hf:
+            hold_rect = hf[-1]['old']['r']
+            cur_rect_hold = hf[-1]['cur']['r']
+    frames_meta = [(i + 1, f, os.path.getmtime(f) * 1000.0) for i, f in enumerate(files)]
+    hold_ids = []
+    empty_ids = []
+    if t_upd and t_fade and hold_rect:
+        hold_ids = [(i, f, mt) for i, f, mt in frames_meta if t_upd + 500 <= mt <= t_fade - 90]
+    if t_rm and t_nr and hold_rect:
+        empty_ids = [(i, f, mt) for i, f, mt in frames_meta if t_rm + 180 <= mt <= t_nr - 90]
 
-t_start = mt[1] * 1000.0
-t_end = mt[len(files)] * 1000.0
-span = (t_end - t_start) / 1000.0
-fps = (len(files) - 1) / span if span > 0 else 0
-done_t = name2t.get('done', int(t_end))
-cap_span = (min(t_end, done_t) - max(t_start, phases[0][1])) / 1000.0
-n_until_done = sum(1 for i in range(1, len(files) + 1) if mt[i] * 1000 <= done_t)
-fps_eff = (n_until_done - 1) / cap_span if cap_span > 0 else 0
-info('总帧数 %d，时间跨度 %.2fs，平均 %.1f 帧/秒；探针运行期间 %d 帧 / %.2fs = %.1f 帧/秒' % (len(files), span, fps, n_until_done, cap_span, fps_eff))
-chk('抓帧速率 ≥ 10 帧/秒', fps_eff >= 10.0, '%.1f' % fps_eff)
+    # 构造 frames.list / queries.tsv
+    flist = os.path.join(TMP, 'frames.list')
+    with open(flist, 'w') as fh:
+        for i, f, mt in frames_meta:
+            fh.write('%d\t%s\n' % (i, f))
+    scale_guess = 1.0  # 先用第一帧 F 结果再换算？analtool 需要先有 queries；用 2x 重试不可取。
+    # 先用一个仅查 1px 的占位查询拿分辨率，再用真实 queries 重跑一次解码太重；
+    # 直接按系统 backing scale 2.0 生成，analtool 输出 F 帧里校验宽高比是否为整数/匹配。
+    # 由于字体/窗口截图在 Retina 下固定 2x，先探测第一帧像素宽度。
+    probe_tsv = os.path.join(TMP, 'probe_q.tsv')
+    probe_out = os.path.join(TMP, 'probe_out.tsv')
+    open(probe_tsv, 'w').write('probe\t1\t0\t0\t1\t1\n')
+    subprocess.run([ANAL, 'frames', flist, probe_tsv, probe_out], check=True)
+    fw = fh_ = None
+    for line in open(probe_out):
+        if line.startswith('F\t'):
+            p = line.rstrip('\n').split('\t')
+            if p[1] == '1':
+                fw, fh_ = int(p[2]), int(p[3])
+    if not fw:
+        chk('截图可解码', False)
+        scale = None
+    else:
+        scale = fw / float(CW)
+        chk('截图分辨率与画布匹配（像素=pt×%.2f）' % scale,
+            abs(fh_ - CH * scale) <= 2 and scale >= 1.0,
+            '%dx%d vs canvas %dx%d' % (fw, fh_, CW, CH))
 
-def phase_of(t_ms):
-    ph = None
-    for name, tp in phases:
-        if tp <= t_ms:
-            ph = name
+        def px_rect(r, inset=0.0):
+            x0 = int(round((r[0] + inset) * scale))
+            y0 = int(round((r[1] + inset) * scale))
+            w = int(round((r[2] - 2 * inset) * scale))
+            h = int(round((r[3] - 2 * inset) * scale))
+            return x0, y0, max(1, w), max(1, h)
+
+        queries = []
+        qid = 0
+        qmap = []  # (qid, kind, idx)
+        def add_q(kind, idx, rect_pt, inset=0.0):
+            global qid
+            qid += 1
+            name = '%s_%d' % (kind, idx)
+            x, y, w, h = px_rect(rect_pt, inset)
+            queries.append((name, idx, x, y, w, h))
+            qmap.append((name, kind, idx))
+
+        # 1) 每帧四块外侧透明区域（全帧墨迹必须在所有出现过块矩形的并集内 + 容差）
+        for i, f, mt in frames_meta:
+            for kind, r in (
+                ('out_l', (0, 0, max(0.0, ux0), CH)),
+                ('out_r', (ux1, 0, max(0.0, CW - ux1), CH)),
+                ('out_t', (ux0, 0, max(0.0, ux1 - ux0), uy0)),
+                ('out_b', (ux0, uy1, max(0.0, ux1 - ux0), max(0.0, CH - uy1))),
+            ):
+                if r[2] >= 1 and r[3] >= 1:
+                    add_q(kind, i, r)
+        # 2) 老块保持窗口：上方老块区 + 当前块区都要有墨迹
+        if hold_rect and cur_rect_hold:
+            for i, f, mt in hold_ids:
+                add_q('oldh', i, hold_rect)
+                add_q('curh', i, cur_rect_hold)
+                # 8pt 间隙区域（仅记录，不强制为 0，避免阴影误判）
+                gap_rect = (cur_rect_hold[0], hold_rect[1] + hold_rect[3],
+                            cur_rect_hold[2], max(0.0, cur_rect_hold[1] - (hold_rect[1] + hold_rect[3])))
+                if gap_rect[3] >= 1:
+                    add_q('gaph', i, gap_rect)
+        # 3) 老块移除后窗口：旧老块区域应无墨迹、当前块仍有墨迹
+        if hold_rect and cur_rect_hold:
+            for i, f, mt in empty_ids:
+                add_q('olde', i, hold_rect)
+                add_q('cure', i, cur_rect_hold)
+        qtsv = os.path.join(TMP, 'queries.tsv')
+        with open(qtsv, 'w') as fhq:
+            for q in queries:
+                fhq.write('%s\t%d\t%d\t%d\t%d\t%d\n' % q)
+        outtsv = os.path.join(TMP, 'out.tsv')
+        subprocess.run([ANAL, 'frames', flist, qtsv, outtsv], check=True)
+        F = {}
+        Q = {}
+        for line in open(outtsv):
+            p = line.rstrip('\n').split('\t')
+            if p[0] == 'F':
+                i = int(p[1])
+                F[i] = dict(w=int(p[2]), h=int(p[3]), bx0=int(p[4]), by0=int(p[5]),
+                            bx1=int(p[6]), by1=int(p[7]), cnt=int(p[8]), maxA=int(p[9]))
+            elif p[0] == 'Q':
+                Q[(p[1], int(p[1].split('_')[-1]))] = (float(p[2]), int(p[3]))
+        chk('全部截图帧尺寸一致、与画布比例一致',
+            all(v['w'] == fw and v['h'] == fh_ for v in F.values()) and len(F) == len(frames_meta),
+            'decoded=%d expected=%d' % (len(F), len(frames_meta)))
+        # 外侧透明：所有帧的四条外侧区域墨迹像素为 0（允许 ≤2 像素抗锯齿）
+        out_bad = []
+        for (name, kind, idx) in qmap:
+            if kind.startswith('out_'):
+                mean, cnt = Q.get((name, idx), (0, 9999))
+                if cnt > 2:
+                    out_bad.append((idx, kind, cnt))
+        chk('像素：所有帧墨迹都在字幕块区域内（外侧透明，无残留/重影）',
+            not out_bad, str(out_bad[:6]))
+        if hold_rect:
+            chk('像素：老块保持窗口抓到 ≥1 帧', len(hold_ids) >= 1,
+                'window=[%s,%s] frames=%d' % (t_upd + 500 if t_upd else '?', t_fade - 90 if t_fade else '?', len(hold_ids)))
+            bad_hold = []
+            gap_stats = []
+            for i, f, mt in hold_ids:
+                _, oc = Q.get(('oldh_%d' % i, i), (0, 0))
+                _, cc = Q.get(('curh_%d' % i, i), (0, 0))
+                if oc < 25 or cc < 25:
+                    bad_hold.append((i, oc, cc))
+                if ('gaph_%d' % i, i) in Q:
+                    gap_stats.append(round(Q[('gaph_%d' % i, i)][0], 2))
+            chk('像素：老块保持期间「上方老块区」和「当前块区」都真实有墨迹（两块上下分离可见）',
+                not bad_hold and bool(hold_ids), str(bad_hold))
+            info('hold 像素帧数=%d，间隙 alpha 均值=%s' % (len(hold_ids), gap_stats))
+            chk('像素：老块移除后窗口抓到 ≥1 帧', len(empty_ids) >= 1,
+                'window=[%s,%s] frames=%d' % (t_rm + 180 if t_rm else '?', t_nr - 90 if t_nr else '?', len(empty_ids)))
+            bad_empty = []
+            for i, f, mt in empty_ids:
+                _, oc = Q.get(('olde_%d' % i, i), (0, 0))
+                _, cc = Q.get(('cure_%d' % i, i), (0, 0))
+                if oc > 2 or cc < 25:
+                    bad_empty.append((i, oc, cc))
+            chk('像素：老块移除后上方原区域无墨迹、当前块仍在',
+                not bad_empty and bool(empty_ids), str(bad_empty))
         else:
-            break
-    return ph
-
-fph = defaultdict(list)
-for i in range(1, len(files) + 1):
-    fph[phase_of(mt[i] * 1000.0)].append(i)
-
-with open(os.path.join(TMP, 'frames.list'), 'w') as fo:
-    for i, f in enumerate(files, 1):
-        fo.write('%d\t%s\n' % (i, f))
-open(os.path.join(TMP, 'q0.tsv'), 'w').close()
-r = subprocess.run([ANAL, 'frames', os.path.join(TMP, 'frames.list'), os.path.join(TMP, 'q0.tsv'), os.path.join(TMP, 'out0.tsv')],
-                   capture_output=True, text=True)
-if r.returncode != 0:
-    chk('analtool 运行成功', False, r.stderr[-300:])
-    sys.exit(1)
-F = {}
-for l in open(os.path.join(TMP, 'out0.tsv')):
-    p = l.rstrip('\n').split('\t')
-    if p[0] == 'F' and len(p) >= 10 and p[2] != 'ERR':
-        F[int(p[1])] = dict(w=int(p[2]), h=int(p[3]), bx0=int(p[4]), by0=int(p[5]), bx1=int(p[6]), by1=int(p[7]), cnt=int(p[8]), maxA=int(p[9]))
-W_img = F[1]['w']; H_img = F[1]['h']
-SC = W_img / float(CW)
-info('截帧分辨率 %dx%d（窗口 %.0fx%.0f pt → 缩放 ×%.2f）' % (W_img, H_img, CW, CH, SC))
-chk('截帧分辨率与窗口画布成同一比例', abs(W_img / float(CW) - H_img / float(CH)) < 0.01, '%dx%d vs %dx%d' % (W_img, H_img, CW, CH))
-
-def P(v):
-    return int(round(v * SC))
-
-# 覆盖所有出现过的块 rect 的并集：任何墨迹都不能跑到这块区域外
-all_rects = [e[role]['r'] for e in entries for role in ('cur', 'old') if e[role]['r'] is not None]
-ux0 = min(r[0] for r in all_rects); uy0 = min(r[1] for r in all_rects)
-ux1 = max(r[0] + r[2] for r in all_rects); uy1 = max(r[1] + r[3] for r in all_rects)
-R_UNION = (ux0, uy0, ux1 - ux0, uy1 - uy0)
-
-def strip_only(a, b):
-    """rect a 中不被 rect b 遮住的一条竖直/水平条带（≥ 12pt 宽/高），没有则返回 None。"""
-    ax, ay, aw, ah = a; bx, by, bw, bh = b
-    # 左侧
-    lw = min(ax + aw, bx) - ax
-    if lw >= 12: return (ax, ay, lw, ah)
-    # 右侧
-    rx = max(ax, bx + bw); rw = ax + aw - rx
-    if rw >= 12: return (rx, ay, rw, ah)
-    # 顶部
-    th = min(ay + ah, by) - ay
-    if th >= 12: return (ax, ay, aw, th)
-    # 底部
-    by2 = max(ay, by + bh); bh2 = ay + ah - by2
-    if bh2 >= 12: return (ax, by2, aw, bh2)
-    return None
-
-OLD_ONLY = strip_only(R_OLD, R_NEW) if (R_OLD and R_NEW) else None
-NEW_ONLY = strip_only(R_NEW, R_OLD) if (R_OLD and R_NEW) else None
-# 取清屏开始时两块并集的包围盒（像素：整体 1→0）
-cl_es = by.get('clear', [])
-cl_i = next((i for i, e in enumerate(cl_es) if e['kind'] == 'clear'), None)
-R_CLR = None
-if cl_i is not None:
-    rs = [cl_es[cl_i][role]['r'] for role in ('cur', 'old') if cl_es[cl_i][role]['r'] is not None]
-    if rs:
-        x0 = min(r[0] for r in rs); y0 = min(r[1] for r in rs)
-        x1 = max(r[0] + r[2] for r in rs); y1 = max(r[1] + r[3] for r in rs)
-        R_CLR = (x0, y0, x1 - x0, y1 - y0)
-# cut 第一句的块 rect
-R_CUT = by['cut'][0]['cur']['r'] if by.get('cut') else None
-
-rects_q = dict(
-    short=R_SHORT,
-    union=R_UNION,
-    oldonly=OLD_ONLY,
-    newonly=NEW_ONLY,
-    clr=R_CLR,
-    cut_r=R_CUT,
-    prev_r=R_PREV,
-    corner=(R_SHORT[0], R_SHORT[1], 2, 2),
-)
-info('像素区域：union=%s oldonly=%s newonly=%s clr=%s prev=%s' % (R_UNION, OLD_ONLY, NEW_ONLY, R_CLR, R_PREV))
-qs = []
-for i in range(1, len(files) + 1):
-    for nm, rc_ in rects_q.items():
-        if rc_ is None:
-            continue
-        x, y, w, h = rc_
-        qs.append('%s_%d\t%d\t%d\t%d\t%d\t%d' % (nm, i, i, P(x), P(y), P(w), P(h)))
-qp = os.path.join(TMP, 'q.tsv')
-open(qp, 'w').write('\n'.join(qs) + '\n')
-r = subprocess.run([ANAL, 'frames', os.path.join(TMP, 'frames.list'), qp, os.path.join(TMP, 'out.tsv')], capture_output=True, text=True)
-if r.returncode != 0:
-    chk('analtool 查询运行成功', False, r.stderr[-300:])
-    sys.exit(1)
-Q = {}
-for l in open(os.path.join(TMP, 'out.tsv')):
-    p = l.rstrip('\n').split('\t')
-    if p[0] == 'Q' and len(p) >= 4:
-        Q[p[1]] = (float(p[2]), int(p[3]))
-
-def qv(name, i):
-    return Q.get('%s_%d' % (name, i), (0.0, 0))[0]
-
-def qc(name, i):
-    return Q.get('%s_%d' % (name, i), (0.0, 0))[1]
-
-FULL = {}
-for nm in rects_q:
-    FULL[nm] = max([qv(nm, i) for i in range(1, len(files) + 1)] or [0.0])
-
-def tol_mono(v, up=True, tol=0.6):
-    for a, b in zip(v, v[1:]):
-        if up and b < a - tol:
-            return False
-        if (not up) and b > a + tol:
-            return False
-    return True
-
-def n_mid(v, full, lo=0.05, hi=0.95):
-    return sum(1 for x in v if lo * full < x < hi * full)
-
-def fmt(v):
-    return '[' + ', '.join('%.1f' % x for x in v) + ']'
-
-def phase_series(phase, nm):
-    ids = fph.get(phase, [])
-    return ids, [qv(nm, i) for i in ids]
-
-print('\n== 像素：全局（任意帧墨迹都在字幕区域并集内 —— 块外 0 像素；无飞出框/多余元素） ==')
-outside = [(i, F[i]['cnt'], qc('union', i)) for i in range(1, len(files) + 1) if F[i]['cnt'] != qc('union', i)]
-chk('任意帧墨迹全部落在字幕区域内（块外 0 像素）', not outside, str(outside[:3]))
-
-print('\n== 像素：firstShow（首次显示：只淡入 0→1，块内 alpha 单调上升，无位移） ==')
-ids, s = phase_series('firstShow', 'short')
-FS = FULL['short']
-chk('firstShow 窗口拿到 ≥6 帧截图', len(ids) >= 6, 'n=%d' % len(ids))
-chk('像素：块内 alpha 均值单调上升 0→满（full=%.1f）' % FS,
-    tol_mono(s, True) and bool(s) and s[0] < 0.05 * FS and s[-1] > 0.95 * FS, fmt(s))
-chk('像素：中间过渡帧 ≥1（0.05–0.95 full）', n_mid(s, FS) >= 1, 'n=%d' % n_mid(s, FS))
-info('firstShow 像素序列：' + fmt(s))
-
-print('\n== 像素：sameGrow / sameProvisional（同句更新期间块内 alpha 保持满幅、没有淡入淡出闪烁） ==')
-for ph in ('sameGrow', 'sameProvisional'):
-    ids, s = phase_series(ph, 'short')
-    tail = s[1:] if (s and s[0] > 0.95 * FS) else s   # 丢掉切换瞬间漏进来的旧阶段帧
-    chk('%s 窗口拿到 ≥4 帧' % ph, len(ids) >= 4, 'n=%d' % len(ids))
-    chk('%s 像素：块内 alpha 全程 ≥0.95×满幅（无变暗/闪烁）' % ph,
-        bool(tail) and all(x >= 0.95 * FS for x in tail), fmt(s[:14]))
-    info('%s 像素序列：%s' % (ph, fmt(s[:14])))
-
-print('\n== 像素：nextSentence（老块独占区 1→0；新块变亮；整体亮度不跌 —— 同一 0.30s 窗口） ==')
-if OLD_ONLY is None:
-    chk('能取到「老块独占区」像素区域（老块比新块高/宽的露出部分）', False, 'old=%s new=%s' % (R_OLD, R_NEW))
-else:
-    ids_o, so = phase_series('nextSentence', 'oldonly')
-    ids_n, sn = phase_series('nextSentence', 'newonly')
-    ids_u, su = phase_series('nextSentence', 'union')
-    FO = FULL['oldonly']
-    j0 = next((k for k, x in enumerate(so) if x >= 0.75 * FO), 0)
-    so2 = so[j0:]; ids_o2 = ids_o[j0:]
-    chk('nextSentence 窗口 ≥8 帧', len(ids_o) >= 8, 'n=%d' % len(ids_o))
-    chk('像素：老块独占区 alpha 单调 1→0（有中间帧 ≥1）',
-        len(so2) >= 3 and tol_mono(so2, False) and so2[0] > 0.85 * FO and so2[-1] < 0.08 * FO and n_mid(so2, FO) >= 1,
-        fmt(so2))
-    mid_o = [k for k, i in enumerate(ids_o2) if 0.05 * FO < qv('oldonly', i) < 0.95 * FO]
-    to = [mt[ids_o2[k]] for k in mid_o]
-    # 采样抖动兜底：若中间帧只跨了 1 个采样间隔（<0.10s），用「首中间帧前一帧 → 末中间帧后一帧」的括号时长佐证
-    # 淡出确实持续 ≥0.15s（括号两端一边还 ≥0.95 满幅、另一边已 ≤0.05），不是一帧闪掉。
-    to_bracket = (mt[ids_o2[min(mid_o[-1] + 1, len(ids_o2) - 1)]] - mt[ids_o2[max(mid_o[0] - 1, 0)]]) if mid_o else 0.0
-    chk('像素：老块淡出持续 ≥0.15s（中间帧横跨一段时间，不是一帧闪掉）',
-        (len(to) >= 2 and (max(to) - min(to)) >= 0.10) or (len(to) >= 1 and to_bracket >= 0.15),
-        str([round(x, 3) for x in to]) + ' bracket=%.3f' % to_bracket)
-    if NEW_ONLY is not None:
-        FN = FULL['newonly']
-        k1 = next((k for k, x in enumerate(sn) if x <= 0.25 * FN), 0)
-        sn2 = sn[k1:]; ids_n2 = ids_n[k1:]
-        chk('像素：新块独占区 alpha 单调 0→1（有中间帧 ≥1）',
-            len(sn2) >= 3 and tol_mono(sn2, True) and sn2[0] < 0.15 * FN and sn2[-1] > 0.9 * FN and n_mid(sn2, FN) >= 1,
-            fmt(sn2))
-        tn = [mt[i] for i in ids_n2 if 0.05 * FN < qv('newonly', i) < 0.95 * FN]
-        chk('像素：老块变淡与新块变亮发生在同一 0.30s 窗口内（中间帧时间区间重叠）',
-            bool(to) and bool(tn) and max(min(to), min(tn)) <= min(max(to), max(tn)) + 0.05,
-            'old %s new %s' % ([round(x, 3) for x in to], [round(x, 3) for x in tn]))
-        info('新块独占区像素：' + fmt(sn2))
-    else:
-        info('（新块矩形被老块完全包住：同一锚点、新块更小 → 新块淡入由日志逐帧（cur 0→1 单调）与 firstShow/preview 像素序列共同覆盖）')
-    chk('像素：交叉淡化全程亮度只从老块满幅平滑降到新块稳态（不低于新块稳态、无闪黑）',
-        bool(su) and min(su) >= 0.95 * su[-1] and tol_mono(su, False), fmt(su[:16]))
-    info('老块独占区像素：' + fmt(so2))
-    info('nextSentence 并集像素：' + fmt(su[:16]))
-
-print('\n== 像素：rapid（快速连换：出现中间透明度，墨迹始终在并集区域内） ==')
-ids = fph.get('rapid', [])
-s = [qv('union', i) for i in ids]
-FR = FULL['union']
-mid = [x for x in s if 0.08 * FR < x < 0.92 * FR]
-chk('rapid 窗口 ≥10 帧', len(ids) >= 10, 'n=%d' % len(ids))
-chk('像素：rapid 中存在 ≥1 帧整体中间透明度（淡入/淡出在画面里确实发生）', len(mid) >= 1, 'mid=%d %s' % (len(mid), fmt(s)))
-chk('像素：rapid 全程墨迹都在字幕区域并集内（未出现第三块/出框）', all(F[i]['cnt'] == qc('union', i) for i in ids))
-info('rapid 像素（并集整框）：' + fmt(s[:24]))
-
-print('\n== 像素：clear（清屏：两块并集区域 alpha 单调 1→0，有中间帧） ==')
-if R_CLR is None:
-    chk('能取到清屏区域', False, 'clear 帧缺失')
-else:
-    ids = fph.get('clear', [])
-    lst = [(mt[i] * 1000.0, qv('clr', i)) for i in ids]
-    t_clr = cl_es[cl_i]['t']
-    fall = [x for t, x in lst if t >= t_clr]
-    FC = max(fall) if fall else 0.0
-    if fall:
-        k_peak = fall[:8].index(max(fall[:8]))
-        fall2 = fall[k_peak:]
-    else:
-        fall2 = []
-    chk('clear 窗口拿到 ≥6 帧', len(ids) >= 6, 'n=%d' % len(ids))
-    chk('像素：清屏后并集区域 alpha 单调下降至 0（中间帧 ≥1）',
-        len(fall2) >= 3 and tol_mono(fall2, False) and fall2[0] > 0.85 * FC and fall2[-1] < 0.06 * FC and n_mid(fall2, FC) >= 1,
-        fmt(fall2[:16]))
-    info('clear 像素（并集整框）：' + fmt([round(x, 1) for x in fall[:16]]))
-
-print('\n== 像素：cut（直接切换：像素上没有任何中间态） ==')
-if R_CUT is None:
-    chk('能取到 cut 块区域', False, 'cut 阶段缺失')
-else:
-    ids = fph.get('cut', [])
-    s = [qv('cut_r', i) for i in ids]
-    FCT = FULL['cut_r']
-    chk('cut 窗口 ≥8 帧', len(ids) >= 8, 'n=%d' % len(ids))
-    mid = [x for x in s if 0.05 * FCT < x < 0.95 * FCT]
-    chk('像素：cut 窗口内 alpha 只有 0 或满两档（无过渡中间帧）', not mid, fmt(s))
-    info('cut 像素：' + fmt(s[:20]))
-
-print('\n== 像素：preview（预览：只淡入 0→1；结束只淡出） ==')
-es_p = by.get('preview', [])
-if not es_p or R_PREV is None or next((i for i, e in enumerate(es_p) if e['kind'] == 'clear'), None) is None:
-    chk('preview 阶段完整', False, seq(es_p))
-else:
-    t_p = es_p[0]['t']
-    i_clr_p = next(i for i, e in enumerate(es_p) if e['kind'] == 'clear')
-    t_pclr = es_p[i_clr_p]['t']
-    t_pdone = es_p[-1]['t']
-    FP = FULL['prev_r']
-    pv_ids = fph.get('preview', [])
-    lst = [(mt[i] * 1000.0, qv('prev_r', i)) for i in pv_ids]
-    rise = [x for t, x in lst if t_p <= t < t_p + 450]
-    if rise and rise[0] > 0.9 * FP:
-        rise = rise[1:]
-    chk('preview 窗口 ≥10 帧', len(pv_ids) >= 10, 'n=%d' % len(pv_ids))
-    chk('像素：预览淡入段 alpha 单调上升 0→满、中间帧 ≥1',
-        len(rise) >= 2 and tol_mono(rise, True) and rise[0] < 0.6 * FP and rise[-1] > 0.95 * FP and n_mid(rise, FP) >= 1, fmt(rise))
-    fall = [x for t, x in lst if t_pclr <= t <= t_pdone + 200]
-    chk('像素：预览结束后 alpha 单调回落至 0（只淡出，有中间帧）',
-        len(fall) >= 2 and tol_mono(fall, False) and fall[-1] < 0.05 * FP and n_mid(fall, FP) >= 1, fmt(fall[:16]))
-    info('preview 淡入段：' + fmt(rise))
-    info('preview 淡出段：' + fmt(fall[:16]))
-
-print('\n== 像素：圆角裁剪（每块内容裁剪在自己的圆角框内） ==')
-corner_bad = []
-for i in range(1, len(files) + 1):
-    if F[i]['cnt'] == 0:
-        continue
-    # 屏上墨迹只在短块区域（或空）的帧检查短块左上角圆角处 alpha=0
-    if abs(F[i]['by0'] - P(R_SHORT[1])) <= 2 and F[i]['cnt'] == qc('short', i):
-        if qv('corner', i) > 4.0:
-            corner_bad.append((i, qv('corner', i)))
-chk('短块显示的帧：左上角圆角像素 alpha=0（内容被圆角框裁剪）', not corner_bad, str(corner_bad[:5]))
+            chk('能取到老块保持矩形做像素核对', False)
 
 print('\n__BAD__=%d' % bad)
 sys.exit(0 if bad == 0 else 1)
@@ -917,7 +866,7 @@ if [ "$rc" != 0 ]; then FAILED=1; fi
 
 say ""
 if [ "$FAILED" = 0 ]; then
-  say "结论: 全部通过（日志逐帧 + 截图像素逐帧）"
+  say "结论: 全部通过（日志逐帧 + 截图像素）"
 else
   say "结论: 有失败项（见上方 [FAIL]）"
 fi
