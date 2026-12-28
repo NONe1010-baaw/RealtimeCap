@@ -70,6 +70,7 @@ final class AppModel: ObservableObject {
         }
         // 过程验证第二层：Transformer 复核的依赖闭包 + 翻译开始钩子（默认开，见 reviewAllowedNow 门禁）
         installProcessReviewerWiring()
+        splitter.onTick = { [weak self] in self?.tickEndpoint() }
         // 过程验证挂起判定 + 全部 RTCAP_* 探针分发：表驱动，见 Probes/ProbeRegistry.swift
         // （键名、延迟、调用与原 init() if 链逐项一致，纯搬运不改行为）
         ProbeRegistry.install(into: self)
@@ -464,6 +465,8 @@ final class AppModel: ObservableObject {
     @Published var translationConfig: TranslationSession.Configuration?
 
     let styleStore = StyleStore()
+    /// 断句判定（阶段 3.2 从 AppModel 搬出）
+    let splitter = EndpointSplitter()
     let engine = TranslationEngine()
     let overlay = SubtitleOverlayController()
     let speech = SpeechOutput()
@@ -513,13 +516,11 @@ final class AppModel: ObservableObject {
     ///  把 llama 队列挤爆 → 单次延迟超阈值 → 把 auto_fallback 的判定拖成误报）
     var finishInflight: Set<String> = []
     var finishSettled: Set<String> = []
-    var lastResultAt: Double = 0
     var cueStartedAt: Double = 0
     /// 本句译文里**已经交给 TTS 念过**的前缀。定稿时只补念它之后的部分,
     /// 否则同一句会被从头念一遍。
     var spokenText = ""
     var lastSpeakAt = -1.0
-    var endpointTimer: Timer?
     /// 当前这句是否已经记进历史(定稿)。定稿后它还会在屏幕上停留,
     /// 此时再来识别结果就说明是下一句 —— 这是「把旧句顶上去」的判据。
     var currentCommitted = false
@@ -1057,8 +1058,7 @@ final class AppModel: ObservableObject {
         feedFile = nil
         feedConv = nil
         feedDst = nil
-        endpointTimer?.invalidate()
-        endpointTimer = nil
+        splitter.stopTimer()
         // 取消在途的识别后端切换，并清掉识别侧兜底状态（下次启动从 Transformer 重新试起）
         asrGeneration += 1
         asrFeed.set(nil)
@@ -1089,13 +1089,8 @@ final class AppModel: ObservableObject {
     /// 识别器对连续语音几乎不给 final,只能靠「停顿」判断一句话说完。
     /// 没有这个兜底,字幕和朗读都要等下一句开头才刷新,整整慢一拍。
     func startEndpoint() {
-        endpointTimer?.invalidate()
-        lastResultAt = now()
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tickEndpoint() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        endpointTimer = timer
+        splitter.lastResultAt = now()
+        splitter.startTimer()
     }
 
     func tickEndpoint() {
@@ -1110,15 +1105,15 @@ final class AppModel: ObservableObject {
            Self.normalizedForCompare(currentSource) == Self.normalizedForCompare(lastCommittedSource) {
             return
         }
-        let quiet = now() - lastResultAt
+        let quiet = now() - splitter.lastResultAt
         // 译文已经落在句末标点上,说明这句在语义上就结束了,
         // 不必再等满一个普通停顿 —— 这是「朗读别等太久」的主要一环。
-        let ended = Self.endsSentence(currentTarget)
-        let threshold = ended ? endpointSentenceSilence : Self.endpointSilence
+        let ended = EndpointSplitter.endsSentence(currentTarget)
+        let threshold = ended ? EndpointSplitter.sentenceSilence(for: asrActivePlan) : EndpointSplitter.endpointSilence
         let silent = quiet > threshold
         // 一整段没有停顿的独白(旁白、长对白)不会触发静音断句,
         // 再等下去字幕会一直停在同一句,所以给一个最大句长上限。
-        let tooLong = now() - cueStartedAt > Self.maxCueAge
+        let tooLong = now() - cueStartedAt > EndpointSplitter.maxCueAge
         // 过程验证（端点）：没标点刚过静音阈值 → 多等一小段再判停（只拦一次/句）；超长强切 → 照旧只标记
         if processVerification.isActive {
             let elapsed = now() - cueStartedAt
@@ -1158,48 +1153,11 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 判定「说完了」的静音阈值。
-    ///
-    /// 踩过的坑:这里降到 0.6s 试过,结果一句话被切成三段 ——
-    /// 识别器自身的 partial 间隔就有 0.5~1.0 秒,短于它的阈值分不清
-    /// 「这句话说完了」和「识别器还没吐下一个字」。字幕因此反复清空重来。
-    /// 所以阈值维持 1.2s,「别等太久」交给边说边念去做,不靠抢断句。
-    /// 静音多久算一句说完。
-    ///
-    /// 1.2 秒太短:电影对白里句中换气常超过 1.2 秒,长句会被切成两段,
-    /// 每段单独翻译 → 屏幕上永远是"半句译文"(用户反馈的"长句没有翻译")。
-    /// 放宽到 2.2 秒,句子更完整,代价是断句判断晚 1 秒(不影响流式显示)。
-    static let endpointSilence = 2.2
-
-    /// 译文已经落在句末标点上时用更短的阈值 —— 语义已闭合,没什么可等的。
-    /// 仍然要大于 partial 间隔,否则同一句的中间标点(逗号不会命中,但
-    /// 识别器偶尔提前补句号)会把句子切断。
-    ///
-    /// 2026-12-27：Qwen3 流式块长改 0.5s(见 ASRStreamingPolicy.chunkSec)后,
-    /// partial 间隔实测 0.72–0.9s;原 0.7s 阈值会在块与块之间触发「静音断句」,
-    /// 把整句切成碎片(Today is twelve. / Today is December 2. / Today is December 27th…)。
-    /// 现在按当前激活的 Transformer 模型块长动态取:`max(1.2, chunkSec + 0.6)`
-    /// (0.6B@0.5s → 1.2s;1.7B@1.0s → 1.6s);系统识别 / 兜底识别 / 未启动保持 1.2s 基线。
-    var endpointSentenceSilence: Double {
-        if case .transformer(let m) = asrActivePlan {
-            return max(1.2, m.chunkSec + 0.6)
-        }
-        return 1.2
-    }
-
-    /// 单句最长停留时间。
-    ///
-    /// 它只是防止「一口气念了三分钟旁白」这种极端情况一直不落条;
-    /// 字幕本身是 partial 实时刷新的,不靠这个推动,所以不必设得太短 ——
-    /// 设短了会把正常的长对白从中间切断,朗读进度也跟着重置,同一句被念两遍。
-    /// 单句最长时长。7 秒会强行切断长句(一段 20 秒的独白被切三段),
-    /// 每段各自翻译,拼起来不是人话。放宽到 14 秒。
-    static let maxCueAge = 14.0
-
-    static func endsSentence(_ s: String) -> Bool {
-        guard let c = s.trimmingCharacters(in: .whitespacesAndNewlines).last else { return false }
-        return "。！？!?…".contains(c)
-    }
+    /// 断句阈值与判据已搬到 `EndpointSplitter`（阶段 3.2）；这里保留只读转发给验证快照用。
+    var endpointSentenceSilence: Double { EndpointSplitter.sentenceSilence(for: asrActivePlan) }
+    static var endpointSilence: Double { EndpointSplitter.endpointSilence }
+    static var maxCueAge: Double { EndpointSplitter.maxCueAge }
+    static func endsSentence(_ s: String) -> Bool { EndpointSplitter.endsSentence(s) }
 
     // MARK: 浮层
 
@@ -2219,7 +2177,7 @@ final class AppModel: ObservableObject {
         case .result(let t):
             let rawText = t.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !rawText.isEmpty else { return }
-            lastResultAt = now()
+            splitter.lastResultAt = now()
             // 过程验证（识别）：去重复尾段 / 丢弃空乱码与语言不符的段（关掉开关直接原样放行）
             guard let verifiedRecognition = applyProcessRecognition(rawText) else { return }
             var text = verifiedRecognition

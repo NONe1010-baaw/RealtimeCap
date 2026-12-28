@@ -68,15 +68,15 @@ extension AppModel: VerifySnapshotProviding {
     /// 验证页用：断句 / 端点判据与阈值的只读快照（直接调 AppModel 自己的判据函数，不另写一份）。
     var verifyEndpoint: VerifyEndpointSnapshot {
         VerifyEndpointSnapshot(
-            punctuationSplits: Self.endsSentence("今天天气不错。"),
-            plainTextNotEnded: !Self.endsSentence("hello everyone"),
+            punctuationSplits: EndpointSplitter.endsSentence("今天天气不错。"),
+            plainTextNotEnded: !EndpointSplitter.endsSentence("hello everyone"),
             fusionContinues: ASRSentenceFusion.continues(current: "Hello everyone.",
                                                          incoming: "Hello everyone, welcome to today's technology news."),
             fusionSeparate: !ASRSentenceFusion.continues(current: "Hello everyone.",
                                                          incoming: "Please subscribe to our channel."),
-            endpointSilence: Self.endpointSilence,
-            endpointSentenceSilence: endpointSentenceSilence,
-            maxCueAge: Self.maxCueAge)
+            endpointSilence: EndpointSplitter.endpointSilence,
+            endpointSentenceSilence: EndpointSplitter.sentenceSilence(for: asrActivePlan),
+            maxCueAge: EndpointSplitter.maxCueAge)
     }
 
     /// 无历史时当场跑一次定稿翻译：不改模型、不改持久路由状态（auto_fallback 结束后恢复原状）。
