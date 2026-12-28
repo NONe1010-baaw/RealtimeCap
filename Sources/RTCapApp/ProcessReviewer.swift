@@ -264,7 +264,7 @@ final class ProcessReviewer {
         t.cancel()
         activeTask = nil
         activeID = UUID()
-        TranslationEngine.writeLog("procverify: Transformer 复核 · 取消在途复核（\(reason)）")
+        Log.write("procverify: Transformer 复核 · 取消在途复核（\(reason)）")
     }
 
     /// 探针用：清掉在途任务（不计日志）。

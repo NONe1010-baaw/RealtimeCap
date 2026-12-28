@@ -124,13 +124,13 @@ final class SubtitleLog {
             try handle.seek(toOffset: 0)
             handle.write(data)
         } catch {
-            TranslationEngine.writeLog("subtitlelog: 重写流水失败 \(error)")
+            Log.write("subtitlelog: 重写流水失败 \(error)")
         }
     }
 
     /// 正常退出:关句柄,并删掉文件(记录不保留)。
     func endSession() {
-        TranslationEngine.writeLog("subtitlelog: endSession 删除会话流水")
+        Log.write("subtitlelog: endSession 删除会话流水")
         queue.sync {
             try? handle?.close()
             handle = nil

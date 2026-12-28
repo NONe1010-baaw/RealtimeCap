@@ -790,7 +790,7 @@ final class SubtitleOverlayController: NSObject {
         awaitingReplacement = true
         pendingShownFor = max(0, shownFor)
         if animDebug {
-            TranslationEngine.writeLog(String(format: "animprobe: ev blockWillBeReplaced cur=%d a=%.3f shownFor=%.2f",
+            Log.write(String(format: "animprobe: ev blockWillBeReplaced cur=%d a=%.3f shownFor=%.2f",
                                              stage.current == nil ? 0 : 1, stage.currentAlpha, pendingShownFor))
         }
         scheduleReconcile()
@@ -843,7 +843,7 @@ final class SubtitleOverlayController: NSObject {
         let desired = liveSpec(model)
 
         if animDebug {
-            TranslationEngine.writeLog(String(format: "animprobe: ev reconcile awaiting=%d cut=%d desired=%d stageCur=%d a=%.3f",
+            Log.write(String(format: "animprobe: ev reconcile awaiting=%d cut=%d desired=%d stageCur=%d a=%.3f",
                                              awaitingReplacement ? 1 : 0, cut ? 1 : 0, desired == nil ? 0 : 1,
                                              stage.current == nil ? 0 : 1, stage.currentAlpha))
         }
@@ -959,7 +959,7 @@ final class SubtitleOverlayController: NSObject {
         stage.outgoingPhase = "none"
         oldFadeStart = nil
         if animDebug {
-            TranslationEngine.writeLog("animprobe: old-remove reason=\(reason) t=\(Int(Date().timeIntervalSince1970 * 1000))")
+            Log.write("animprobe: old-remove reason=\(reason) t=\(Int(Date().timeIntervalSince1970 * 1000))")
         }
     }
 
@@ -1136,7 +1136,7 @@ final class SubtitleOverlayController: NSObject {
         panel.setFrame(area, display: false)
         host?.frame = NSRect(origin: .zero, size: area.size)
         if animDebug {
-            TranslationEngine.writeLog(String(format: "animprobe: canvas x=%.0f y=%.0f w=%.0f h=%.0f",
+            Log.write(String(format: "animprobe: canvas x=%.0f y=%.0f w=%.0f h=%.0f",
                                              area.minX, area.minY, area.width, area.height))
         }
     }
@@ -1319,7 +1319,7 @@ final class SubtitleOverlayController: NSObject {
             + "cur{\(info(stage.current, stage.currentAlpha, frame: curFrame))} "
             + "old{\(info(stage.outgoing, stage.outgoingAlpha, frame: oldFrame))} "
             + "oldphase=\(stage.outgoingPhase) rem=\(String(format: "%.0f", rem * 1000))"
-        TranslationEngine.writeLog(line)
+        Log.write(line)
     }
 
     // MARK: 逐次字幕更新日志（RTCAP_SCREENPROBE：验收「字更新不闪烁」用）
@@ -1348,6 +1348,6 @@ final class SubtitleOverlayController: NSObject {
         guard sig != lastScreenSig else { return }
         lastScreenSig = sig
         // 注意：不能用 String(format: "%d") 传 Swift Int（64 位被 %d 截成 Int32 → 时间戳变成负数）→ 直接插值
-        TranslationEngine.writeLog("screenupd: t=\(t) tgt=\(tgt) src=\(src) prov=\(prov) box=\(box)")
+        Log.write("screenupd: t=\(t) tgt=\(tgt) src=\(src) prov=\(prov) box=\(box)")
     }
 }

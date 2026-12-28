@@ -499,7 +499,7 @@ final class VerifyCenter: ObservableObject {
     }
 
     private func verifyLog(_ s: String) {
-        TranslationEngine.writeLog(s)
+        Log.write(s)
     }
 }
 

@@ -177,28 +177,13 @@ final class TranslationEngine: ObservableObject {
 
     /// 非隔离的日志写入,便于从 detached task 里调用。
     ///
-    /// 路径只留这一份字面量。AppModel 里曾另抄了一份一模一样的代码,
-    /// 那是典型的"改一处漏一处":一旦以后把日志挪出 /tmp,
-    /// 只有一半的日志会跟着搬,另一半静默留在旧位置。
-    /// 日志路径。默认 /tmp/rtcap.log；验收用独立副本时可用环境变量 RTCAP_LOG_PATH 指到别处，
-    /// 避免和用户正在用的 App 抢同一个日志文件（只影响日志路径，不影响行为）。
-    nonisolated static let logURL: URL = {
-        if let p = ProcessInfo.processInfo.environment["RTCAP_LOG_PATH"], !p.isEmpty {
-            return URL(fileURLWithPath: p)
-        }
-        return URL(fileURLWithPath: "/tmp/rtcap.log")
-    }()
+    /// 阶段 2：实现体已下沉到 `Log.swift`（`Log.write`），这里保留为转发，
+    /// 旧调用点与日志格式（含 `RTCAP_LOG_PATH` 覆盖）一个都不动。
+    /// 日志路径见 `Log.fileURL`。
+    nonisolated static let logURL: URL = Log.fileURL
 
     nonisolated static func writeLog(_ s: String) {
-        let line = "[\(Date().formatted(date: .omitted, time: .standard))] \(s)\n"
-        let url = logURL
-        if let h = try? FileHandle(forWritingTo: url) {
-            h.seekToEndOfFile()
-            h.write(line.data(using: .utf8)!)
-            try? h.close()
-        } else {
-            try? line.write(to: url, atomically: true, encoding: .utf8)
-        }
+        Log.write(s)
     }
 
     func detach() {

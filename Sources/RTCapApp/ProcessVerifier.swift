@@ -73,7 +73,7 @@ final class ProcessVerificationLog: ObservableObject {
         didSet {
             guard oldValue != enabled else { return }
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
-            TranslationEngine.writeLog("procverify: 总开关 → \(enabled ? "开" : "关")")
+            Log.write("procverify: 总开关 → \(enabled ? "开" : "关")")
             if !enabled {
                 // 关掉后统计与记录保留到最后一次监听结束；这里不动数据，方便用户对比。
             }
@@ -86,7 +86,7 @@ final class ProcessVerificationLog: ObservableObject {
         didSet {
             guard oldValue != reviewEnabled else { return }
             UserDefaults.standard.set(reviewEnabled, forKey: Self.reviewKey)
-            TranslationEngine.writeLog("procverify: Transformer 复核开关 → \(reviewEnabled ? "开" : "关")")
+            Log.write("procverify: Transformer 复核开关 → \(reviewEnabled ? "开" : "关")")
         }
     }
 
@@ -145,7 +145,7 @@ final class ProcessVerificationLog: ObservableObject {
         if recent.count > Self.maxRecent {
             recent.removeLast(recent.count - Self.maxRecent)
         }
-        TranslationEngine.writeLog("procverify: 修正记录 [\(stage)] \(text)")
+        Log.write("procverify: 修正记录 [\(stage)] \(text)")
     }
 
     /// 探针用：清空统计与记录。
