@@ -572,16 +572,49 @@ final class OverlayHostingView: NSHostingView<AnyView> {
     }
 }
 
+// MARK: - 浮层内容快照 / 渲染端口（阶段 2：去反向依赖）
+
+/// 浮层要显示的全部内容（文本 / 临时态 / 积压透明度）。
+/// 样式由 `applyStyle(_:)` 单独下发；浮层只吃这份只读值，不再持有/读取主模型。
+struct OverlayContent: Equatable {
+    var target: String = ""
+    var source: String = ""
+    var targetIsProvisional: Bool = false
+    var backlogAlpha: Double = 1
+}
+
+/// 浮层渲染端口：只吃快照，不认识主模型（阶段 2 先定义在本文件，阶段 4 迁到 RTModel/Ports.swift）。
+@MainActor
+protocol OverlayRendering: AnyObject {
+    var isVisible: Bool { get }
+    func show()
+    func hide()
+    func setSettingsVisible(_ visible: Bool)
+    func apply(_ content: OverlayContent)          // 文本 / 临时态 / 积压透明度
+    func applyStyle(_ style: SubtitleStyle)        // 样式变化
+    func beginReplaceBlock(shownFor: Double)       // 换块动画开始
+    var onPositionEdited: ((Double, Double) -> Void)? { get set }    // 拖拽写回坐标（格内 0…1）
+    var onPositionEditEnded: (() -> Void)? { get set }               // 拖拽结束 → 立即落盘
+}
+
 // MARK: - 浮层控制器
 
 /// 字幕浮层是独立于主窗口的覆盖层,不是「窗口」意义上的第三个页面。
 /// 关键约束:绝不抢焦点,否则会打断全屏播放和用户输入。
 @MainActor
-final class SubtitleOverlayController: NSObject {
+final class SubtitleOverlayController: NSObject, OverlayRendering {
 
     private var panel: NSPanel?
     private var host: OverlayHostingView?
-    private weak var model: AppModel?
+
+    /// 最近一次由宿主推来的内容快照（阶段 2：浮层只吃快照，不再反向持有/读取主模型）。
+    private var content = OverlayContent()
+    /// 最近一次由宿主推来的样式快照（样式改了由宿主调 `applyStyle(_:)`）。
+    private var style: SubtitleStyle = .default
+    /// 拖拽写回偏移量（格内 0…1）：宿主注入「写 styleStore」的实现（旧实现里浮层直接改样式存储）。
+    var onPositionEdited: ((Double, Double) -> Void)?
+    /// 拖拽结束（鼠标松开）：宿主立即落盘（等价旧实现里的 `styleStore.flush()`）。
+    var onPositionEditEnded: (() -> Void)?
 
     /// 舞台状态（块 + 不透明度）。SwiftUI 只观察它。
     let stage = OverlayStageModel()
@@ -591,10 +624,10 @@ final class SubtitleOverlayController: NSObject {
     private var canvasFrame: NSRect = .zero
     private var canvasScreenID: UInt32?
 
-    /// 换句：AppModel.pushCurrentUp 开头置位；下一次 reconcile 时把「此刻的当前块」冻结成老块快照，
+    /// 换句：宿主 pushCurrentUp 开头经 `beginReplaceBlock(shownFor:)` 置位；下一次 reconcile 时把「此刻的当前块」冻结成老块快照，
     /// 与即将出现的新句同时做原地交叉淡化（新块 0→1，老块 1→0）。
     private var awaitingReplacement = false
-    /// 这一句「已完整显示多久」（秒）—— AppModel 在 blockWillBeReplaced(shownFor:) 里给（交叉淡化只用它记日志）。
+    /// 这一句「已完整显示多久」（秒）—— 宿主在 `beginReplaceBlock(shownFor:)` 里给（交叉淡化只用它记日志）。
     private var pendingShownFor: Double = 0
 
     // 计时（60Hz 推进；只动不透明度，几何一律瞬时，不做任何位移/尺寸动画）
@@ -734,10 +767,9 @@ final class SubtitleOverlayController: NSObject {
         watchMainWindow()
     }
 
-    func show(model: AppModel) {
-        self.model = model
+    func show() {
         let panel = ensurePanel()
-        if host == nil { buildHost(model: model) }
+        if host == nil { buildHost() }
         applyLevel()
         updateCanvas(force: true)
         panel.orderFrontRegardless()
@@ -754,8 +786,21 @@ final class SubtitleOverlayController: NSObject {
         resetStage()
     }
 
-    func toggle(model: AppModel) {
-        if isVisible { hide() } else { show(model: model) }
+    func toggle() {
+        if isVisible { hide() } else { show() }
+    }
+
+    /// 内容快照（文本 / 临时态 / 积压透明度）。相等就跳过，避免多余重排。
+    func apply(_ content: OverlayContent) {
+        guard self.content != content else { return }
+        self.content = content
+        contentDidChange()
+    }
+
+    /// 样式快照。样式变化：重算画布（只有定位设置/屏幕变了才会真正动窗口）+ 重建当前块规格。
+    func applyStyle(_ style: SubtitleStyle) {
+        self.style = style
+        styleDidChange()
     }
 
     /// 样式改了:重算画布（只有定位设置/屏幕变了才会真正动窗口）+ 重建当前块规格。
@@ -780,12 +825,12 @@ final class SubtitleOverlayController: NSObject {
 
     // MARK: 换块事件
 
-    /// 新句将要替换屏上这一块（AppModel.pushCurrentUp 开头调用）。
+    /// 新句将要替换屏上这一块（宿主 pushCurrentUp 开头调用；协议名 `beginReplaceBlock`）。
     ///
     /// - shownFor：这一句「已完整显示多久」（秒；只用于探针日志）。
     /// 浮层在这一刻之后的下一次 reconcile 里冻结「此刻屏幕上显示的那一整块」（含它此刻的灰色状态）；
     /// 出现新句内容时：新块在原位 0→1 淡入，老块原地保持原位置原大小 1→0 淡出，同时进行同一时长。
-    func blockWillBeReplaced(shownFor: Double = 0) {
+    func beginReplaceBlock(shownFor: Double = 0) {
         guard isVisible else { return }
         awaitingReplacement = true
         pendingShownFor = max(0, shownFor)
@@ -811,14 +856,14 @@ final class SubtitleOverlayController: NSObject {
         }
     }
 
-    private func liveSpec(_ model: AppModel) -> OverlayBlockSpec? {
-        let style = model.styleStore.style
+    private func liveSpec() -> OverlayBlockSpec? {
+        let style = self.style
         // 只画当前句；上一句由老块快照（outgoing）负责，不用 previous* 直接画。
-        let lines = style.lines(target: model.displayTarget, source: model.displaySource)
+        let lines = style.lines(target: content.target, source: content.source)
         guard !(lines.target.isEmpty && lines.source.isEmpty) else { return nil }
         return OverlayBlockSpec(lines: lines,
-                                provisional: model.targetIsProvisional,
-                                backgroundOpacityMultiplier: model.backlogAlpha,
+                                provisional: content.targetIsProvisional,
+                                backgroundOpacityMultiplier: content.backlogAlpha,
                                 style: style,
                                 screenWidth: canvasWidth())
     }
@@ -829,7 +874,7 @@ final class SubtitleOverlayController: NSObject {
     }
 
     private func reconcile() {
-        guard let model, isVisible, let panel else { return }
+        guard isVisible, let panel else { return }
         // 切屏 / 改定位设置：一次性把画布挪到字幕可用区域（瞬时，不做动画）
         if displayID(targetScreen()) != canvasScreenID {
             updateCanvas(force: true)
@@ -838,9 +883,9 @@ final class SubtitleOverlayController: NSObject {
         }
         _ = panel
 
-        let style = model.styleStore.style
+        let style = self.style
         let cut = style.transition.mode == .cut
-        let desired = liveSpec(model)
+        let desired = liveSpec()
 
         if animDebug {
             Log.write(String(format: "animprobe: ev reconcile awaiting=%d cut=%d desired=%d stageCur=%d a=%.3f",
@@ -1105,7 +1150,7 @@ final class SubtitleOverlayController: NSObject {
         return panel
     }
 
-    private func buildHost(model: AppModel) {
+    private func buildHost() {
         guard let panel else { return }
         let root = AnyView(
             SubtitleStageView(stage: stage)
@@ -1125,8 +1170,8 @@ final class SubtitleOverlayController: NSObject {
 
     /// 字幕的可用范围 = 画布 = 窗口 frame。只在三个时机变：创建、切屏、改定位设置。
     func updateCanvas(force: Bool = false) {
-        guard let panel, let model else { return }
-        let style = model.styleStore.style
+        guard let panel else { return }
+        let style = self.style
         let screen = targetScreen()
         let area = placementArea(for: style)
         let sid = displayID(screen)
@@ -1248,9 +1293,8 @@ final class SubtitleOverlayController: NSObject {
     // MARK: 拖动调整位置（窗口不动，改的是 9 宫格里的相对位置）
 
     private func dragBegan(at p: NSPoint) -> Bool {
-        guard let model else { return false }
         guard hitRects().contains(where: { $0.contains(p) }) else { return false }
-        let style = model.styleStore.style
+        let style = self.style
         let area = placementArea(for: style)
         let cell = style.position.cell(in: area)
         guard cell.width > 0, cell.height > 0 else { return false }
@@ -1260,19 +1304,19 @@ final class SubtitleOverlayController: NSObject {
     }
 
     private func dragMoved(by delta: CGSize) {
-        guard let model, let base = dragBase else { return }
-        var style = model.styleStore.style
+        guard let base = dragBase else { return }
         let ox = base.ox + Double(delta.width / base.cell.width)
         let oy = base.oy + Double(delta.height / base.cell.height)
-        style.position.offsetX = (min(max(ox, 0), 1) * 1000).rounded() / 1000
-        style.position.offsetY = (min(max(oy, 0), 1) * 1000).rounded() / 1000
-        model.styleStore.style = style
+        let x = (min(max(ox, 0), 1) * 1000).rounded() / 1000
+        let y = (min(max(oy, 0), 1) * 1000).rounded() / 1000
+        // 旧实现直接改样式存储；现在经回调交给宿主（写 styleStore.setOffset）。
+        onPositionEdited?(x, y)
     }
 
     private func dragEnded() {
         dragActive = false
         dragBase = nil
-        model?.styleStore.flush()
+        onPositionEditEnded?()
     }
 
     // MARK: 验收探针逐帧日志（RTCAP_ANIMPROBE）

@@ -16,8 +16,20 @@ final class AppModel: ObservableObject {
         // 开会话:先删旧文件再新建 —— 上次若是强杀退出,这里就是兜底清空
         SubtitleLog.shared.beginSession()
         styleStore.onStyleChange = { [weak self] in
-            self?.overlay.styleDidChange()
+            guard let self else { return }
+            self.overlay.applyStyle(self.styleStore.style)
         }
+        // 阶段 2：浮层不再反向持有 AppModel，也不直接写 styleStore；
+        // 拖拽写回经这两个回调走（setOffset 触发正常落盘防抖 + 通知，松开鼠标时 flush 立即落盘）。
+        overlay.onPositionEdited = { [weak self] x, y in
+            self?.styleStore.setOffset(x: x, y: y)
+        }
+        overlay.onPositionEditEnded = { [weak self] in
+            self?.styleStore.flush()
+        }
+        // 初始快照先推齐：浮层只吃快照，show 之前必须已有当前样式与内容。
+        overlay.applyStyle(styleStore.style)
+        pushOverlayContent()
         // 预热翻译通道:首次翻译要付连接握手(实测 771ms),提前付掉,
         // 免得第一句字幕比后面慢半秒。结果丢弃,失败只记日志。
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
@@ -105,19 +117,19 @@ final class AppModel: ObservableObject {
     }
 
     /// 当前正在滚动的这一行
-    @Published var currentSource = "" { didSet { overlay.contentDidChange() } }
-    @Published var currentTarget = "" { didSet { overlay.contentDidChange() } }
+    @Published var currentSource = "" { didSet { pushOverlayContent() } }
+    @Published var currentTarget = "" { didSet { pushOverlayContent() } }
 
     /// 被新句「顶上去」的上一句。只保留一层 —— 再往上翻就成了历史记录,
     /// 而看剧时需要的只是「刚才那句我还能再看一眼」。
-    @Published var previousSource = "" { didSet { overlay.contentDidChange() } }
+    @Published var previousSource = "" { didSet { pushOverlayContent() } }
     /// 当前译文是否为"投机"结果(尚未定稿)。
     ///
     /// 三阶字幕的第二阶:volatile 片段先给一份灰色译文,定稿后再换成实色。
     /// 只标记状态,不改文本 —— 视图据此决定用灰还是用实色。
     @Published var targetIsProvisional = false {
         didSet {
-            overlay.contentDidChange()
+            pushOverlayContent()
             // 2026-12-27 第二版（老句上移）：「完整文字上屏」的时刻。老句上移后要在正上方保持到
             // 「读完所需时间 − 已完整显示多久」满足再淡出；灰色占位不算完整文字（占位期间为 0）。
             if targetIsProvisional {
@@ -142,7 +154,7 @@ final class AppModel: ObservableObject {
     var recordQueue: [PendingRecord] = []
     var drainingRecords = false
 
-    @Published var previousTarget = "" { didSet { overlay.contentDidChange() } }
+    @Published var previousTarget = "" { didSet { pushOverlayContent() } }
     var previousTargetIsProvisional = false
     /// 浮层读上一句（老块）的灰色状态：老句上移后补翻回来变白 → 原地换色（syncOldWithModel）。
     var previousProvisionalForOverlay: Bool { previousTargetIsProvisional }
@@ -153,7 +165,7 @@ final class AppModel: ObservableObject {
     @Published var overlayOn: Bool = (UserDefaults.standard.object(forKey: "overlayOn") as? Bool) ?? true {
         didSet {
             UserDefaults.standard.set(overlayOn, forKey: "overlayOn")
-            overlayOn ? overlay.show(model: self) : overlay.hide()
+            overlayOn ? showOverlay() : overlay.hide()
         }
     }
 
@@ -528,6 +540,25 @@ final class AppModel: ObservableObject {
         previewSample.map { $0.previousSource } ?? previousSource
     }
 
+    // MARK: 浮层快照推送（阶段 2：浮层不再反向读 AppModel，改由这里显式推）
+
+    /// 把浮层要显示的内容（文本 / 临时态 / 积压透明度）推给浮层。
+    /// 旧实现是这些属性的 didSet 里调 `overlay.contentDidChange()`、浮层在 reconcile 时自己回来读；
+    /// 现在统一拼成 `OverlayContent` 推过去（浮层侧按 Equatable 去重）。
+    func pushOverlayContent() {
+        overlay.apply(OverlayContent(target: displayTarget,
+                                     source: displaySource,
+                                     targetIsProvisional: targetIsProvisional,
+                                     backlogAlpha: backlogAlpha))
+    }
+
+    /// 显示浮层：先把当前内容与样式推齐再显示（等价旧 `overlay.show(model: self)` 里浮层自己读模型）。
+    func showOverlay() {
+        pushOverlayContent()
+        overlay.applyStyle(styleStore.style)
+        overlay.show()
+    }
+
     /// 已提交的历史
     /// 界面用的最近记录。
     ///
@@ -664,7 +695,7 @@ final class AppModel: ObservableObject {
     /// 队列里还有多少句没上屏(不含屏上那句)
     @Published private(set) var pendingCount = 0
     /// 积压超过阈值时整体降低不透明度,提示"字幕在追赶"
-    @Published private(set) var backlogAlpha: Double = 1 { didSet { overlay.contentDidChange() } }
+    @Published private(set) var backlogAlpha: Double = 1 { didSet { pushOverlayContent() } }
     static let backlogThreshold = 3
     static let backlogAlphaValue = 0.75
     /// 队首译文等多久就先用原文顶上,避免为了保序把画面憋住。
@@ -1118,7 +1149,7 @@ final class AppModel: ObservableObject {
             status = "监听中 · \(tap.format?.description ?? "")"
             startEndpoint()
             // 字幕浮层跟着采集一起出现,用户不需要再去设置里点一次
-            if overlayOn { overlay.show(model: self) }
+            if overlayOn { showOverlay() }
         } catch {
             errorText = "系统音频采集失败:\(error)"
             permissionHint = true
@@ -1303,12 +1334,15 @@ final class AppModel: ObservableObject {
             target: zhTarget ? "这是第二句。" : "This is the second sentence.",
             previousSource: zhSource ? "这是第一句。" : "This is the first sentence.",
             previousTarget: zhTarget ? "这是第一句。" : "This is the first sentence.")
-        if !overlay.isVisible { overlay.show(model: self) }
-        overlay.styleDidChange()
+        pushOverlayContent()
+        if !overlay.isVisible { showOverlay() }
+        overlay.applyStyle(styleStore.style)
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            self?.previewSample = nil
-            self?.overlay.styleDidChange()
+            guard let self else { return }
+            self.previewSample = nil
+            self.pushOverlayContent()
+            self.overlay.applyStyle(self.styleStore.style)
         }
     }
 
@@ -1904,7 +1938,7 @@ final class AppModel: ObservableObject {
         // 浮层冻结当前块为老块快照，等新句出现时：新块原地 0→1 淡入、老块原地 1→0 淡出，同时同长。
         // shownFor 仍按原样传（交叉淡化只拿它记探针日志）。不改变原有状态机。
         let shownFor = fullShownAt > 0 ? max(0, now() - fullShownAt) : 0
-        overlay.blockWillBeReplaced(shownFor: shownFor)
+        overlay.beginReplaceBlock(shownFor: shownFor)
         // 上一句要离开屏幕了:先把它记进历史。
         //
         // 真实音频下 `isSettled` 极少,定稿提交几乎不发生 —— 如果只在上移时换屏而不记账,

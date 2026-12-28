@@ -13,7 +13,7 @@ import Foundation
 //   · 翻译请求真要打 llama-server 前（LocalLLMTranslator.onTranslationStart）立刻取消在途复核（翻译永远优先）；
 //   · 只要翻译没走 Transformer（fallback_only / auto_fallback 已切兜底 / 模拟延迟 RTCAP_SIM_TRANSFORMER_MS>0）
 //     或总开关 / 二级开关（processReviewEnabled）关掉 → 整层不触发；
-//   · 只写 AppModel 的 currentTarget / previousTarget / cues / SubtitleLog，不碰识别、翻译、切句、hold 计时。
+//   · 只写主模型的 currentTarget / previousTarget / cues / SubtitleLog，不碰识别、翻译、切句、hold 计时。
 //
 // 数值口径（方案 §14 默认值；要调整只改这里的 static let，并同步方案文档）：
 //   · 疑点句触发规则：规则曾不通过/被修过；含数字；长句（≥32 字符或 ≥12 词）；含专名；每 5 句抽 1 句。
@@ -62,7 +62,7 @@ final class ProcessReviewer {
         }
     }
 
-    // MARK: 依赖闭包（AppModel.installProcessReviewerWiring 注入；探针可临时替换）
+    // MARK: 依赖闭包（主模型 installProcessReviewerWiring 注入；探针可临时替换）
 
     var canRun: () -> Bool = { false }
     var isTranslatorBusy: () -> Bool = { false }

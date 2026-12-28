@@ -50,8 +50,8 @@ extension AppModel {
             st.position.offsetY = 0.4
             styleStore.style = st
             if !overlayOn { overlayOn = true }
-            if !overlay.isVisible { overlay.show(model: self) }
-            overlay.styleDidChange()
+            if !overlay.isVisible { showOverlay() }
+            overlay.applyStyle(styleStore.style)
             try? await Task.sleep(nanoseconds: 300_000_000)
 
             // 0) 旧配置兼容：缺 oldFadeDuration → 默认 0.80；越界 → 夹到 2.00；label=交叉淡化
@@ -180,7 +180,7 @@ extension AppModel {
             st.position.offsetY = 0.3
             styleStore.style = st
             if !overlayOn { overlayOn = true }
-            if !overlay.isVisible { overlay.show(model: self) }
+            if !overlay.isVisible { showOverlay() }
             clickThrough = false          // 用户的设置：要拖字幕 → 鼠标穿透关
             currentSource = "Mouse probe: click on the block to drag it."
             currentTarget = "鼠标探针：只有字幕块接收鼠标，画布空白处照常穿透。"

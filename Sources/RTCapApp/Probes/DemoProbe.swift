@@ -10,7 +10,7 @@ extension AppModel {
         // 和正式采集同一条规则:关着「字幕」就不该冒出浮层。
         // 原先这里无条件 show,于是「字幕关着、Demo 一跑浮层又出现」——
         // 验收时表现为开关像没生效(调试通道也不该有自己的规矩)。
-        if overlayOn { overlay.show(model: self) }
+        if overlayOn { showOverlay() }
         let samples: [(String, String)] = [
             ("I'll be there in five minutes.", "我五分钟后到。"),
             ("The thing about this plan is that nobody actually read it before they signed it.",

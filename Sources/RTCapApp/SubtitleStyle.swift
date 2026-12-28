@@ -709,6 +709,15 @@ final class StyleStore: ObservableObject {
         save()
     }
 
+    /// 浮层拖拽改位置：只改偏移，走正常 didSet 链路（落盘防抖 + 通知浮层重排）。
+    /// 阶段 2：浮层不再反向持有 styleStore，拖拽经宿主回调走到这里。
+    func setOffset(x: Double, y: Double) {
+        var s = style
+        s.position.offsetX = x
+        s.position.offsetY = y
+        style = s
+    }
+
     func addPreset(named name: String) {
         presets.append(StylePreset(name: name, style: style))
         save()

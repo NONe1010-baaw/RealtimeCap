@@ -179,7 +179,7 @@ extension AppModel {
             s.position.anchor = .topCenter
             s.position.offsetY = 0.4
             self.styleStore.style = s
-            self.overlay.styleDidChange()
+            self.overlay.applyStyle(self.styleStore.style)
             self.trace("settingstest: 样式已改 fontSize=38 opacity=0.55 anchor=topCenter")
         }
     }

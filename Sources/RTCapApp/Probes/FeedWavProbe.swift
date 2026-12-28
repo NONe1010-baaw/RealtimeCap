@@ -29,7 +29,7 @@ extension AppModel {
         isRunning = true
         status = "监听中 · 文件回放"
         startEndpoint()
-        if overlayOn { overlay.show(model: self) }
+        if overlayOn { showOverlay() }
         let t = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.feedTick() }
         }

@@ -301,8 +301,8 @@ extension AppModel {
         // 探针要单独把浮层叫起来:正常流程里浮层由「开始翻译」或预览触发,
         // 只跑探针时它不会自己出现,采样就会全是 nil(第一次跑就踩了这个)。
         if !overlayOn { overlayOn = true }
-        if !overlay.isVisible { overlay.show(model: self) }
-        overlay.styleDidChange()
+        if !overlay.isVisible { showOverlay() }
+        overlay.applyStyle(styleStore.style)
 
         let path = "/tmp/rtcap-long.csv"
         try? "t,x,y,w,h,cur,prev\n".write(toFile: path, atomically: true, encoding: .utf8)

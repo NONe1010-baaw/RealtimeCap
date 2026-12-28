@@ -8,12 +8,12 @@ import Foundation
 /// `~/Library/Application Support/RealtimeCap/subtitle-history.txt`,
 /// 语义与会话一致:运行期可读、正常退出即删、下次启动先清(异常退出的兜底)。
 ///
-/// 内存里只留最近若干条给界面显示(`AppModel.maxCuesInMemory`),
+/// 内存里只留最近若干条给界面显示(主模型 `maxCuesInMemory`),
 /// 全量流水走这里。写盘放在串行队列,不占主线程。
 ///
 /// 2026-12-27(P0 落盘历史一致):每条流水有一个**行号**(`append` 的返回值,从 0 开始,会话内不变)。
 /// 以前回填/补翻只改内存 `cues` 和屏幕,磁盘那行永远停在「原文当译文」——
-/// 现在 `AppModel` 的 `Cue` 记住自己的行号,改译文时同步调 `updateTarget(row:target:)`;
+/// 现在 主模型的 `Cue` 记住自己的行号,改译文时同步调 `updateTarget(row:target:)`;
 /// 碎句被改写合并时用 `replaceRow(row:source:target:)` 整行替换。行号不变、顺序不乱。
 final class SubtitleLog {
 

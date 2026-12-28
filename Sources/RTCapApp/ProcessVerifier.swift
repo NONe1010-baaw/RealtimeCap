@@ -12,7 +12,7 @@ import Combine
 // 纯文本规则，开销 < 几十 ms。
 //
 // 约束：
-//  · 总开关 `processVerificationEnabled`（UserDefaults，默认 true）。关掉 = AppModel 完全不调用本文件，
+//  · 总开关 `processVerificationEnabled`（UserDefaults，默认 true）。关掉 = 主模型完全不调用本文件，
 //    行为与改造前逐字一致（方便回归）。
 //  · 不改 RTCore；不改变既有 hold / 端点语义（端点只是「没标点刚过阈值时多等一小段」，超长强切照旧只标记）。
 //  · 每次修正都写日志（前缀 `procverify:`）并在设置「验证」页的「最近修正」里显示（最多 10 条）。
@@ -171,7 +171,7 @@ enum ProcessVerifier {
     /// 端点：没标点刚过静音阈值（2.2s）时多等这么久（0.4–0.8s 区间，默认 0.6s）
     static let endpointSilence = 2.2
     static let endpointWaitExtra = 0.6
-    /// 端点：单句最长 14s（与 AppModel.maxCueAge 一致）
+    /// 端点：单句最长 14s（与主模型 maxCueAge 一致）
     static let maxCueAge = 14.0
     /// 递进译文长度比（译文/原文）：低于 0.15 或高于 4.0 视为长度失调
     static let progressiveMinLengthRatio = 0.15
@@ -277,7 +277,7 @@ enum ProcessVerifier {
 
     /// 验：非空、非照抄原文、目标语言正确、时间/数字没丢（中文目标）、无明显漏译、无重复。
     /// 修：返回 `fixed` / `reject` 说明原因；真正的修复（重试 → 兜底机翻 → 取最好结果 / 原文+降级）
-    /// 由 AppModel 的 `processVerifiedFinal` 执行。
+    /// 由主模型的 `processVerifiedFinal` 执行。
     static func verifyFinalTranslation(source: String, translation: String, targetLocale: String) -> ProcessVerdict {
         let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let t = translation.trimmingCharacters(in: .whitespacesAndNewlines)
