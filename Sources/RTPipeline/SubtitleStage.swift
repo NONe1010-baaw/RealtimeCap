@@ -22,6 +22,8 @@ public final class SubtitleStage: ObservableObject {
     public let settings: SettingsStore
     public let styleStore: StyleStore
     public let overlay: OverlayRendering
+    /// 可注入时钟（单测用假时钟；生产默认走 RuntimeClock）。
+    public var clock: Clock = RuntimeClockSource()
 
     /// 清屏 / 停留到期时顺带复位别的对象：
     /// onResetQueueIDs → 队列里的句号与 revision（原 clearOnScreen/scheduleHold 里的那几行）；
@@ -49,7 +51,7 @@ public final class SubtitleStage: ObservableObject {
             if targetIsProvisional {
                 fullShownAt = 0
             } else if oldValue {
-                fullShownAt = RuntimeClock.now()
+                fullShownAt = clock.now()
             }
         }
     }

@@ -15,6 +15,8 @@ import RTStyle
 @MainActor
 public final class EndpointSplitter {
 
+    public init() {}
+
     /// 静音多久算一句说完（2.2s：电影对白句中换气常超 1.2s）。
     public static let endpointSilence: Double = 2.2
 

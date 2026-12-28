@@ -61,6 +61,11 @@ let package = Package(
             name: "RTCapApp",
             dependencies: ["RTModel", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTProbes", "RTCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .testTarget(
+            name: "RealtimeCapTests",
+            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]
 )

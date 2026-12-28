@@ -184,11 +184,19 @@ public struct FallbackPolicy: Equatable, Sendable {
         failStreak: 2,
         recoverStreak: 3,
         trialIntervalSec: 15)
+
+    public init(thresholdMs: Double, failStreak: Int, recoverStreak: Int, trialIntervalSec: Double) {
+        self.thresholdMs = thresholdMs
+        self.failStreak = failStreak
+        self.recoverStreak = recoverStreak
+        self.trialIntervalSec = trialIntervalSec
+    }
 }
 
 // MARK: - 配置读写
 
 public struct ModelRoutingConfig: Equatable {
+    public init() {}
     public var runMode: RunMode = .autoFallback
     public var asrTransformer: ASRTransformerModel = .qwen3_0_6b
     public var asrFallback: ASRFallbackModel = .senseVoice

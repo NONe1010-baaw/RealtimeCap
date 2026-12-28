@@ -13,3 +13,9 @@ public struct OverlayContent: Equatable {
     public var targetIsProvisional: Bool = false
     public var backlogAlpha: Double = 1
 }
+
+/// 时钟端口：让状态机与单测脱离真实时间。默认实现 `RuntimeClockSource` 仍走 `RuntimeClock.now()` 的进程启动基准。
+@MainActor
+public protocol Clock: AnyObject {
+    func now() -> Double
+}

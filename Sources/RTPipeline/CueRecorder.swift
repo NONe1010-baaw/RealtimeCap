@@ -17,6 +17,8 @@ import RTStyle
 @MainActor
 public final class CueRecorder: ObservableObject {
 
+    public init() {}
+
     /// 已提交的历史
     /// 界面用的最近记录。
     ///

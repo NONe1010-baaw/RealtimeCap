@@ -22,3 +22,11 @@ public enum RuntimeClock {
 
     public static func trace(_ s: String) { Log.write(s) }
 }
+
+/// `Clock` 端口的默认实现：沿用 RuntimeClock 的进程启动基准，不改变生产行为。
+@MainActor
+public final class RuntimeClockSource: Clock {
+    public init() {}
+
+    public func now() -> Double { RuntimeClock.now() }
+}
