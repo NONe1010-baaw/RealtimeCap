@@ -26,7 +26,7 @@ extension SettingsView {
             }
 
             Section("快速开关") {
-                Toggle(isOn: $model.overlayOn) {
+                Toggle(isOn: $model.settings.overlayOn) {
                     Label("字幕", systemImage: model.overlayOn ? "text.bubble.fill" : "text.bubble")
                 }
                 .accessibilityLabel("字幕")

@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import Foundation
 import RTCore
 import SwiftUI
@@ -13,6 +14,19 @@ final class AppModel: ObservableObject {
     @MainActor static let shared = AppModel()
 
     init() {
+        // 阶段 3.1：SettingsStore 是配置的唯一读写口；这里装配它的副作用回调与 objectWillChange 接力。
+        settings.onTargetLocaleChange = { [weak self] v in self?.engine.targetLocale = v }
+        settings.onOverlayOnChange = { [weak self] on in
+            guard let self else { return }
+            on ? self.showOverlay() : self.overlay.hide()
+        }
+        settings.onClickThroughChange = { [weak self] v in self?.overlay.clickThrough = v }
+        settings.onAlwaysOnTopChange = { [weak self] v in self?.overlay.alwaysOnTop = v }
+        settings.onTranslationModeChange = { [weak self] in self?.applyTranslationMode() }
+        settings.onRoutingChange = { [weak self] in self?.applyRoutingConfig() }
+        settings.objectWillChange.sink { [weak self] in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
         // 开会话:先删旧文件再新建 —— 上次若是强杀退出,这里就是兜底清空
         SubtitleLog.shared.beginSession()
         styleStore.onStyleChange = { [weak self] in
@@ -68,39 +82,33 @@ final class AppModel: ObservableObject {
 
     @Published var isRunning = false
     @Published var status = "未启动"
-    /// 语言选择持久化,下次启动沿用
-    @Published var sourceLocale: String = UserDefaults.standard.string(forKey: "sourceLocale") ?? "en-US" {
-        didSet { UserDefaults.standard.set(sourceLocale, forKey: "sourceLocale") }
-    }
-    @Published var targetLocale: String = UserDefaults.standard.string(forKey: "targetLocale") ?? "zh-Hans" {
-        didSet {
-            UserDefaults.standard.set(targetLocale, forKey: "targetLocale")
-            if oldValue != targetLocale { engine.targetLocale = targetLocale }
-        }
-    }
+
+    // MARK: 设置门面（阶段 3.1：12 项配置已收口到 SettingsStore，这里只做转发）
+
+    /// 所有用户配置的唯一读写口（阶段 3.1 从 AppModel 搬出；视图用 `$model.settings.xxx` 绑定）
+    var settings = SettingsStore()
+    private var cancellables = Set<AnyCancellable>()
+
+    var sourceLocale: String { get { settings.sourceLocale } set { settings.sourceLocale = newValue } }
+    var targetLocale: String { get { settings.targetLocale } set { settings.targetLocale = newValue } }
+    var overlayOn: Bool { get { settings.overlayOn } set { settings.overlayOn = newValue } }
+    var clickThrough: Bool { get { settings.clickThrough } set { settings.clickThrough = newValue } }
+    var alwaysOnTop: Bool { get { settings.alwaysOnTop } set { settings.alwaysOnTop = newValue } }
+    var translationMode: TranslationMode { get { settings.translationMode } set { settings.translationMode = newValue } }
+    var runMode: RunMode { get { settings.runMode } set { settings.runMode = newValue } }
+    var asrTransformerModel: ASRTransformerModel { get { settings.asrTransformerModel } set { settings.asrTransformerModel = newValue } }
+    var asrFallbackModel: ASRFallbackModel { get { settings.asrFallbackModel } set { settings.asrFallbackModel = newValue } }
+    var mtTransformerModel: TranslateTransformerModel { get { settings.mtTransformerModel } set { settings.mtTransformerModel = newValue } }
+    var fallbackThresholdMs: Double { get { settings.fallbackThresholdMs } set { settings.fallbackThresholdMs = newValue } }
+    var autoInstallModels: Bool { get { settings.autoInstallModels } set { settings.autoInstallModels = newValue } }
 
     // MARK: 语言对（识别语言 ⇄ 翻译语言）
 
-    /// 识别侧 locale(asrLocales) → 翻译侧 locale(mtLanguages) 的互换映射。
-    /// 识别侧没有对应项的语言（ru/nl/pl/tr/uk/vi/th/id/ar，或来源是粤语）不支持互换。
-    static let asrToMTLocale: [String: String] = [
-        "en-US": "en", "en-GB": "en", "en-AU": "en",
-        "ja-JP": "ja", "ko-KR": "ko",
-        "zh-CN": "zh-Hans", "zh-TW": "zh-Hant",
-        "es-ES": "es", "fr-FR": "fr", "de-DE": "de", "it-IT": "it",
-        "pt-BR": "pt", "hi-IN": "hi"
-    ]
-    static let mtToASRLocale: [String: String] = [
-        "en": "en-US", "ja": "ja-JP", "ko": "ko-KR",
-        "zh-Hans": "zh-CN", "zh-Hant": "zh-TW",
-        "es": "es-ES", "fr": "fr-FR", "de": "de-DE", "it": "it-IT",
-        "pt": "pt-BR", "hi": "hi-IN"
-    ]
+    static let asrToMTLocale = SettingsStore.asrToMTLocale
+    static let mtToASRLocale = SettingsStore.mtToASRLocale
 
     /// 当前语言对能不能互换（两头都要在映射表里）。
-    var canSwapLanguages: Bool {
-        Self.mtToASRLocale[targetLocale] != nil && Self.asrToMTLocale[sourceLocale] != nil
-    }
+    var canSwapLanguages: Bool { settings.canSwapLanguages }
 
     /// 对调「识别语言 ⇄ 翻译语言」：两边的选择连同识别/翻译配置一起换过来。
     @discardableResult
@@ -161,14 +169,6 @@ final class AppModel: ObservableObject {
     @Published var currentAsrMs: Double = 0
     @Published var currentMtMs: Double = 0
 
-    /// 浮层是否开启。默认开:这个 App 的主体就是那块字幕。
-    @Published var overlayOn: Bool = (UserDefaults.standard.object(forKey: "overlayOn") as? Bool) ?? true {
-        didSet {
-            UserDefaults.standard.set(overlayOn, forKey: "overlayOn")
-            overlayOn ? showOverlay() : overlay.hide()
-        }
-    }
-
     /// 预览用的假字幕。调样式时不该强迫用户去放一段视频。
     /// 两句固定文案:第二句是当前句,第一句演示「保留上一句」时被顶上去的效果。
     struct PreviewSample {
@@ -179,114 +179,12 @@ final class AppModel: ObservableObject {
     }
     @Published var previewSample: PreviewSample?
 
-    /// 鼠标穿透:默认开,字幕不挡播放器控件。关闭后可拖动字幕定位。
-    @Published var clickThrough: Bool = (UserDefaults.standard.object(forKey: "clickThrough") as? Bool) ?? true {
-        didSet {
-            UserDefaults.standard.set(clickThrough, forKey: "clickThrough")
-            overlay.clickThrough = clickThrough
-        }
-    }
-    /// 强制置顶:全屏播放器层级更高,需要抬到屏保层才压得住。
-    @Published var alwaysOnTop: Bool = (UserDefaults.standard.object(forKey: "alwaysOnTop") as? Bool) ?? true {
-        didSet {
-            UserDefaults.standard.set(alwaysOnTop, forKey: "alwaysOnTop")
-            overlay.alwaysOnTop = alwaysOnTop
-        }
-    }
-
-    /// 翻译方式:本地端侧 / 在线接口。
-    ///
-    /// 从「离线模式」布尔升级而来:一个布尔只能表达"要不要联网",表达不了
-    /// "用户主动要哪一种",而这两者在界面上是并列的两个选项。
-    /// 旧值仍然读得懂:没有 `translationMode` 但 `offlineOnly` 为真 → 本地。
-    @Published var translationMode: TranslationMode = AppModel.initialTranslationMode() {
-        didSet {
-            guard oldValue != translationMode else { return }
-            UserDefaults.standard.set(translationMode.rawValue, forKey: "translationMode")
-            trace("engine: 翻译方式 -> \(translationMode.rawValue)")
-            applyTranslationMode()
-        }
-    }
-
     static func initialTranslationMode() -> TranslationMode {
-        let d = UserDefaults.standard
-        if let raw = d.string(forKey: "translationMode"),
-           let m = TranslationMode(rawValue: raw) {
-            return m
-        }
-        return d.bool(forKey: "offlineOnly") ? .local : .online
+        SettingsStore.initialTranslationMode()
     }
 
-    // MARK: 识别与翻译模型（运行模式 / 模型选择 / 自动兜底阈值）— 2026-12-27
-    //
-    // 三种运行模式是显式的一等配置（见 ModelRouting.swift），不是两个布尔开关拼出来的：
-    //   fallback_only  本地老式识别 + 兜底机翻，不加载、不调用 Transformer
-    //   transformer    识别 / 翻译都用多模态 Transformer，不自动兜底
-    //   auto_fallback  优先 Transformer；延迟连续超阈值自动切到兜底，恢复后自动切回
-    // 默认值全部来自 ModelRoutingConfig.load()（UserDefaults，可用 defaults write 改）。
-    // 旧配置照旧生效：translationMode 决定「兜底机翻」走端侧（本地）还是在线接口。
-
-    /// 运行模式（默认 auto_fallback）
-    @Published var runMode: RunMode = ModelRoutingConfig.load().runMode {
-        didSet {
-            guard oldValue != runMode else { return }
-            persistRoutingConfig()
-            trace("routing: 运行模式 -> \(runMode.rawValue)")
-            applyRoutingConfig()
-        }
-    }
-
-    /// 识别侧 Transformer 模型（transformer / auto_fallback 阶段用）
-    @Published var asrTransformerModel: ASRTransformerModel = ModelRoutingConfig.load().asrTransformer {
-        didSet {
-            guard oldValue != asrTransformerModel else { return }
-            persistRoutingConfig()
-            trace("routing: Transformer 识别模型 -> \(asrTransformerModel.rawValue)")
-            applyRoutingConfig()
-        }
-    }
-
-    /// 识别侧兜底模型（fallback_only / auto_fallback 兜底阶段用）
-    @Published var asrFallbackModel: ASRFallbackModel = ModelRoutingConfig.load().asrFallback {
-        didSet {
-            guard oldValue != asrFallbackModel else { return }
-            persistRoutingConfig()
-            trace("routing: 兜底识别模型 -> \(asrFallbackModel.rawValue)")
-            applyRoutingConfig()
-        }
-    }
-
-    /// 翻译侧 Transformer 模型（Qwen3.5 0.8B / 4B）
-    @Published var mtTransformerModel: TranslateTransformerModel = ModelRoutingConfig.load().mtTransformer {
-        didSet {
-            guard oldValue != mtTransformerModel else { return }
-            persistRoutingConfig()
-            trace("routing: Transformer 翻译模型 -> \(mtTransformerModel.rawValue)")
-            applyRoutingConfig()
-        }
-    }
-
-    /// auto_fallback 的延迟阈值（毫秒）：连续 fallbackFailStreak 次超过它 → 切兜底
-    @Published var fallbackThresholdMs: Double = ModelRoutingConfig.load().policy.thresholdMs {
-        didSet {
-            guard oldValue != fallbackThresholdMs else { return }
-            persistRoutingConfig()
-            trace("routing: 延迟阈值 -> \(Int(fallbackThresholdMs))ms")
-            applyRoutingConfig()
-        }
-    }
-
-    /// 端侧模型的自动/手动管理。
-    ///
-    /// 开(默认):启动时识别模型不在就直接向系统申请安装 —— 原来的行为。
-    /// 关:启动只检查、不联网安装,缺模型就停下并指到 设置 › 模型 的下载按钮（系统语音资产行）。
-    /// 为什么值得给它一个开关:那次安装是不可见的(系统弹框之前会有几十秒没反应),
-    /// 在计量网络下等于替用户做主花掉几百 MB。翻译语言包本来就只在点「下载」时才下,
-    /// 所以这个开关只管识别那一半 —— 文案里必须写清,否则用户会以为它也管翻译。
-    @Published var autoInstallModels: Bool =
-        (UserDefaults.standard.object(forKey: "autoInstallModels") as? Bool) ?? true {
-        didSet { UserDefaults.standard.set(autoInstallModels, forKey: "autoInstallModels") }
-    }
+    // MARK: 识别与翻译模型（运行模式 / 模型选择 / 自动兜底阈值）
+    // 默认值全部来自 ModelRoutingConfig.load()；字段与落盘已搬到 SettingsStore（阶段 3.1）。
 
     /// 让引擎的通道与当前选择对齐。
     /// 运行中也能切:引擎按「有没有 remote」分派,所以这里只需要接上或断开。
@@ -307,15 +205,7 @@ final class AppModel: ObservableObject {
 
     /// 把界面上的选择拼成配置结构（不可编辑的 failStreak / recoverStreak / trialIntervalSec
     /// 从 UserDefaults 读回来，见 ModelRoutingConfig.Keys）
-    func currentRoutingConfig() -> ModelRoutingConfig {
-        var c = ModelRoutingConfig.load()
-        c.runMode = runMode
-        c.asrTransformer = asrTransformerModel
-        c.asrFallback = asrFallbackModel
-        c.mtTransformer = mtTransformerModel
-        c.policy.thresholdMs = fallbackThresholdMs
-        return c
-    }
+    func currentRoutingConfig() -> ModelRoutingConfig { settings.currentRoutingConfig() }
 
     /// 当前生效的兜底策略（界面展示 failStreak / recoverStreak / trialIntervalSec 用）
     var routingPolicy: FallbackPolicy { currentRoutingConfig().policy }
@@ -333,10 +223,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 落盘（保留 defaults write 改过的 failStreak / recoverStreak / trialIntervalSec）
-    func persistRoutingConfig() {
-        let c = currentRoutingConfig()
-        c.save()
-    }
+    func persistRoutingConfig() { settings.persistRoutingConfig() }
 
     /// 设置变更：下发给翻译引擎；正在运行时识别侧也按新配置重建后端。
     func applyRoutingConfig() {

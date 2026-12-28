@@ -59,8 +59,8 @@ extension SettingsView {
                 // 自动宽度时不看这个比例,把它置灰,避免"调了没反应"
                 .disabled(store.style.position.autoWidth)
                 .opacity(store.style.position.autoWidth ? 0.45 : 1)
-                Toggle("鼠标穿透", isOn: $model.clickThrough)
-                Toggle("始终置于最前", isOn: $model.alwaysOnTop)
+                Toggle("鼠标穿透", isOn: $model.settings.clickThrough)
+                Toggle("始终置于最前", isOn: $model.settings.alwaysOnTop)
                 Toggle("覆盖菜单栏与 Dock", isOn: $store.style.position.includeSystemBars)
                 settingsDisclosure("位置微调", expanded: $ui.offsetsExpanded,
                                    summary: String(format: "格内水平 %.0f%% · 垂直 %.0f%%",

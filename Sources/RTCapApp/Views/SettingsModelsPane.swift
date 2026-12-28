@@ -8,7 +8,7 @@ extension SettingsView {
         let p = model.routingPolicy
         return Form {
             Section("运行模式") {
-                Picker("运行模式", selection: $model.runMode) {
+                Picker("运行模式", selection: $model.settings.runMode) {
                     ForEach(RunMode.allCases) { m in Text(m.label).tag(m) }
                 }
                 .pickerStyle(.segmented)
@@ -19,13 +19,13 @@ extension SettingsView {
 
                 // 按运行模式只显示生效的 Picker（2026-12-27 模型页改动：不生效的隐藏，不灰着占位）
                 if model.runMode != .fallbackOnly {
-                    Picker("Transformer 识别", selection: $model.asrTransformerModel) {
+                    Picker("Transformer 识别", selection: $model.settings.asrTransformerModel) {
                         ForEach(ASRTransformerModel.allCases) { m in Text(m.label).tag(m) }
                     }
                     .disabled(model.isRunning)
                 }
                 if model.runMode != .transformer {
-                    Picker("兜底识别", selection: $model.asrFallbackModel) {
+                    Picker("兜底识别", selection: $model.settings.asrFallbackModel) {
                         ForEach(ASRFallbackModel.allCases) { m in Text(m.label).tag(m) }
                     }
                     .disabled(model.isRunning)
@@ -34,7 +34,7 @@ extension SettingsView {
                     }
                 }
                 if model.runMode != .fallbackOnly {
-                    Picker("Transformer 翻译", selection: $model.mtTransformerModel) {
+                    Picker("Transformer 翻译", selection: $model.settings.mtTransformerModel) {
                         ForEach(TranslateTransformerModel.allCases) { m in Text(m.label).tag(m) }
                     }
                     .disabled(model.isRunning)
@@ -42,7 +42,7 @@ extension SettingsView {
 
                 if model.runMode == .autoFallback {
                     sliderRow("延迟阈值", valueText: "\(Int(model.fallbackThresholdMs)) ms", valueWidth: 64) {
-                        Slider(value: $model.fallbackThresholdMs, in: 300...3000, step: 100)
+                        Slider(value: $model.settings.fallbackThresholdMs, in: 300...3000, step: 100)
                     }
                     .disabled(model.isRunning)
                     Text("连续 \(p.failStreak) 次超过阈值切到兜底；兜底后每 \(Int(p.trialIntervalSec)) 秒试切一次，连续 \(p.recoverStreak) 次正常切回。")
@@ -59,7 +59,7 @@ extension SettingsView {
 
             // 2026-12-27：从「通用页 › 高级」移来的两行（翻译方式 + 兜底机翻语言包状态）
             Section("兜底机翻（从通用页移来）") {
-                Picker("翻译方式", selection: $model.translationMode) {
+                Picker("翻译方式", selection: $model.settings.translationMode) {
                     ForEach(TranslationMode.allCases) { m in Text(m.label).tag(m) }
                 }
                 .pickerStyle(.segmented)
@@ -187,7 +187,7 @@ extension SettingsView {
                 }
             })
 
-        Toggle("自动安装系统语音资产", isOn: $model.autoInstallModels)
+        Toggle("自动安装系统语音资产", isOn: $model.settings.autoInstallModels)
     }
 
     /// 「模型文件」区（本机 · 只读）：当前模式会用到的本地模型 + 合计 + 全部模型文件（折叠）+ 重新检查。

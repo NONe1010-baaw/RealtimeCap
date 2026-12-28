@@ -191,7 +191,7 @@ struct LiveTranslationView: View {
             //   字幕关 + 朗读开 = 纯听觉(不看屏幕只听)
             //   字幕关 + 朗读关 = 全关
             // 所以两个开关常驻并排,谁都不许替对方做决定。
-            Toggle(isOn: $model.overlayOn) {
+            Toggle(isOn: $model.settings.overlayOn) {
                 Label("字幕", systemImage: model.overlayOn ? "text.bubble.fill" : "text.bubble")
             }
             .toggleStyle(.button)
