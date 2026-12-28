@@ -14,6 +14,17 @@ final class AppModel: ObservableObject {
     @MainActor static let shared = AppModel()
 
     init() {
+        RuntimeClock.markStart()
+        // 阶段 3.3：CueRecorder 依赖注入
+        recorder.translator = { [weak self] text in
+            guard let self else { throw CancellationError() }
+            return try await self.engine.translate(text)
+        }
+        recorder.asrMsProvider = { [weak self] in self?.currentAsrMs ?? 0 }
+        recorder.mtMsProvider = { [weak self] in self?.currentMtMs ?? 0 }
+        recorder.checkRecent = { [weak self] s in self?.isRecentCommitted(s) ?? false }
+        recorder.noteCommit = { [weak self] s in self?.noteCommitted(s) }
+        recorder.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         // 阶段 3.1：SettingsStore 是配置的唯一读写口；这里装配它的副作用回调与 objectWillChange 接力。
         settings.onTargetLocaleChange = { [weak self] v in self?.engine.targetLocale = v }
         settings.onOverlayOnChange = { [weak self] on in
@@ -154,14 +165,6 @@ final class AppModel: ObservableObject {
     /// 屏上这句已经补翻过几次(每句最多 3 次,避免刷接口)
     var completionTries = 0
     var lastCompletionAt: Double = 0
-
-    /// 待落库的句子(串行处理,保证顺序)。
-    struct PendingRecord {
-        let text: String
-        var target: String
-    }
-    var recordQueue: [PendingRecord] = []
-    var drainingRecords = false
 
     @Published var previousTarget = "" { didSet { pushOverlayContent() } }
     var previousTargetIsProvisional = false
@@ -447,14 +450,9 @@ final class AppModel: ObservableObject {
         overlay.show()
     }
 
-    /// 已提交的历史
-    /// 界面用的最近记录。
-    ///
-    /// 全量流水写在磁盘(`SubtitleLog`),这里只留最近若干条供主窗口滚动查看 ——
-    /// 目的是把常驻内存压到常数级,不再随播放时长增长。
-    @Published var cues: [Cue] = []
-    /// 内存里保留的条数。够回看一小段即可,再多对用户没有增量价值。
-    static let maxCuesInMemory = 100
+    /// 已提交的历史（阶段 3.3 起由 CueRecorder 持有，这里门面转发）
+    var cues: [Cue] { get { recorder.cues } set { recorder.cues = newValue } }
+    static var maxCuesInMemory: Int { CueRecorder.maxCuesInMemory }
 
     @Published var errorText: String?
     @Published var modelNote = ""
@@ -467,6 +465,8 @@ final class AppModel: ObservableObject {
     let styleStore = StyleStore()
     /// 断句判定（阶段 3.2 从 AppModel 搬出）
     let splitter = EndpointSplitter()
+    /// 历史记录 / 落库队列 / 回填（阶段 3.3 从 AppModel 搬出）
+    let recorder = CueRecorder()
     let engine = TranslationEngine()
     let overlay = SubtitleOverlayController()
     let speech = SpeechOutput()
@@ -658,14 +658,8 @@ final class AppModel: ObservableObject {
         return n.hasPrefix(p) || ASRSentenceFusion.continues(current: previous, incoming: incoming)
     }
 
-    /// 改内存里某条 cue 的译文，并同步改磁盘流水的同一行（P0：落盘与内存一致，磁盘不留原文占位）。
-    func updateCueTarget(_ idx: Int, _ target: String) {
-        guard cues.indices.contains(idx), cues[idx].target != target else { return }
-        cues[idx].target = target
-        if let row = cues[idx].logRow {
-            SubtitleLog.shared.updateTarget(row: row, target: target)
-        }
-    }
+    /// 改内存里某条 cue 的译文并同步磁盘流水（阶段 3.3 起转给 CueRecorder）。
+    func updateCueTarget(_ idx: Int, _ target: String) { recorder.updateCueTarget(idx, target) }
     /// 启动流程去重:prepare 期间 isRunning 还是 false,不加这个会被重复触发
     var preparing = false
     /// 第一个音频缓冲到达的时刻。音频时间轴(识别结果里的 range)从这一刻开始算。
@@ -695,16 +689,13 @@ final class AppModel: ObservableObject {
     let clockStart = AudioClockStart()
     var audioOffset: Double {
         guard let first = clockStart.date else { return now() }
-        return first.timeIntervalSince(startedAt)
-    }
-    let startedAt = Date()
-
-    /// 运行日志。语言包下载是否真的被系统受理,只能靠这条线索判断。
-    func trace(_ s: String) {
-        TranslationEngine.writeLog(s)
+        return first.timeIntervalSince(RuntimeClock.startedAt)
     }
 
-    func now() -> Double { Date().timeIntervalSince(startedAt) }
+    /// 运行日志（阶段 3.3 起 RuntimeClock.trace 转发到 Log.write）。
+    func trace(_ s: String) { RuntimeClock.trace(s) }
+
+    func now() -> Double { RuntimeClock.now() }
 
     var latencySummary: String {
         String(format: "识别 %.0fms · 翻译 %.0fms", currentAsrMs, currentMtMs)
@@ -1219,120 +1210,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 两条文本是否"几乎同一句"。
-    ///
-    /// 真实场景:同一句话被识别两次,第二次只差一个字(水缸 / 龟缸),或末尾多了省略号。
-    /// 这种文本不相等、音频区间也可能前进,前两道闸都拦不住。
-    /// 判据:去掉标点空白后,长度比 ≥ 0.85 且编辑距离 ≤ 3。
-    func isNearDuplicate(_ a: String, _ b: String) -> Bool {
-        let x = Self.normalizedForCompare(a)
-        let y = Self.normalizedForCompare(b)
-        guard !x.isEmpty, !y.isEmpty else { return false }
-        if x == y { return true }
-        let short = min(x.count, y.count), long = max(x.count, y.count)
-        guard Double(short) / Double(long) >= 0.85 else { return false }
-        return Self.editDistance(Array(x), Array(y)) <= 3
-    }
+    // 文本比较纯函数已搬到 CueText（阶段 3.3）；保留同名转发。
+    func isNearDuplicate(_ a: String, _ b: String) -> Bool { CueText.isNearDuplicate(a, b) }
+    static func normalizedForCompare(_ s: String) -> String { CueText.normalizedForCompare(s) }
+    static func matchesSameCue(_ requested: String, _ displayed: String) -> Bool { CueText.matchesSameCue(requested, displayed) }
+    static func editDistance(_ a: [Character], _ b: [Character]) -> Int { CueText.editDistance(a, b) }
 
-    static func normalizedForCompare(_ s: String) -> String {
-        s.unicodeScalars.filter { !CharacterSet.punctuationCharacters.contains($0)
-            && !CharacterSet.whitespacesAndNewlines.contains($0) }
-            .map(String.init).joined()
-    }
-
-    /// 判断异步补翻请求和屏幕字幕是否仍属于同一句。
-    /// ASR 可能在请求返回前补上少量词或标点;仅要求字符串完全相等会漏掉这类更新。
-    static func matchesSameCue(_ requested: String, _ displayed: String) -> Bool {
-        let a = normalizedForCompare(requested)
-        let b = normalizedForCompare(displayed)
-        guard !a.isEmpty, !b.isEmpty else { return false }
-        if a == b { return true }
-        let shorter = min(a.count, b.count)
-        let longer = max(a.count, b.count)
-        // 防止短前缀误撞到紧接着的另一句。
-        return shorter >= 8 && Double(shorter) / Double(longer) >= 0.8
-            && (a.hasPrefix(b) || b.hasPrefix(a))
-    }
-
-    /// 编辑距离(带提前退出):句子几十个字,朴素实现足够。
-    static func editDistance(_ a: [Character], _ b: [Character]) -> Int {
-        if a.isEmpty { return b.count }
-        if b.isEmpty { return a.count }
-        var prev = Array(0...b.count)
-        var cur = [Int](repeating: 0, count: b.count + 1)
-        for i in 1...a.count {
-            cur[0] = i
-            for j in 1...b.count {
-                let cost = a[i-1] == b[j-1] ? 0 : 1
-                cur[j] = min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + cost)
-            }
-            swap(&prev, &cur)
-        }
-        return prev[b.count]
-    }
-
-    /// 把一句放进落库队列。
-    ///
-    /// 有完整译文 → 立即落库;译文缺失或疑似截断 → 先补翻,拿到再落库(最多等 1.5 秒)。
-    /// 队列串行,保证历史顺序与说话顺序一致。
-    func enqueueForRecord(text: String, target: String) {
-        recordQueue.append(PendingRecord(text: text, target: target))
-        guard !drainingRecords else { return }
-        drainingRecords = true
-        Task { @MainActor in
-            while !recordQueue.isEmpty {
-                var item = recordQueue[0]
-                let t = item.target.trimmingCharacters(in: .whitespacesAndNewlines)
-                let truncated = !t.isEmpty && item.text.count >= 12
-                    && Double(t.count) < Double(item.text.count) * 0.25
-                if t.isEmpty || truncated {
-                    if let translated = await translateForRecord(item.text) {
-                        item.target = translated
-                    }
-                }
-                let finalTarget = item.target.trimmingCharacters(in: .whitespacesAndNewlines)
-                recordCue(source: item.text, target: finalTarget.isEmpty ? item.text : finalTarget)
-                recordQueue.removeFirst()
-            }
-            drainingRecords = false
-        }
-    }
-
-    /// 落库专用翻译:一次完整句翻译,带 1.5 秒超时(超时返回 nil,由调用方退回原文)。
-    func translateForRecord(_ text: String) async -> String? {
-        await withTaskGroup(of: String?.self) { group in
-            group.addTask { @MainActor in
-                do {
-                    let (out, _) = try await self.engine.translate(text)
-                    let o = out.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !o.isEmpty,
-                          Self.normalizedForCompare(o) != Self.normalizedForCompare(text) else { return nil }
-                    return o
-                } catch { return nil }
-            }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-    }
-
-    /// 只负责"写一条历史":判重 + 追加 + 落盘。不碰屏幕、不朗读。
-    func recordCue(source: String, target: String) {
-        guard !source.isEmpty else { return }
-        // 判重范围：最近 3 条 + duplicateWindow 时间窗（2026-12-27 P0）
-        if isRecentCommitted(source) {
-            trace("record: 跳过重复(\(source.count) 字)")
-            return
-        }
-        noteCommitted(source)
-        let row = SubtitleLog.shared.append(source: source, target: target)
-        cues.append(Cue(source: source, target: target, isFinal: true,
-                        asrMs: currentAsrMs, mtMs: currentMtMs, sentenceID: nil, logRow: row))
-        trace("record: [\(String(source.prefix(16)))] => [\(String(target.prefix(16)))]")
+    // 落库队列 / 落库翻译 / 写历史 / 回填历史 已搬到 CueRecorder（阶段 3.3）；保留门面转发。
+    func enqueueForRecord(text: String, target: String) { recorder.enqueueForRecord(text: text, target: target) }
+    func translateForRecord(_ text: String) async -> String? { await recorder.translateForRecord(text) }
+    func recordCue(source: String, target: String) { recorder.recordCue(source: source, target: target) }
+    func backfillHistory(text: String, target: String, sentenceID: Int? = nil, revision: Int? = nil, replaceExisting: Bool = false) {
+        recorder.backfillHistory(text: text, target: target, sentenceID: sentenceID, revision: revision, replaceExisting: replaceExisting)
     }
 
     /// 屏上这句的译文是否明显不完整(中文通常 ≥ 原文的 1/3)。
@@ -1483,63 +1372,6 @@ final class AppModel: ObservableObject {
             }
         }
         return bestValue
-    }
-
-    /// 译文到达时回填历史。
-    ///
-    /// 上移那一刻译文常常还没回来(记进去的是英文原文)。等它到了就把那条补成中文,
-    /// 否则历史列表会留下一串"英文原文当译文"的记录。
-    func backfillHistory(text: String, target: String, sentenceID: Int? = nil,
-                                 revision: Int? = nil,
-                                 replaceExisting: Bool = false) {
-        guard !target.isEmpty else { return }
-        // 引擎对某些短句/口语片段会原样返回原文。那不是"译文",写进去只会让
-        // 历史里出现两行一模一样的字(用户看到的就是这个)。
-        guard Self.normalizedForCompare(target) != Self.normalizedForCompare(text) else {
-            trace("回填: 译文与原文相同(或仅标点差异),跳过")
-            return
-        }
-        if let sentenceID {
-            if let idx = cues.lastIndex(where: { $0.sentenceID == sentenceID }) {
-                if let revision, revision < cues[idx].revision {
-                    trace("回填: 丢弃旧版本 #\(sentenceID) rev=\(revision) 当前=\(cues[idx].revision)")
-                    return
-                }
-                if let revision { cues[idx].revision = revision }
-                let looksTruncated = cues[idx].target.count * 13 < Int(Double(target.count) * 10)
-                if replaceExisting || cues[idx].target == cues[idx].source
-                    || cues[idx].target.isEmpty || looksTruncated {
-                    updateCueTarget(idx, target)
-                    trace("cue: 按句号 #\(sentenceID) 回填历史 → \(String(target.prefix(24)))")
-                }
-            } else {
-                trace("回填: 句号 #\(sentenceID) 尚无历史记录,暂不按文本猜测")
-            }
-            return
-        }
-        if let idx = cues.lastIndex(where: { $0.source == text }) {
-            // 除了"退回原文/空",截断的译文也要修:中文常只有原文的 1/2~1/3,
-            // 若新译文明显更长(多出 30% 以上),说明旧的是半句,覆盖它。
-            let looksTruncated = cues[idx].target.count * 13 < Int(Double(target.count) * 10)
-            if cues[idx].target == cues[idx].source || cues[idx].target.isEmpty || looksTruncated {
-                let oldT = cues[idx].target
-                updateCueTarget(idx, target)
-                trace("cue: 回填 [\(String(oldT.prefix(10)))] → [\(String(target.prefix(10)))] 源=[\(String(text.prefix(8)))]")
-                _ = oldT; _ = (0)
-                trace("cue: 回填历史 → \(String(cues[idx].target.prefix(24)))(\(cues[idx].target.count) 字)")
-            }
-            return
-        }
-        if let idx = cues.lastIndex(where: {
-            $0.source.hasPrefix(text) || text.hasPrefix($0.source) || isNearDuplicate($0.source, text)
-        }) {
-            if cues[idx].target == cues[idx].source || cues[idx].target.isEmpty {
-                updateCueTarget(idx, target)
-                trace("cue: 回填历史(近似) → \(String(target.prefix(20)))")
-            }
-            return
-        }
-        trace("回填: 没找到 text=[\(String(text.prefix(16)))] last=[\(String(cues.last?.source.prefix(16) ?? "-"))] n=\(cues.count)")
     }
 
     /// 是否是"同一段音频被重复定稿"。
