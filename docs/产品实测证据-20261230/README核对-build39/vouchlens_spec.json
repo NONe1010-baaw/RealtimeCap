@@ -1,0 +1,22 @@
+{
+  "title": "RealtimeCap 0.2.10 README与最小验证验收",
+  "expectation": "README 所述界面截图真实可读，最小验证证据显示构建/测试/产物/文档核对完成且无夸大。",
+  "steps": "2026-12-30 在仓库根重跑 swift test、Python unittest、check-imports、verify-model-lock、rtcap --help，核对 DMG 校验和与 README 本地链接，并检查 README 引用的设置模型页、验证页、字幕浮层截图；真实端到端沿用 0.2.10 阶段四证据。",
+  "checkpoints": [
+    "证据摘要图显示 Swift 单测 272 tests / 0 failures、Python 49 tests OK、模块依赖检查 PASS 128 个 Swift 文件、模型锁 PASS 5 个模型包 / 13 条记录",
+    "证据摘要图显示 build.sh 退出码 0、版本 0.2.10 (build 39)、DMG 的 SHA-256 与 .sha256 文件一致、rtcap --help 输出 5 个参数",
+    "设置›模型截图是真实的 macOS 设置界面，能看到运行模式、识别与翻译模型、兜底机翻等设置项",
+    "设置›验证截图显示 Transformer 复核开关/模型选择与资源卡片（复核模型内存、端口、系统资源等）",
+    "overlay.png 是双语字幕浮层截图，包含大号中文译文主行与下方英文原文",
+    "主窗口历史截图显示实时中英对照字幕历史条目与底部延迟/状态栏"
+  ],
+  "evidence": [
+    {"path": "/tmp/rtcap-readme-verify/readme_verify_summary.png", "note": "本轮构建/测试/model lock/checksum/文档核对汇总"},
+    {"path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/images/settings-model.png", "note": "README 引用的 0.2.10 设置›模型截图"},
+    {"path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/images/verify.png", "note": "README 引用的 0.2.10 设置›验证截图"},
+    {"path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/images/overlay.png", "note": "README 引用的双语字幕浮层截图"},
+    {"path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/阶段四验证-build39/compact_03_main_history.png", "note": "0.2.10 阶段四真实采集主窗口历史截图"}
+  ],
+  "model": "qwen3-vl-4b",
+  "wait_seconds": 60
+}

@@ -34,12 +34,12 @@ done
 defaults delete "$DOMAIN" RTCAP_DUPPROBE 2>/dev/null
 
 say "== 探针输出 =="
-grep -E "dupprobe: (round 1 |round 10|换句后|done)|跳过重复定稿" "$LOG" | sed 's/^/  /'
+grep -E "dupprobe: (round 1 |round 10|换句后|done)|同句重复定稿原位更新|跳过重复定稿" "$LOG" | sed 's/^/  /'
 
 say ""
 say "== 断言 =="
-COMMITS=$(grep -c "cue: 我们原本以为" "$LOG")
-SKIPS=$(grep -cE "跳过重复定稿|重复定稿但有了译文" "$LOG")
+COMMITS=$(grep -c "cue: We thought" "$LOG")
+SKIPS=$(grep -cE "同句重复定稿原位更新|跳过重复定稿|重复定稿但有了译文" "$LOG")
 FINAL=$(grep "dupprobe: done" "$LOG" | sed 's/.*cues=//; s/ .*//' | tr -d ' ')
 AT10=$(grep "dupprobe: round 10" "$LOG" | sed 's/.*cues=//; s/ .*//' | tr -d ' ')
 AFTER=$(grep "dupprobe: 换句后" "$LOG" | sed 's/.*cues=//; s/ .*//' | tr -d ' ')

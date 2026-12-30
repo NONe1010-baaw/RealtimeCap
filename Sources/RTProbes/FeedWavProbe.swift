@@ -34,6 +34,9 @@ extension ProbeHost {
         clockStart.mark()
         trace("feedwav: 开始喂 \(path) [\(src.sampleRate)Hz \(src.channelCount)ch → 48k 2ch 交错]")
         isRunning = true
+        // 文件回放探针模拟正式采集的“监听中”生命周期：与 beginCapture 正常路径一致置 live，
+        // 否则主窗口空态会误显示“开始播放后点按「开始」”，测试路径与产品路径分叉。
+        pipeline.stage.displayState = .live
         status = "监听中 · 文件回放"
         startEndpoint()
         if overlayOn { showOverlay() }

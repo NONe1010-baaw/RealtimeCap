@@ -32,7 +32,9 @@ final class SubtitleStageTests: XCTestCase {
         }
     }
 
-    func testDisplayPrefersLiveTextAndFallsBackToPreview() {
+    // 原弱契约测试把「实时源文 + 预览译文」混排当成期望；现改为显式预览模式的强不变量：
+    // 预览激活时所有 display* 字段只能来自预览快照，live 更新只在后台累积，退出预览后一次性恢复最新 live。
+    func testPreviewModeIsExclusiveAndNeverMixesWithLive() {
         let f = Fixture()
         defer { f.cleanup() }
         let stage = f.stage
@@ -40,27 +42,45 @@ final class SubtitleStageTests: XCTestCase {
         XCTAssertEqual(stage.displayTarget, "")
         XCTAssertEqual(stage.displaySource, "")
 
+        stage.currentSource = "live source"
+        stage.currentTarget = "实时译文"
+        stage.previousSource = "prev live source"
+        stage.previousTarget = "实时上一句"
         stage.previewSample = PreviewSample(
             source: "preview source", target: "预览译文",
             previousSource: "preview prev source", previousTarget: "预览上一句")
+        XCTAssertTrue(stage.isPreviewing)
         XCTAssertEqual(stage.displayTarget, "预览译文")
         XCTAssertEqual(stage.displaySource, "preview source")
         XCTAssertEqual(stage.displayPreviousTarget, "预览上一句")
         XCTAssertEqual(stage.displayPreviousSource, "preview prev source")
+        // 浮层快照同样只含预览内容，不能出现 live/预览混排。
+        XCTAssertEqual(f.overlay.contents.last?.source, "preview source")
+        XCTAssertEqual(f.overlay.contents.last?.target, "预览译文")
+        XCTAssertEqual(f.overlay.contents.last?.previousSource, "preview prev source")
+        XCTAssertEqual(f.overlay.contents.last?.previousTarget, "预览上一句")
 
-        // 实时文本优先；空的那一行仍走预览
-        stage.currentSource = "live source"
-        XCTAssertEqual(stage.displaySource, "live source")
+        // 预览期间 live 继续更新：展示仍完全属于预览，live 不泄漏到任何一行。
+        stage.currentSource = "new live source"
+        stage.currentTarget = "新实时译文"
+        stage.previousSource = "new prev live"
+        stage.previousTarget = "新实时上一句"
+        XCTAssertEqual(stage.displaySource, "preview source")
         XCTAssertEqual(stage.displayTarget, "预览译文")
-        stage.currentTarget = "实时译文"
-        XCTAssertEqual(stage.displayTarget, "实时译文")
+        XCTAssertEqual(stage.displayPreviousSource, "preview prev source")
+        XCTAssertEqual(stage.displayPreviousTarget, "预览上一句")
+        XCTAssertEqual(f.overlay.contents.last?.source, "preview source")
+        XCTAssertEqual(f.overlay.contents.last?.target, "预览译文")
 
-        // 清掉预览后，上一句回到真实字段
-        stage.previousSource = "prev source"
-        stage.previousTarget = "上一句译文"
+        // 退出预览后回到最新的 live（不是预览前的旧 live）。
         stage.previewSample = nil
-        XCTAssertEqual(stage.displayPreviousSource, "prev source")
-        XCTAssertEqual(stage.displayPreviousTarget, "上一句译文")
+        XCTAssertFalse(stage.isPreviewing)
+        XCTAssertEqual(stage.displaySource, "new live source")
+        XCTAssertEqual(stage.displayTarget, "新实时译文")
+        XCTAssertEqual(stage.displayPreviousSource, "new prev live")
+        XCTAssertEqual(stage.displayPreviousTarget, "新实时上一句")
+        XCTAssertEqual(f.overlay.contents.last?.source, "new live source")
+        XCTAssertEqual(f.overlay.contents.last?.target, "新实时译文")
     }
 
     func testPushOverlayContentOnFieldChangesAndBacklogAlpha() {

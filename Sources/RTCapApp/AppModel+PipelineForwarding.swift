@@ -13,6 +13,7 @@ import RTVerify
 import RTPipeline
 import RTUI
 import RTProbes
+import RTModels
 
 // MARK: - AppModel 门面转发（阶段 3：各流水线对象 / 协调器的一行式转发）
 //
@@ -33,6 +34,9 @@ extension AppModel {
     var errorText: String? { get { pipeline.session.errorText } set { pipeline.session.errorText = newValue } }
     var modelNote: String { get { pipeline.session.modelNote } set { pipeline.session.modelNote = newValue } }
     var permissionHint: Bool { get { pipeline.session.permissionHint } set { pipeline.session.permissionHint = newValue } }
+    var inputSilentWarning: String? { pipeline.session.inputSilentWarning }
+    var inputLevel: Float { pipeline.session.inputLevel }
+    var awaitingAuthorization: Bool { pipeline.session.awaitingAuthorization }
     var asrIssue: String? { get { pipeline.session.asrIssue } set { pipeline.session.asrIssue = newValue } }
     var asrDNSBroken: Bool { get { pipeline.session.asrDNSBroken } set { pipeline.session.asrDNSBroken = newValue } }
     var preparing: Bool { get { pipeline.session.preparing } set { pipeline.session.preparing = newValue } }
@@ -52,7 +56,17 @@ extension AppModel {
     var clockStart: AudioClockStart { pipeline.session.clockStart }
     var audioOffset: Double { pipeline.session.audioOffset }
 
-    func start() { pipeline.session.start() }
+    func start() {
+        // 缺模型时先拦在启动前并说明去哪里装，不静默换模型或改运行模式。
+        pipeline.session.asrIssue = nil
+        if let issue = preStartModelIssue() {
+            pipeline.session.status = "尚未就绪"
+            pipeline.session.errorText = nil
+            pipeline.session.asrIssue = issue
+            return
+        }
+        pipeline.session.start()
+    }
     func stop(reason: String = "未标注") { pipeline.session.stop(reason: reason) }
     func pause() { pipeline.session.pause() }
     func resume() { pipeline.session.resume() }
@@ -78,6 +92,8 @@ extension AppModel {
 
     var currentSource: String { get { pipeline.stage.currentSource } set { pipeline.stage.currentSource = newValue } }
     var currentTarget: String { get { pipeline.stage.currentTarget } set { pipeline.stage.currentTarget = newValue } }
+    var currentTargetState: TargetState { pipeline.stage.currentTargetState }
+    var displayState: StageDisplayState { pipeline.stage.displayState }
     var currentOrigin: CaptureSourceTag? { get { pipeline.stage.currentOrigin } set { pipeline.stage.currentOrigin = newValue } }
     var previousOrigin: CaptureSourceTag? { get { pipeline.stage.previousOrigin } set { pipeline.stage.previousOrigin = newValue } }
     var laneCaptions: [CaptureSourceTag: LaneCaption] { pipeline.stage.laneCaptions }
@@ -91,6 +107,8 @@ extension AppModel {
     var previousProvisionalForOverlay: Bool { pipeline.stage.previousProvisionalForOverlay }
     var currentAsrMs: Double { get { pipeline.stage.currentAsrMs } set { pipeline.stage.currentAsrMs = newValue } }
     var currentMtMs: Double { get { pipeline.stage.currentMtMs } set { pipeline.stage.currentMtMs = newValue } }
+    var lastFinalAsrMs: Double { pipeline.stage.lastFinalAsrMs }
+    var lastFinalMtMs: Double { pipeline.stage.lastFinalMtMs }
     var previewSample: PreviewSample? { get { pipeline.stage.previewSample } set { pipeline.stage.previewSample = newValue } }
     var currentCommitted: Bool { get { pipeline.stage.currentCommitted } set { pipeline.stage.currentCommitted = newValue } }
     var fullShownAt: Double { get { pipeline.stage.fullShownAt } set { pipeline.stage.fullShownAt = newValue } }
@@ -213,6 +231,7 @@ extension AppModel {
     var processReviewer: ProcessReviewer { pipeline.gate.processReviewer }
     var reviewScheduledKeys: Set<String> { get { pipeline.gate.reviewScheduledKeys } set { pipeline.gate.reviewScheduledKeys = newValue } }
     var reviewIndexCounter: Int { get { pipeline.gate.reviewIndexCounter } set { pipeline.gate.reviewIndexCounter = newValue } }
+    func resetReviewBudgetForProbe() { pipeline.gate.reviewBudget.reset() }
     var procProgRejectLogged: Set<String> { get { pipeline.gate.procProgRejectLogged } set { pipeline.gate.procProgRejectLogged = newValue } }
 
     func applyProcessRecognition(_ text: String) -> String? { pipeline.gate.applyProcessRecognition(text) }
@@ -298,7 +317,20 @@ extension AppModel {
 
     func trace(_ s: String) { RuntimeClock.trace(s) }
     func now() -> Double { RuntimeClock.now() }
-    var latencySummary: String {
-        String(format: "识别 %.0fms · 翻译 %.0fms", currentAsrMs, currentMtMs)
+    var latencySummary: String { pipeline.stage.latencySummaryText }
+}
+
+
+@MainActor
+extension AppModel {
+    var sessionStartedAt: Date { pipeline.session.sessionStartedAt }
+    var menuBarStatusSymbol: String {
+        if errorText != nil { return "exclamationmark.triangle.fill" }
+        // 运行中一律实心气泡；暂停用 pause.circle；错误优先警示三角（文档：菜单栏图标跟随状态）。
+        if isRunning {
+            if isPaused { return "pause.circle" }
+            return "captions.bubble.fill"
+        }
+        return "captions.bubble"
     }
 }

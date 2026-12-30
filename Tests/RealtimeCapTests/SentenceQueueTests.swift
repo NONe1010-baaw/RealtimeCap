@@ -290,7 +290,7 @@ final class SentenceQueueTests: XCTestCase {
         XCTAssertEqual(stage.backlogAlpha, 1, accuracy: 1e-9)
     }
 
-    func testTimeoutUsesSourcePlaceholderInTransformerMode() {
+    func testTimeoutUsesPendingPlaceholderNotSourceInTransformerMode() {
         let f = Fixture()
         defer { f.cleanup() }
         let q = f.queue
@@ -307,7 +307,8 @@ final class SentenceQueueTests: XCTestCase {
         XCTAssertEqual(q.currentSourceRevision, 1)
         XCTAssertEqual(q.currentTargetRevision, 0)
         XCTAssertEqual(stage.currentSource, "Timeout sentence.")
-        XCTAssertEqual(stage.currentTarget, "Timeout sentence.")
+        XCTAssertEqual(stage.currentTarget, "", "R2-2/R2-3：译文位不得用原文占位")
+        XCTAssertEqual(stage.currentTargetState, .pending)
         XCTAssertTrue(stage.targetIsProvisional)
         XCTAssertFalse(stage.currentCommitted)
         XCTAssertEqual(stage.fullShownAt, 0)
@@ -329,12 +330,13 @@ final class SentenceQueueTests: XCTestCase {
         XCTAssertEqual(q.pending.count, 1)
         XCTAssertEqual(stage.currentSource, "")
 
-        // 兜底也失败：落回原文占位
+        // 兜底也失败：进入待翻译态，原文不得占据译文位
         q.pending[0].machineFallback = .failed
         q.advanceQueue()
         XCTAssertTrue(q.pending.isEmpty)
         XCTAssertEqual(stage.currentSource, "Fallback sentence.")
-        XCTAssertEqual(stage.currentTarget, "Fallback sentence.")
+        XCTAssertEqual(stage.currentTarget, "")
+        XCTAssertEqual(stage.currentTargetState, .pending)
         XCTAssertTrue(stage.targetIsProvisional)
         XCTAssertEqual(q.currentTargetRevision, 0)
     }
@@ -367,7 +369,8 @@ final class SentenceQueueTests: XCTestCase {
         q.pending[0].settledAt = RuntimeClock.now() - SentenceQueue.queueTranslateTimeout - 1
         q.advanceQueue()
         XCTAssertTrue(stage.targetIsProvisional)
-        XCTAssertEqual(stage.currentTarget, "Late translation.")
+        XCTAssertEqual(stage.currentTarget, "")
+        XCTAssertEqual(stage.currentTargetState, .pending)
         XCTAssertEqual(stage.fullShownAt, 0)
 
         // 译文迟到：原地补到当前句

@@ -13,16 +13,7 @@ MODE="${1:---quick}"
 QUICK=(verify-lines verify-hold verify-dup verify-queue verify-position verify-logfile)
 FULL=()
 for f in verify-*.sh; do
-  name="${f%.sh}"
-  case "$name" in
-    verify-model-remove) ;;   # 模型删除入口已撤,该脚本保留但不作为门禁
-    # 以下两个脚本断言的是"旧实现"的行为,语义已变,暂不作为门禁(见 docs/change-checklist.md):
-    #   loop —— 依赖"跨句 8 秒近似合并",该合并已停用(会误杀真句子),改由 repeat 的同段音频判据覆盖
-    #   near —— 同上,近似合并只在"同段音频"内生效,探针不构造 rangeEnd
-    # transition 已于 2026-12-27 重写为「字幕块交叉淡化」验收(独立副本 + 逐帧日志 + screencapture 截帧),重新进门禁
-    verify-loop|verify-near) ;;
-    *) FULL+=("$name") ;;
-  esac
+  FULL+=("${f%.sh}")
 done
 
 if [ "$MODE" = "--full" ]; then
@@ -42,8 +33,44 @@ if ! ./scripts/check-imports.sh; then
 fi
 echo
 
+echo "-- 模型锁结构校验（总纲 §2 发布锁定清单） --"
+if python3 scripts/verify-model-lock.py --no-local; then
+  echo "  [PASS] models.lock.json 结构校验"
+else
+  echo "  [FAIL] models.lock.json 结构校验失败"
+  exit 1
+fi
+echo
+
+echo "-- 提示词资源校验（总纲 §5 资源化/版本化） --"
+if python3 - <<'PYCHK'
+import json, re, sys
+from pathlib import Path
+root = Path("Resources/prompts")
+src = Path("Sources/RTTranslation/PromptLibrary.swift").read_text()
+m = re.search(r'version\s*=\s*"([^"]+)"', src)
+if not m:
+    print("  [FAIL] PromptLibrary.version 缺失"); sys.exit(1)
+ver = m.group(1)
+params = json.loads((root / f"params-{ver}.json").read_text())
+assert params.get("version") == ver, "params version mismatch"
+required = ["translate-zh", "translate-strict-zh", "translate-zh-other", "translate-other",
+            "translate-strict-other", "review-zh", "review-other"]
+for base in required:
+    f = root / f"{base}-{ver}.txt"
+    assert f.is_file() and f.read_text().strip(), f"缺少/空模板 {f}"
+print(f"  [PASS] 提示词版本 {ver}：{len(required)} 个模板 + params 一致")
+PYCHK
+then
+  :
+else
+  echo "  [FAIL] 提示词资源校验失败"
+  exit 1
+fi
+echo
+
 echo "-- ASR 断句/静音门控 Python 单测 --"
-if ( cd "$(dirname "$0")" && PYTHONPATH=Resources python3 -m unittest Tests/Python/test_asr_sentence_cutter.py Tests/Python/test_repeat_utterance.py > /tmp/preflight-python.log 2>&1 ); then
+if ( cd "$(dirname "$0")" && PYTHONPATH=Resources python3 -m unittest Tests/Python/test_asr_sentence_cutter.py Tests/Python/test_repeat_utterance.py Tests/Python/test_hv34_rate_and_hallucination.py Tests/Python/test_root_cause_bridge.py > /tmp/preflight-python.log 2>&1 ); then
   echo "  [PASS] $(grep -E 'Ran [0-9]+ tests' /tmp/preflight-python.log | tail -1)"
 else
   echo "  [FAIL] Python 单测失败，见 /tmp/preflight-python.log"

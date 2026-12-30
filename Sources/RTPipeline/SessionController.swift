@@ -47,6 +47,12 @@ public final class SessionController: ObservableObject {
     @Published public var errorText: String?
     @Published public var modelNote = ""
     @Published public var permissionHint = false
+    /// P2-6：连续 8s 未检测到有效输入/ASR 输出时的可见提示（主窗口横幅显示）。
+    @Published public var inputSilentWarning: String?
+    /// P2-6：最近音频回调的归一化输入电平 0…1（可选电平条）。
+    @Published public var inputLevel: Float = 0
+    /// P2-6：采集启动等待系统授权/首次 mic 授权时，界面显示“等待系统授权…”。
+    @Published public var awaitingAuthorization = false
     /// 语音模型缺失时的说明;非 nil 即表示识别这一关过不去
     @Published public var asrIssue: String?
     @Published public var asrDNSBroken = false
@@ -95,12 +101,23 @@ public final class SessionController: ObservableObject {
     /// 可注入时钟/活动（单测用；生产默认走真实 capture + 桥）
     public var watchdogClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     public var watchdogActivityProvider: (() -> (buffers: Int, lastVoiceUptime: TimeInterval)?)?
+    public var watchdogLevelProvider: (() -> Float)?
     /// 可注入：桥进程意外退出后的自动重启动作（单测用；生产默认走 restartRecognitionBridge）
     public var bridgeAutoRestartAction: ((CaptureSourceTag?, String) -> Void)?
+    /// P2-6：麦克风授权检查/请求可注入（单测用；生产走系统 API）。
+    public var micAuthorizationStatusProvider: () -> AVAuthorizationStatus = { MicrophoneCapture.authorizationStatus() }
+    public var micAccessRequester: () async -> Bool = { await MicrophoneCapture.requestAccess() }
+    /// P2-6：连续无有效声音/ASR 输出的阈值（秒；交接文档拍板 8s）。
+    public static let inputSilentThreshold: Double = 8.0
+    public static let inputSilentWarningText = "未检测到声音 · 请确认播放器未暂停/静音，或系统音频权限已开启"
     private var lastASROutputUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var lastAudibleUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var inputTrackingActive = false
     private var lastWatchdogBuffers = 0
     private var lastWatchdogBuffersAt: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var bridgeAutoRestartAt: [String: TimeInterval] = [:]
+    /// 每个进程首次启动时，系统音频 tap 授权可能弹窗/阻塞；首次先显示“等待系统授权…”，成功后置 true。
+    private var systemAudioPermissionConfirmed = false
 
     public init(settings: SettingsStore, engine: TranslationEngine, modelAsset: ModelAssetService,
                 speechLight: TTSActivityLight? = nil) {
@@ -155,6 +172,10 @@ public final class SessionController: ObservableObject {
     public func resetASRWatchdog() {
         let now = watchdogClock()
         lastASROutputUptime = now
+        lastAudibleUptime = now
+        inputTrackingActive = false
+        inputSilentWarning = nil
+        inputLevel = 0
         asrWatchdogStage = 0
         lastWatchdogBuffers = 0
         lastWatchdogBuffersAt = now
@@ -164,11 +185,23 @@ public final class SessionController: ObservableObject {
     public func noteASROutput() {
         let now = watchdogClock()
         lastASROutputUptime = now
+        lastAudibleUptime = now
+        if inputSilentWarning != nil {
+            inputSilentWarning = nil
+            Log.write("watchdog: 识别恢复输出 → 清除未检测到声音提示")
+        }
         if asrWatchdogStage != 0 {
             Log.write("watchdog: 识别恢复输出（监控告警结束）")
             asrWatchdogStage = 0
             asrWatchdogLastAction = "recovered"
         }
+    }
+
+    /// 识别链路是否正在产出/解码（1.2s 内有原始 ASR 输出）。
+    /// 复核等后台推理据此让路，避免和 ASR/翻译抢统一内存与 GPU。
+    public var isSpeechActive: Bool {
+        guard isRunning, !isPaused else { return false }
+        return watchdogClock() - lastASROutputUptime < 1.2
     }
 
     /// 0.25s 巡检一次（EndpointSplitter tick 调用）：B-1.2 纯监控/告警观测器。
@@ -178,13 +211,63 @@ public final class SessionController: ObservableObject {
     public func tickASRWatchdog() {
         let now = watchdogClock()
         let activity: (buffers: Int, lastVoiceUptime: TimeInterval)?
+        let level: Float
         if let provider = watchdogActivityProvider {
-            activity = provider()
+            let act = provider()
+            activity = act
+            if let levelProvider = watchdogLevelProvider {
+                level = levelProvider()
+            } else {
+                let recent = (act?.lastVoiceUptime ?? 0) > 0 && now - (act?.lastVoiceUptime ?? 0) <= 3.0
+                level = recent ? 0.5 : 0
+            }
         } else {
-            guard isRunning, !isPaused, capture.active else { return }
-            let snap = capture.audioActivitySnapshot()
-            activity = (snap.systemBuffers + snap.micBuffers, snap.lastVoiceUptime)
+            let feedActive = feedTimer != nil
+            guard isRunning, !isPaused, capture.active || feedActive else {
+                if inputSilentWarning != nil || inputTrackingActive || inputLevel > 0 {
+                    inputSilentWarning = nil
+                    inputTrackingActive = false
+                    inputLevel = 0
+                }
+                return
+            }
+            if capture.active {
+                let snap = capture.audioActivitySnapshot()
+                activity = (snap.systemBuffers + snap.micBuffers, snap.lastVoiceUptime)
+                level = snap.inputLevel
+            } else {
+                // RTCAP_FEEDWAV 文件回放：没有采集缓冲统计，仍按 8s 静默规则提示。
+                activity = (0, -1)
+                level = 0
+            }
         }
+
+        // P2-6：运行中连续 8s 无有效人声/ASR 输出 → 可见“未检测到声音”提示；恢复声音/输出后 1 个 tick 内清除。
+        if isRunning && !isPaused {
+            if !inputTrackingActive {
+                inputTrackingActive = true
+                lastAudibleUptime = now
+            }
+            if let activity, activity.lastVoiceUptime > 0, now - activity.lastVoiceUptime <= 3.0 {
+                lastAudibleUptime = max(lastAudibleUptime, activity.lastVoiceUptime)
+            }
+            inputLevel = max(0, min(1, level))
+            let silentFor = now - lastAudibleUptime
+            if silentFor >= Self.inputSilentThreshold {
+                if inputSilentWarning == nil {
+                    inputSilentWarning = Self.inputSilentWarningText
+                    Log.write("watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示")
+                }
+            } else if inputSilentWarning != nil {
+                inputSilentWarning = nil
+                Log.write("watchdog: 检测到输入恢复 → 清除未检测到声音提示")
+            }
+        } else if inputSilentWarning != nil || inputTrackingActive || inputLevel > 0 {
+            inputSilentWarning = nil
+            inputTrackingActive = false
+            inputLevel = 0
+        }
+
         guard let activity, activity.buffers > 0 else { return }
         if activity.buffers != lastWatchdogBuffers {
             lastWatchdogBuffers = activity.buffers
@@ -508,13 +591,18 @@ public final class SessionController: ObservableObject {
         preparing = true
         errorText = nil
         permissionHint = false
+        awaitingAuthorization = false
+        inputSilentWarning = nil
+        inputLevel = 0
         status = "正在准备…"
+        // P0-1：每次开始监听都是一次新的话语会话（识别桥 epoch/seq/音频区间会从头计数）。
+        coordinator?.beginNewListeningSession()
         stage.clearOnScreen()
-        dispatcher.lastTranslated = ""
+        stage.resetLatencyMetrics()
+        dispatcher.resetForStart()
         speech.spokenText = ""
         stage.cueStartedAt = RuntimeClock.now()
         speech.output.stop()
-        dispatcher.previewCache.removeAll()
 
         Task {
             if let msg = await preflightCapturePermissions() {
@@ -532,11 +620,14 @@ public final class SessionController: ObservableObject {
     /// 启动前检查外部采集权限：拒绝/受限时在加载模型前就停住，不静默只用内部。
     private func preflightCapturePermissions() async -> String? {
         guard settings.captureMicOn else { return nil }
-        switch MicrophoneCapture.authorizationStatus() {
+        switch micAuthorizationStatusProvider() {
         case .authorized:
             return nil
         case .notDetermined:
-            let ok = await MicrophoneCapture.requestAccess()
+            awaitingAuthorization = true
+            status = "等待系统授权…"
+            let ok = await micAccessRequester()
+            awaitingAuthorization = false
             return ok ? nil : MicrophoneCapture.MicError.permissionDenied.description
         case .denied, .restricted:
             return MicrophoneCapture.MicError.permissionDenied.description
@@ -761,17 +852,31 @@ public final class SessionController: ObservableObject {
                 return
             }
         }
+        // P2-6：首次启动系统音频采集时，macOS 的 tap 授权/弹窗可能让启动等待；
+        // 先让界面显示“等待系统授权…”，避免看起来像卡死。
+        let needsSystemAuthHint = settings.captureSystemOn && !systemAudioPermissionConfirmed
+        if needsSystemAuthHint {
+            awaitingAuthorization = true
+            status = "等待系统授权…"
+            // 让 SwiftUI 先把状态渲染出来，再进入可能阻塞的 tap.start()。
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        defer { awaitingAuthorization = false }
         clockStart.reset()
         do {
             let started = try await capture.start(at: Date())
             guard started else {
+                status = "准备失败"
                 coordinator?.finishSeparateLanes()
                 return
             }
+            if settings.captureSystemOn { systemAudioPermissionConfirmed = true }
             sessionStartedAt = Date()
             lastMeetingFolder = capture.lastMeetingFolder
             isRunning = true
             isPaused = false
+            stage.displayState = .live
             resetASRWatchdog()
             settings.captureLocked = true
             status = "监听中 · \(capture.collectionLabel)"
@@ -784,6 +889,7 @@ public final class SessionController: ObservableObject {
             coordinator?.finishSeparateLanes()
             let msg = friendlyCaptureError(error)
             errorText = msg
+            if settings.captureSystemOn { systemAudioPermissionConfirmed = false }
             if case MicrophoneCapture.MicError.permissionDenied = error { permissionHint = true }
             if case MicrophoneCapture.MicError.noInputDevice = error { permissionHint = true }
             status = "采集失败"
@@ -803,6 +909,7 @@ public final class SessionController: ObservableObject {
     public func pause() {
         guard isRunning, !isPaused, capture.active else { return }
         isPaused = true
+        stage.displayState = .paused
         settings.captureLocked = false
         coordinator?.commitCurrent(final: true, announce: false,
                                    leaveOnScreen: false, performScreenTransition: false)
@@ -814,6 +921,9 @@ public final class SessionController: ObservableObject {
         coordinator?.commitAllLanes(final: true, keepDisplay: true)
         capture.pause(at: Date())
         status = "已暂停"
+        inputSilentWarning = nil
+        inputLevel = 0
+        inputTrackingActive = false
         Log.write("pause: 暂停（原因：主窗口按钮）")
     }
 
@@ -836,6 +946,7 @@ public final class SessionController: ObservableObject {
                 let ok = try await capture.resume(at: Date(), startedAt: self.sessionStartedAt)
                 guard ok else { self.status = "已暂停"; return }
                 self.isPaused = false
+                self.stage.displayState = .live
                 self.resetASRWatchdog()
                 self.settings.captureLocked = true
                 self.lastMeetingFolder = self.capture.lastMeetingFolder
@@ -924,6 +1035,7 @@ public final class SessionController: ObservableObject {
         queue.refreshBacklog()
         // 停止后不该还留着一句「上一句」—— 下次启动时它会以为刚说过话。
         stage.clearOnScreen()
+        stage.resetLatencyMetrics()
         speech.output.stop()
         speech.spokenText = ""
         isRunning = false

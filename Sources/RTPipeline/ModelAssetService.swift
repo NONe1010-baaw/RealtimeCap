@@ -3,6 +3,7 @@ import Foundation
 import RTCore
 import Translation
 import RTModel
+import RTModels
 import RTASR
 import RTTranslation
 import RTVerify

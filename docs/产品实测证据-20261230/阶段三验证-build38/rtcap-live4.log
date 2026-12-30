@@ -1,0 +1,188 @@
+[13:39:01] app launched
+[13:39:01] engine: routing: runMode=auto_fallback mtModel=qwen3.5-0.8b thresholdMs=1800 failStreak=3 recoverStreak=3 trialIntervalSec=15
+[13:39:02] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[13:39:02] menu: 应用菜单 = ["关于实时翻译阶段三验证", "---", "设置…", "---", "隐藏实时翻译阶段三验证", "隐藏其他", "全部显示", "---", "退出实时翻译阶段三验证"]
+[13:39:02] engine: watch: isReady -> ready
+[13:39:02] engine: 预热完成 33ms(out=好的)
+[13:39:02] engine: Transformer 预热 93ms
+[13:39:04] remote: probe failed 在线翻译需先确认：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）
+[13:39:04] fallback: 兜底机翻通道未就绪（继续用 Transformer；触发兜底时译文会失败并报错）
+[13:39:04] mt: probe ok qwen3.5-0.8b 424ms
+[13:39:04] asr: prepare begin plan=transformer/qwen3-asr-0.6b locale=en-US
+[13:39:04] asr: 本地识别就绪 Qwen3-ASR 0.6B 加载 379ms
+[13:39:04] feedwav: 开始喂 /tmp/rtcap-stage3-verify/stage3_ui_ted.wav [16000.0Hz 1ch → 48k 2ch 交错]
+[13:39:05] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[13:39:08] 渐进: 应用预览译文(4 字, 行 8 字)
+[13:39:09] 渐进: 同句 revision 更新,保留已有译文
+[13:39:09] 渐进: 应用预览译文(5 字, 行 18 字)
+[13:39:10] sentence-final: key=epoch1000000#seq1 rev=1 audio=[3200,5600] boundary=punctuation_stable
+[13:39:10] queue: 入队 #1 len=18 pending=1
+[13:39:11] queue: #1 译文就绪 pending=1 state=verified degraded=0
+[13:39:11] lat: #1 定稿→上屏 17ms translated=1 pending=0 degraded=0
+[13:39:11] cue: 提交 src=[I teach ] raw=[我教化学。] dst=[我教化学。] suppressed=false prov=false
+[13:39:11] cue: I teach chemistry. => 我教化学。 | asr=319ms mt=99ms
+[13:39:11] history-mark: #1 原文=[I teach chemistry.] 来源=- 行=- 指纹=b638b6bf04b5 keySeq=1
+[13:39:11] cue: 历史行 #0 final=1 draft=0 mark=1
+[13:39:11] speech=: 定稿补念 5 字(整句 5,已念 0)
+[13:39:11] hold: 停留 2.23s mode=auto chars=5
+[13:39:11] 补翻: 100ms 18 字 → 5 字 state=verified status=translated
+[13:39:11] llm: llama-server 已拉起 port=8090 pid=64171 model=qwen3.5-4b-official
+[13:39:13] hold: 顶上去 prev=我教化学。
+[13:39:13] 渐进: 应用预览译文(3 字, 行 10 字)
+[13:39:13] 渐进: 同句 revision 更新,保留已有译文
+[13:39:13] 渐进: 应用预览译文(6 字, 行 23 字)
+[13:39:14] speech+: 接念 6 字,已念 6/6
+[13:39:14] 渐进: 同句 revision 更新,保留已有译文
+[13:39:14] 渐进: 同句 revision 更新,保留已有译文
+[13:39:15] 渐进: 应用预览译文(10 字, 行 37 字)
+[13:39:15] speech: 译文改写,从已念的 6 字处直接续读
+[13:39:15] 渐进: 同句 revision 更新,保留已有译文
+[13:39:16] 渐进: 同句 revision 更新,保留已有译文
+[13:39:17] sentence-final: key=epoch1000000#seq2 rev=5 audio=[7800,11600] boundary=punctuation_stable
+[13:39:17] queue: 入队 #2 len=51 pending=1
+[13:39:18] procverify: Transformer 复核 · 通过 #1（3122ms）
+[13:39:18] queue: #2 译文就绪 pending=1 state=verified degraded=0
+[13:39:18] lat: #2 定稿→上屏 849ms translated=1 pending=0 degraded=0
+[13:39:18] cue: 提交 src=[More tha] raw=[除了爆炸，化学无] dst=[除了爆炸，化学无] suppressed=false prov=false
+[13:39:18] cue: More than just explosions, c => 除了爆炸，化学无处不在。 | asr=828ms mt=825ms
+[13:39:18] history-mark: #2 原文=[More than just explosion] 来源=- 行=- 指纹=98f36b59951b keySeq=2
+[13:39:18] cue: 历史行 #1 final=1 draft=0 mark=2
+[13:39:18] speech=: 定稿补念 6 字(整句 12,已念 6)
+[13:39:18] hold: 停留 3.10s mode=auto chars=12
+[13:39:18] 补翻: 825ms 51 字 → 12 字 state=verified status=translated
+[13:39:18] procverify: Transformer 复核 · 通过 #2（347ms）
+[13:39:18] hold: 顶上去 prev=除了爆炸，化学无处不在。
+[13:39:19] 渐进: 应用预览译文(4 字, 行 12 字)
+[13:39:19] 渐进: 同句 revision 更新,保留已有译文
+[13:39:19] 渐进: 应用预览译文(6 字, 行 20 字)
+[13:39:19] speech+: 接念 6 字,已念 6/6
+[13:39:19] 渐进: 同句 revision 更新,保留已有译文
+[13:39:21] sentence-final: key=epoch1000000#seq3 rev=2 audio=[13400,15800] boundary=punctuation_stable
+[13:39:21] queue: 入队 #3 len=24 pending=1
+[13:39:21] queue: #3 译文就绪 pending=1 state=verified degraded=0
+[13:39:21] lat: #3 定稿→上屏 477ms translated=1 pending=0 degraded=0
+[13:39:21] cue: 提交 src=[Some peo] raw=[有些人点头说“是] dst=[有些人点头说“是] suppressed=false prov=false
+[13:39:21] cue: Some people nodding yes. => 有些人点头说“是”。 | asr=310ms mt=449ms
+[13:39:21] history-mark: #3 原文=[Some people nodding yes.] 来源=- 行=- 指纹=0724dde5e77b keySeq=3
+[13:39:21] cue: 历史行 #2 final=1 draft=0 mark=3
+[13:39:21] speech=: 定稿补念 4 字(整句 10,已念 6)
+[13:39:21] hold: 停留 2.85s mode=auto chars=10
+[13:39:21] 补翻: 450ms 24 字 → 10 字 state=verified status=translated
+[13:39:22] hold: 停留 2.85s mode=auto chars=10
+[13:39:22] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（10→10 字）→ 已原位换字
+[13:39:22] procverify: Transformer 复核 · 已采纳修正 #3（10→10 字，642ms）→ 已原位换字
+[13:39:22] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[13:39:23] hold: 顶上去 prev=有些人点头表示同意。
+[13:39:24] 渐进: 应用预览译文(6 字, 行 18 字)
+[13:39:24] speech+: 接念 6 字,已念 6/6
+[13:39:24] 渐进: 同句 revision 更新,保留已有译文
+[13:39:24] 渐进: 应用预览译文(14 字, 行 31 字)
+[13:39:24] speech: 译文改写,从已念的 6 字处直接续读
+[13:39:24] speech+: 接念 8 字,已念 14/14
+[13:39:25] 渐进: 同句 revision 更新,保留已有译文
+[13:39:25] 渐进: 同句 revision 更新,保留已有译文
+[13:39:26] 渐进: 应用预览译文(16 字, 行 47 字)
+[13:39:26] speech: 译文改写,从已念的 14 字处直接续读
+[13:39:26] 渐进: 同句 revision 更新,保留已有译文
+[13:39:27] 渐进: 同句 revision 更新,保留已有译文
+[13:39:28] 渐进: 同句 revision 更新,保留已有译文
+[13:39:28] 渐进: 同句 revision 更新,保留已有译文
+[13:39:29] 渐进: 同句 revision 更新,保留已有译文
+[13:39:30] 渐进: 同句 revision 更新,保留已有译文
+[13:39:30] 渐进: 同句 revision 更新,保留已有译文
+[13:39:31] 渐进: 同句 revision 更新,保留已有译文
+[13:39:32] 渐进: 同句 revision 更新,保留已有译文
+[13:39:33] 渐进: 同句 revision 更新,保留已有译文
+[13:39:34] sentence-final: key=epoch1000001#seq4 rev=14 audio=[600,11800] boundary=punctuation_stable
+[13:39:34] queue: 入队 #4 len=138 pending=1
+[13:39:35] queue: #4 译文就绪 pending=1 state=verified degraded=0
+[13:39:35] lat: #4 定稿→上屏 680ms translated=1 pending=0 degraded=0
+[13:39:35] cue: 提交 src=[If we pl] raw=[如果我们把这些技] dst=[如果我们把这些技] suppressed=false prov=false
+[13:39:35] cue: If we place these technologi => 如果我们把这些技术放在学生提问之前，将把我们的最大工具— | asr=432ms mt=635ms
+[13:39:35] history-mark: #4 原文=[If we place these techno] 来源=- 行=- 指纹=8fab8d41629c keySeq=4
+[13:39:35] cue: 历史行 #3 final=1 draft=0 mark=4
+[13:39:35] speech=: 定稿补念 29 字(整句 43,已念 14)
+[13:39:35] hold: 停留 6.97s mode=auto chars=43
+[13:39:35] 补翻: 636ms 138 字 → 43 字 state=verified status=translated
+[13:39:36] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[13:39:36] hold: 停留 6.85s mode=auto chars=42
+[13:39:36] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（43→42 字）→ 已原位换字
+[13:39:36] procverify: Transformer 复核 · 已采纳修正 #4（43→42 字，1275ms）→ 已原位换字
+[13:39:42] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[13:39:43] hold: 到期,清掉当前句
+[13:39:45] watchdog: 识别恢复输出 → 清除未检测到声音提示
+[13:39:46] 渐进: 应用预览译文(6 字, 行 12 字)
+[13:39:46] speech+: 接念 6 字,已念 6/6
+[13:39:46] 渐进: 同句 revision 更新,保留已有译文
+[13:39:46] 渐进: 同句 revision 更新,保留已有译文
+[13:39:47] 渐进: 应用预览译文(10 字, 行 27 字)
+[13:39:47] speech: 译文改写,从已念的 6 字处直接续读
+[13:39:47] 渐进: 同句 revision 更新,保留已有译文
+[13:39:47] 渐进: 应用预览译文(11 字, 行 39 字)
+[13:39:47] speech: 译文改写,从已念的 6 字处直接续读
+[13:39:47] 渐进: 同句 revision 更新,保留已有译文
+[13:39:48] 渐进: 同句 revision 更新,保留已有译文
+[13:39:49] 渐进: 同句 revision 更新,保留已有译文
+[13:39:49] 渐进: 同句 revision 更新,保留已有译文
+[13:39:51] sentence-final: key=epoch1000002#seq5 rev=7 audio=[9600,15000] boundary=punctuation_stable
+[13:39:51] queue: 入队 #5 len=75 pending=1
+[13:39:51] queue: #5 译文就绪 pending=1 state=verified degraded=0
+[13:39:51] lat: #5 定稿→上屏 582ms translated=1 pending=0 degraded=0
+[13:39:51] cue: 提交 src=[What fas] raw=[更让我着迷的是麦] dst=[更让我着迷的是麦] suppressed=false prov=false
+[13:39:51] cue: What fascinated me more is t => 更让我着迷的是麦迪的求知欲让她达到了一个新的高度。 | asr=502ms mt=564ms
+[13:39:51] history-mark: #5 原文=[What fascinated me more ] 来源=- 行=- 指纹=2f771358d6dc keySeq=5
+[13:39:51] cue: 历史行 #4 final=1 draft=0 mark=5
+[13:39:52] speech=: 定稿补念 19 字(整句 25,已念 6)
+[13:39:52] hold: 停留 4.72s mode=auto chars=25
+[13:39:52] 补翻: 564ms 75 字 → 25 字 state=verified status=translated
+[13:39:52] hold: 顶上去 prev=更让我着迷的是麦迪的求知欲让她达到了一个
+[13:39:53] procverify: Transformer 复核 · 通过 #5（970ms）
+[13:39:53] translate: 合并预览请求 #6 rev=2（保留 1 在途 + 1 排队，不取消在途）
+[13:39:53] 渐进: 应用预览译文(5 字, 行 24 字)
+[13:39:53] 渐进: 应用预览译文(11 字, 行 24 字)
+[13:39:53] speech+: 接念 11 字,已念 11/11
+[13:39:53] 渐进: 同句 revision 更新,保留已有译文
+[13:39:54] 渐进: 同句 revision 更新,保留已有译文
+[13:39:54] 渐进: 应用预览译文(26 字, 行 36 字)
+[13:39:54] speech: 译文改写,从已念的 11 字处直接续读
+[13:39:54] speech+: 接念 15 字,已念 26/26
+[13:39:54] 渐进: 同句 revision 更新,保留已有译文
+[13:39:54] 渐进: 同句 revision 更新,保留已有译文
+[13:39:57] sentence-final: key=epoch1000002#seq6 rev=5 audio=[16200,21200] boundary=punctuation_stable
+[13:39:57] queue: 入队 #6 len=55 pending=1
+[13:39:58] queue: #6 译文就绪 pending=1 state=verified degraded=0
+[13:39:58] lat: #6 定稿→上屏 638ms translated=1 pending=0 degraded=0
+[13:39:58] cue: 提交 src=[If you l] raw=[如果你把那个烧杯] dst=[如果你把那个烧杯] suppressed=false prov=false
+[13:39:58] cue: If you look inside that beak => 如果你把那个烧杯往里面看，可能会看到一炷香。 | asr=440ms mt=618ms
+[13:39:58] history-mark: #6 原文=[If you look inside that ] 来源=- 行=- 指纹=ff81643cf95c keySeq=6
+[13:39:58] cue: 历史行 #5 final=1 draft=0 mark=6
+[13:39:58] speech=: 定稿补念 0 字(整句 22,已念 26)
+[13:39:58] hold: 停留 4.35s mode=auto chars=22
+[13:39:58] 补翻: 618ms 55 字 → 22 字 state=verified status=translated
+[13:39:58] procverify: Transformer 复核 · 通过 #6（763ms）
+[13:39:59] hold: 顶上去 prev=如果你把那个烧杯往里面看，可能会看到一炷
+[13:39:59] translate: 合并预览请求 #7 rev=2（保留 1 在途 + 1 排队，不取消在途）
+[13:39:59] 渐进: 应用预览译文(4 字, 行 16 字)
+[13:39:59] 渐进: 应用预览译文(6 字, 行 16 字)
+[13:39:59] speech+: 接念 6 字,已念 6/6
+[13:40:00] 渐进: 同句 revision 更新,保留已有译文
+[13:40:00] 渐进: 应用预览译文(10 字, 行 27 字)
+[13:40:00] speech: 译文改写,从已念的 6 字处直接续读
+[13:40:01] 渐进: 同句 revision 更新,保留已有译文
+[13:40:01] 渐进: 同句 revision 更新,保留已有译文
+[13:40:04] sentence-final: key=epoch1000002#seq7 rev=4 audio=[22800,27600] boundary=punctuation_stable
+[13:40:04] queue: 入队 #7 len=39 pending=1
+[13:40:04] queue: #7 译文就绪 pending=1 state=verified degraded=0
+[13:40:04] lat: #7 定稿→上屏 563ms translated=1 pending=0 degraded=0
+[13:40:04] cue: 提交 src=[Rule num] raw=[规则第一条：好奇] dst=[规则第一条：好奇] suppressed=false prov=false
+[13:40:04] cue: Rule number one: Curiosity c => 规则第一条：好奇心排在第一位。 | asr=554ms mt=541ms
+[13:40:04] history-mark: #7 原文=[Rule number one: Curiosi] 来源=- 行=- 指纹=4175ffd4cb50 keySeq=7
+[13:40:04] cue: 历史行 #6 final=1 draft=0 mark=7
+[13:40:04] speech=: 定稿补念 9 字(整句 15,已念 6)
+[13:40:04] hold: 停留 3.48s mode=auto chars=15
+[13:40:04] 补翻: 541ms 39 字 → 15 字 state=verified status=translated
+[13:40:05] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[13:40:05] procverify: Transformer 复核 · 通过 #7（750ms）
+[13:40:08] hold: 到期,清掉当前句
+[13:40:12] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[13:40:12] feedwav: 读完

@@ -1,0 +1,5 @@
+4B 复核服务（PID 78822，端口 8090，qwen3.5-4b-official）真机采样 180 秒（1 秒/次，14:46:00–14:48:59）
+RSS 最大 3111 MB / 最小 2836 MB（ps -o rss）
+footprint 命令（14:59 采样）：Footprint 622 MB（含 Mapped File 2480 MB 的模型权重 mmap，Activity Monitor 物理占用以 footprint+RSS 评估）
+系统可用内存（free+inactive+speculative）最低 1976 MB / 最高 4219 MB
+验证页实机显示：复核模型内存 Qwen3.5 4B（官方）· 2852 MB（端口 8090，运行中）；系统资源 可用内存 2.9 / 16 GB · 电源适配器

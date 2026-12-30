@@ -82,6 +82,7 @@ def find(pred):
 a_commit = find(lambda s: s.startswith("holdprobe: A commit"))
 fixed_hold = find(lambda s: "hold: 停留 2.00s mode=fixed" in s)
 expired = find(lambda s: "hold: 到期,清掉当前句" in s)
+cleared = find(lambda s: s.startswith("holdprobe: A cleared at "))
 a_after = find(lambda s: s.startswith("holdprobe: A after3.4s"))
 b_hold = find(lambda s: "mode=auto" in s and "hold: 停留" in s)
 b2 = find(lambda s: s.startswith("holdprobe: B2 prev="))
@@ -91,11 +92,15 @@ d = find(lambda s: s.startswith("holdprobe: D keepPrev=1"))
 done = find(lambda s: s.startswith("holdprobe: done"))
 
 chk("A1 固定模式按 2.00 秒设定", bool(fixed_hold), "没看到固定 2.00s 的停留日志")
-if a_commit and expired:
+if a_commit and cleared:
+    import re as _re
+    val = float(_re.search(r'([0-9.]+)s', cleared[0][1]).group(1))
+    chk("A2 定稿后约 2 秒才清屏", 1.7 <= val <= 2.8, f"实际 {val}s")
+elif a_commit and expired:
     gap = expired[0][0] - a_commit[0][0]
     chk("A2 定稿后约 2 秒才清屏", 1.7 <= gap <= 2.8, f"实际 {gap}s")
 else:
-    chk("A2 定稿后约 2 秒才清屏", False, "缺 commit 或到期日志")
+    chk("A2 定稿后约 2 秒才清屏", False, "缺 commit 或清屏耗时日志")
 chk("A3 3.4 秒后当前句已清空", any("target=0" in s for _, s in a_after),
     str([s for _, s in a_after]))
 chk("A4 自动模式按时长估算而非 2 秒", any(float(re.search(r'停留 ([\d.]+)s', s).group(1)) >= 5.0

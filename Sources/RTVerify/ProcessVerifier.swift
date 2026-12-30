@@ -119,6 +119,30 @@ public final class ProcessVerificationLog: ObservableObject {
         reviewModelChoice == .qwen3_4b && !LocalLLMTranslator.hasReviewBigModel
     }
 
+    /// 复核模型选择变化回调（流水线重新下发引擎 + 模型管理刷新默认标记）。
+    public var onReviewPreferenceChange: (() -> Void)?
+
+    /// 模型策略（2026-12-29）：复核阶段独立选择，默认官方模型；官方/无审查均可选，互不绑定。
+    @Published public var reviewPreference: ReviewModelPreference {
+        didSet {
+            guard oldValue != reviewPreference else { return }
+            reviewPreference.save()
+            Log.write("procverify: 复核模型 → \(reviewPreference.label)")
+            LocalLLMTranslator.shutdownReviewServer(reason: "复核模型变更")
+            onReviewPreferenceChange?()
+        }
+    }
+
+    /// 解析当前复核选择（只报告是否安装，不静默替换）。
+    public func reviewTarget(translationModel: TranslateTransformerModel) -> ReviewModelTarget {
+        reviewPreference.resolveTarget(translationModel: translationModel)
+    }
+
+    /// 所选复核模型未安装 → 界面明确提示安装或改选。
+    public func reviewPreferenceMissing(translationModel: TranslateTransformerModel) -> Bool {
+        !reviewTarget(translationModel: translationModel).isInstalled
+    }
+
     /// 记录事件的口径（F3：只有真正改动了文本才算「修正」；失败 / 忽略 / 丢弃 / 暂缓 / 仅提示分开计）。
     public enum RecordKind: String, Sendable {
         /// 真正改动了输出文本（去重复、拆句、定稿重译/兜底补全、复核采纳换字）
@@ -155,6 +179,12 @@ public final class ProcessVerificationLog: ObservableObject {
     @Published public private(set) var adoptedCount = 0
     /// 最近事件记录（最新在前，最多 10 条；包含非修正事件，仅排错用）
     @Published public private(set) var recent: [CorrectionRecord] = []
+    // MARK: 复核模型资源状态（设置 › 验证页显示；5s 刷新）
+    @Published public private(set) var reviewMemoryText: String = "复核模型内存：读取中…"
+    @Published public private(set) var systemResourceText: String = ""
+    @Published public private(set) var reviewResourceNote: String? = nil
+    private var resourceTimer: Timer?
+    private var resourceTranslationModel: TranslateTransformerModel = .qwen3_0_8b
 
     // MARK: B-4 统一指标埋点（领域事件；供 verify-rates 对照与日志统计）
     /// 原始 ASR 产出（识别结果条数，进入过程验证之前）
@@ -179,6 +209,14 @@ public final class ProcessVerificationLog: ObservableObject {
     @Published public private(set) var reviewRejectedCount = 0
     /// 断句器停滞/看门狗告警累计秒数
     @Published public private(set) var cutterStallSeconds: Double = 0
+    // HV-34：句子终态/准入统计（provisional 只显示不入历史；统计拒绝片段与声学语音证据）
+    @Published public private(set) var provisionalCount = 0
+    @Published public private(set) var stableFinalCount = 0
+    @Published public private(set) var rejectedRecognitionCount = 0
+    @Published public private(set) var rejectedByVoiceCount = 0
+    @Published public private(set) var voicedEvidenceCount = 0
+    @Published public private(set) var totalVoicedMs = 0
+    @Published public private(set) var lastSpeechProbability: Double = -1.0
 
     private func bumpMetric(_ keyPath: ReferenceWritableKeyPath<ProcessVerificationLog, Int>, _ n: Int = 1) {
         self[keyPath: keyPath] += max(0, n)
@@ -194,6 +232,21 @@ public final class ProcessVerificationLog: ObservableObject {
     public func recordRetranslateStrict(_ n: Int = 1) { bumpMetric(\.retranslateStrictCount, n) }
     public func recordReviewRejected(_ n: Int = 1) { bumpMetric(\.reviewRejectedCount, n) }
     public func recordCutterStall(seconds: Double) { cutterStallSeconds += max(0, seconds) }
+    public func recordProvisional(_ n: Int = 1) { bumpMetric(\.provisionalCount, n) }
+    public func recordStableFinal(_ n: Int = 1) { bumpMetric(\.stableFinalCount, n) }
+    public func recordRejectedRecognition(reason: String, voicedMs: Int? = nil, speechProbability: Double? = nil) {
+        rejectedRecognitionCount += 1
+        let voiceRejected = (voicedMs ?? -1) >= 0 && (voicedMs ?? 0) < ProcessVerifier.minFinalVoicedMs
+            || (speechProbability ?? -1) >= 0 && (speechProbability ?? 0) < ProcessVerifier.minSpeechProbability
+            || reason.contains("语音") || reason.contains("声学")
+        if voiceRejected { rejectedByVoiceCount += 1 }
+    }
+    public func recordVoiceEvidence(voicedMs: Int, speechProbability: Double) {
+        guard voicedMs >= 0 else { return }
+        voicedEvidenceCount += 1
+        totalVoicedMs += voicedMs
+        if speechProbability >= 0 { lastSpeechProbability = speechProbability }
+    }
 
     public var metricsLine: String {
         "raw_asr=\(rawASRCount) kept_asr=\(keptASRCount) admitted=\(admittedCount) shown=\(shownCount)"
@@ -202,6 +255,10 @@ public final class ProcessVerificationLog: ObservableObject {
             + " retranslate_strict=\(retranslateStrictCount) review_reviewed=\(reviewedCount)"
             + " review_adopted=\(adoptedCount) review_rejected=\(reviewRejectedCount)"
             + " cutter_stall_sec=\(String(format: "%.2f", cutterStallSeconds))"
+            + " provisional=\(provisionalCount) stable_final=\(stableFinalCount)"
+            + " rejected_recognition=\(rejectedRecognitionCount) rejected_voice=\(rejectedByVoiceCount)"
+            + " voiced_evidence=\(voicedEvidenceCount) voiced_ms_total=\(totalVoicedMs)"
+            + " speech_probability=\(String(format: "%.2f", lastSpeechProbability))"
     }
 
     /// 旧探针（非过程验证类）实例里临时挂起：不改写 `enabled`、不落盘，保证老探针断言「原流程逐字一致」。
@@ -225,6 +282,7 @@ public final class ProcessVerificationLog: ObservableObject {
             reviewEnabled = true
         }
         reviewModelChoice = ProcessReviewModelChoice.load()
+        reviewPreference = ReviewModelPreference.load()
     }
 
     /// 记一次「已校验句」。
@@ -271,6 +329,56 @@ public final class ProcessVerificationLog: ObservableObject {
             + " deferred=\(deferredCount) info=\(infoCount)"
     }
 
+    // MARK: 复核模型内存显示 + 低资源自动降级提示
+
+    /// 进入设置 › 验证页时启动 5s 资源刷新；离开页面停止。
+    public func startResourceMonitoring(translationModel: TranslateTransformerModel) {
+        resourceTranslationModel = translationModel
+        updateResourceStatus(forceRefresh: true)
+        guard resourceTimer == nil else { return }
+        let t = Timer(timeInterval: 5.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.updateResourceStatus() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        resourceTimer = t
+    }
+
+    public func stopResourceMonitoring() {
+        resourceTimer?.invalidate()
+        resourceTimer = nil
+    }
+
+    /// 刷新复核模型当前内存占用、系统可用内存/电池、以及是否因资源保护自动降为 0.8B。
+    public func updateResourceStatus(forceRefresh: Bool = false) {
+        let snap = ReviewResourcePolicy.cachedSnapshot(forceRefresh: forceRefresh)
+        let base = reviewTarget(translationModel: resourceTranslationModel)
+        let eff = ReviewResourcePolicy.effectiveTarget(base: base, translationModel: resourceTranslationModel, snapshot: snap)
+        let memMB = LocalLLMTranslator.serverMemoryMB(for: eff.target.model)
+        let modelName = eff.target.model.label
+        let port = LocalLLMTranslator.port(for: eff.target.model)
+        if memMB >= 1 {
+            reviewMemoryText = String(format: "复核模型内存：%@ · %.0f MB（端口 %d，运行中）", modelName, memMB, port)
+        } else {
+            reviewMemoryText = "复核模型内存：\(modelName) · 当前未运行（按需启动）"
+        }
+        var parts = [String(format: "可用内存 %.1f / %.0f GB", snap.availableGB, snap.totalGB)]
+        if snap.onBattery {
+            if let p = snap.batteryPercent { parts.append("电池 \(p)%") } else { parts.append("电池供电") }
+        } else {
+            parts.append("电源适配器")
+        }
+        if snap.lowPowerModeEnabled { parts.append("低电量模式") }
+        systemResourceText = parts.joined(separator: " · ")
+        if eff.didDowngrade {
+            let from = eff.downgradedFrom?.label ?? "4B"
+            reviewResourceNote = "资源保护：\(eff.downgradeReason ?? "资源不足")，已自动将 \(from) 降为 \(modelName)（回退 0.8B）"
+        } else if let u = eff.unavailableReason {
+            reviewResourceNote = "资源保护：\(u)"
+        } else {
+            reviewResourceNote = nil
+        }
+    }
+
     /// 探针用：清空统计与记录。
     public func resetForProbe() {
         checkedCount = 0
@@ -294,6 +402,13 @@ public final class ProcessVerificationLog: ObservableObject {
         retranslateStrictCount = 0
         reviewRejectedCount = 0
         cutterStallSeconds = 0
+        provisionalCount = 0
+        stableFinalCount = 0
+        rejectedRecognitionCount = 0
+        rejectedByVoiceCount = 0
+        voicedEvidenceCount = 0
+        totalVoicedMs = 0
+        lastSpeechProbability = -1.0
     }
 }
 
@@ -317,18 +432,40 @@ public enum ProcessVerifier {
     /// 递进译文长度比（译文/原文）：低于 0.15 或高于 4.0 视为长度失调
     public static let progressiveMinLengthRatio = 0.15
     public static let progressiveMaxLengthRatio = 4.0
-    /// 定稿译文长度比下限（超过 12 字原文却翻得比 12% 还短 → 疑似漏译）
-    public static let finalMinLengthRatio = 0.12
+    /// P0-1：长度比只做复核/诊断标记（suspiciousShort），不再作为 valid 否决条件
+    public static let finalSuspiciousLengthRatio = 0.3
     /// 小于这个长度的文本不做语言粗判（太短不可靠）
     public static let languageCheckMinChars = 8
+    /// HV-34：最终句有效语音时长下限（ms）与 Silero 语音概率下限
+    public static let minFinalVoicedMs = 150
+    public static let minSpeechProbability = 0.35
+    /// provisional 只做最低声学门槛（太短噪声碎片不上屏）
+    public static let minProvisionalVoicedMs = 40
 
     // MARK: 1) 识别
 
     /// 验：非空、非乱码、无重复循环、语言与当前识别语言一致。
     /// 修：重复尾段去掉；空 / 乱码 / 语言不符 → 丢弃（不进后续）。
-    public static func verifyRecognition(_ text: String, locale: String) -> ProcessVerdict {
+    public static func verifyRecognition(_ text: String, locale: String,
+                                         voicedMs: Int? = nil,
+                                         stableDecodeEvidence: Bool? = nil,
+                                         speechProbability: Double? = nil,
+                                         allowProvisional: Bool = false) -> ProcessVerdict {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty else { return ProcessVerdict(action: .reject("空文本")) }
+        guard !s.isEmpty else { return ProcessVerdict(action: .reject("空文本（无有效文字）")) }
+        // HV-34：纯标点串（"." / "。" / "..."）没有有效文字 → 拒绝，不再放行成句
+        guard hasValidText(s) else { return ProcessVerdict(action: .reject("无有效文字（纯标点串）")) }
+        // 声学/解码准入：与有效字符组合判定，绝不按词表/最少字数误杀 Yes./No. 等真实短句
+        let minVoice = allowProvisional ? minProvisionalVoicedMs : minFinalVoicedMs
+        if let v = voicedMs, v >= 0, v < minVoice {
+            return ProcessVerdict(action: .reject("有效语音不足（\(v)ms）"))
+        }
+        if let p = speechProbability, p >= 0, p < minSpeechProbability {
+            return ProcessVerdict(action: .reject("语音概率不足（\(String(format: "%.2f", p))）"))
+        }
+        if stableDecodeEvidence == false {
+            return ProcessVerdict(action: .reject("缺少稳定解码确认"))
+        }
 
         // 乱码：异常符号（非常见标点、非文字、非数字、非空白）占比过高
         let chars = Array(s)
@@ -363,11 +500,31 @@ public enum ProcessVerifier {
     ///  · 碎句（< 4 字且无句末标点）→ 暂不定稿、并到下一块；
     ///  · 先折叠重复循环，再按标点拆粘在一起的句子；
     ///  · 拆出来超过 `maxSplitSentences` 句 → 视为超长段落，只保留最后 `maxSplitSentences` 句（最新优先，不灌爆队列）。
-    public static func verifySegmentation(_ seg: String, hasTerminalPunct: Bool) -> ProcessVerdict {
-        // HV-33 B-4：句子边界唯一由桥端句子槽状态机决定。
-        // 这里只做质量观测/提示：不再延后碎句、不再按标点拆句、不再折叠重复、不再超长截尾。
+    /// 有效文本：至少含一个字母/数字/汉字；孤立标点不算句子。
+    public static func hasValidText(_ s: String) -> Bool {
+        s.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) || isHan($0) }
+    }
+
+    public static func verifySegmentation(_ seg: String, hasTerminalPunct: Bool,
+                                          voicedMs: Int? = nil,
+                                          stableDecodeEvidence: Bool? = nil,
+                                          speechProbability: Double? = nil,
+                                          allowProvisional: Bool = false) -> ProcessVerdict {
+        // HV-33/34：边界仍唯一由桥端句子槽状态机决定，这里不做边界决策；
+        // 但作为独立识别质量准入：纯标点串、有效语音不足、无稳定解码证据的片段拒绝进入历史/翻译。
         let s = seg.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return ProcessVerdict(action: .ok) }
+        guard hasValidText(s) else { return ProcessVerdict(action: .reject("无有效文字（纯标点串）")) }
+        let minVoice = allowProvisional ? minProvisionalVoicedMs : minFinalVoicedMs
+        if let v = voicedMs, v >= 0, v < minVoice {
+            return ProcessVerdict(action: .reject("有效语音不足（\(v)ms）"))
+        }
+        if let p = speechProbability, p >= 0, p < minSpeechProbability {
+            return ProcessVerdict(action: .reject("语音概率不足（\(String(format: "%.2f", p))）"))
+        }
+        if stableDecodeEvidence == false {
+            return ProcessVerdict(action: .reject("缺少稳定解码确认"))
+        }
         if !hasTerminalPunct, s.count < 4 {
             // 兼容旧调用方读取提示字段；action 固定 ok，绝不触发 deferred。
             return ProcessVerdict(action: .ok)
@@ -395,14 +552,20 @@ public enum ProcessVerifier {
         let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let d = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !d.isEmpty else { return ProcessVerdict(action: .reject("渐进译文为空")) }
-        if normalized(d) == normalized(src) { return ProcessVerdict(action: .reject("照抄原文")) }
-        if let why = languageMismatchForTarget(targetLocale: targetLocale, text: d) {
+        let sourceNeutral = TranslationText.isLanguageNeutral(src)
+        let targetNeutral = TranslationText.isLanguageNeutral(d)
+        if normalized(d) == normalized(src) {
+            if !sourceNeutral { return ProcessVerdict(action: .reject("照抄原文")) }
+            return .ok
+        }
+        if !(sourceNeutral && targetNeutral),
+           let why = TranslationText.languageViolation(source: src, target: d, targetLocale: targetLocale) {
             return ProcessVerdict(action: .reject("渐进译文\(why)"))
         }
         if src.count >= 8, containsDigit(src), !containsDigit(d) {
             return ProcessVerdict(action: .reject("数字缺失"))
         }
-        if src.count >= 8 {
+        if src.count >= 8, !sourceNeutral {
             let ratio = Double(d.count) / Double(max(1, src.count))
             if ratio < progressiveMinLengthRatio || ratio > progressiveMaxLengthRatio {
                 return ProcessVerdict(action: .reject("长度失调"))
@@ -420,20 +583,40 @@ public enum ProcessVerifier {
         let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let t = translation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return ProcessVerdict(action: .reject("译文为空")) }
-        if !src.isEmpty, normalized(t) == normalized(src) { return ProcessVerdict(action: .reject("照抄原文")) }
-        if let why = languageMismatchForTarget(targetLocale: targetLocale, text: t) {
-            return ProcessVerdict(action: .reject("译文\(why)"))
+        let sourceNeutral = TranslationText.isLanguageNeutral(src)
+        let targetNeutral = TranslationText.isLanguageNeutral(t)
+        if !src.isEmpty, normalized(t) == normalized(src) {
+            // 根因修复：纯数字/符号等语言无关文本允许保持原样；有语言内容的原文照抄才算失败。
+            if !sourceNeutral { return ProcessVerdict(action: .reject("照抄原文")) }
+            return .ok
         }
-        if targetLocale.hasPrefix("zh"), let problem = numberProblem(source: src, translation: t) {
+        if !(sourceNeutral && targetNeutral) {
+            // 统一语言契约：目标文字必须正确，且不得夹杂原文语言的词/短语（中英混排、半句英文等）。
+            if let why = TranslationText.languageViolation(source: src, target: t, targetLocale: targetLocale) {
+                return ProcessVerdict(action: .reject("译文\(why)"))
+            }
+            // 目标中文但源文是自然语言：纯数字/符号不能冒充中文译文。
+            let lower = targetLocale.lowercased()
+            if lower.hasPrefix("zh") || lower == "cmn", hanCount(t) == 0, !sourceNeutral {
+                return ProcessVerdict(action: .reject("译文语言不对（目标是中文，结果没有中文内容）"))
+            }
+        }
+        if targetLocale.hasPrefix("zh"), !(sourceNeutral && targetNeutral),
+           let problem = numberProblem(source: src, translation: t) {
             return ProcessVerdict(action: .fixed(problem))
-        }
-        if src.count >= 12, Double(t.count) < Double(src.count) * finalMinLengthRatio {
-            return ProcessVerdict(action: .reject("疑似漏译（译文过短）"))
         }
         if let (out, note) = collapseRepetition(t), normalized(out) != normalized(t) {
             return ProcessVerdict(action: .fixed("译文\(note)"), output: out)
         }
         return .ok
+    }
+
+    /// P0-1：译文长度可疑只作为诊断/复核标记，绝不否决译文或触发重复翻译。
+    public static func isSuspiciouslyShort(source: String, translation: String) -> Bool {
+        let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !t.isEmpty else { return false }
+        return s.count >= 12 && Double(t.count) < Double(s.count) * finalSuspiciousLengthRatio
     }
 
     /// 把 `LocalLLMTranslator.numberMismatch` 的说明压成「数字 3:30 漏了」这种人话。
@@ -472,22 +655,9 @@ public enum ProcessVerifier {
         s.unicodeScalars.contains { (0x30...0x39).contains($0.value) }
     }
 
-    /// 目标语言粗判：zh → 要含汉字；英语/法语/德语等拉丁语系 → 不能整段是汉字；其它语种不判。
+    /// 目标语言粗判：ui 与 ProcessVerifier 共用 TranslationText 的单一文字契约。
     public static func languageMismatchForTarget(targetLocale: String, text: String) -> String? {
-        let lower = targetLocale.lowercased()
-        let han = hanCount(text)
-        let letters = text.unicodeScalars.filter { CharacterSet.letters.contains($0) && !isHan($0) }.count
-        if lower.hasPrefix("zh") {
-            if text.count >= languageCheckMinChars, han == 0, letters >= 4 { return "语言不对（目标是中文，结果不是中文）" }
-            return nil
-        }
-        if ["en", "fr", "de", "es", "it", "pt"].contains(where: { lower == $0 || lower.hasPrefix($0 + "-") }) {
-            if text.count >= languageCheckMinChars, han > 0, Double(han) / Double(text.count) > 0.5 {
-                return "语言不对（目标是拉丁语系，结果是中文）"
-            }
-            return nil
-        }
-        return nil
+        TranslationText.languageMismatchForTarget(targetLocale: targetLocale, text: text)
     }
 
     /// 识别语言粗判：zh 识别却整段没有汉字 → 不对；en 识别却整段汉字 → 不对。

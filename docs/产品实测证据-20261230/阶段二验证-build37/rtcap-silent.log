@@ -1,0 +1,33 @@
+[11:58:52] app launched
+[11:58:52] engine: routing: runMode=auto_fallback mtModel=qwen3.5-0.8b thresholdMs=1800 failStreak=3 recoverStreak=3 trialIntervalSec=15
+[11:58:52] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[11:58:52] menu: 应用菜单 = ["关于实时翻译验证", "---", "设置…", "---", "隐藏实时翻译验证", "隐藏其他", "全部显示", "---", "退出实时翻译验证"]
+[11:58:53] engine: watch: isReady -> ready
+[11:58:53] engine: 预热完成 67ms(out=好的)
+[11:58:53] engine: Transformer 预热 79ms
+[11:58:54] remote: probe failed 在线翻译需先确认：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）
+[11:58:54] fallback: 兜底机翻通道未就绪（继续用 Transformer；触发兜底时译文会失败并报错）
+[11:58:54] mt: probe ok qwen3.5-0.8b 114ms
+[11:58:54] asr: prepare begin plan=transformer/qwen3-asr-0.6b locale=en-US
+[11:58:54] asr: 本地识别就绪 Qwen3-ASR 0.6B 加载 426ms
+[11:58:54] feedwav: 开始喂 /tmp/rtcap-stage2-verify/silence_then_speech.wav [48000.0Hz 2ch → 48k 2ch 交错]
+[11:58:54] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[11:59:03] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[11:59:05] watchdog: 识别恢复输出 → 清除未检测到声音提示
+[11:59:05] 渐进: 应用预览译文(6 字, 行 17 字)
+[11:59:05] 渐进: 同句 revision 更新,保留已有译文
+[11:59:06] 渐进: 同句 revision 更新,保留已有译文
+[11:59:06] 渐进: 应用预览译文(9 字, 行 34 字)
+[11:59:06] 渐进: 同句 revision 更新,保留已有译文
+[11:59:06] 渐进: 应用预览译文(9 字, 行 42 字)
+[11:59:07] 渐进: 同句 revision 更新,保留已有译文
+[11:59:07] 渐进: 同句 revision 更新,保留已有译文
+[11:59:08] 渐进: 同句 revision 更新,保留已有译文
+[11:59:08] 渐进: 同句 revision 更新,保留已有译文
+[11:59:09] 渐进: 同句 revision 更新,保留已有译文
+[11:59:09] 渐进: 同句 revision 更新,保留已有译文
+[11:59:10] 渐进: 同句 revision 更新,保留已有译文
+[11:59:10] 渐进: 同句 revision 更新,保留已有译文
+[11:59:11] 渐进: 同句 revision 更新,保留已有译文
+[11:59:11] 渐进: 同句 revision 更新,保留已有译文
+[11:59:11] feedwav: 读完

@@ -15,7 +15,7 @@ import RTUI
 extension ProbeHost {
     // MARK: Transformer 复核探针辅助（RTCAP_REVIEWPROBE 专用；不影响正常流程）
 
-    public func reviewProbeResetIndex() { reviewIndexCounter = 0 }
+    public func reviewProbeResetIndex() { reviewIndexCounter = 0; resetReviewBudgetForProbe() }
 
     public func reviewProbeSetCurrent(source: String, translation: String, sentenceID: Int, revision: Int) {
         currentSource = source
@@ -24,6 +24,9 @@ extension ProbeHost {
         currentSourceRevision = revision
         currentTargetRevision = revision
         targetIsProvisional = false
+        // 桩注入的是“刚完整上屏的当前句”：与真实 final 上屏一致记录 fullShownAt，
+        // 否则 2.5s 复核回改窗口会把它误判为已超时（探针应覆盖窗口内回改路径）。
+        pipeline.stage.fullShownAt = RuntimeClock.now()
     }
 
     public func reviewProbeClear() {
@@ -106,6 +109,7 @@ extension ProbeHost {
                 r.onAdopt = savedAdopt
                 r.onReject = savedReject
                 r.onGiveUp = savedGiveUp
+                r.busyWaitLimit = ProcessReviewer.requestTTL
                 pv.enabled = savedPVEnabled
                 pv.reviewEnabled = savedReviewEnabled
                 engine.probeForceTransformerInactive = false
@@ -142,7 +146,7 @@ extension ProbeHost {
             let flagged = ProcessReviewer.shouldReview(source: "Hello there.", translation: "你好。",
                                                        ruleFlagged: true, index: 1)
             let digit = ProcessReviewer.shouldReview(source: "The meeting starts at 3:30.",
-                                                     translation: "会议三点半开始。",
+                                                     translation: "会议明天下午开始。",
                                                      ruleFlagged: false, index: 1)
             let long = ProcessReviewer.shouldReview(
                 source: "we went down to the river and then we walked along the path",
@@ -178,7 +182,7 @@ extension ProbeHost {
             self.reviewProbeResetIndex()
             r.isTranslatorBusy = { false }
             r.currentTargetLocale = { "zh-Hans" }
-            r.invoke = { _, _ in ("OK", 12) }
+            r.invoke = { _, _, _ in ("OK", 12) }
             self.reviewProbeSetCurrent(source: "Hello there.", translation: "你好。", sentenceID: 800, revision: 1)
             self.scheduleTranslationReview(source: "Hello there.", translation: "你好。",
                                            sentenceID: 800, revision: 1, ruleFlagged: true)
@@ -195,7 +199,7 @@ extension ProbeHost {
             self.reviewProbeSetCurrent(source: srcB, translation: badB, sentenceID: 777, revision: 1)
             self.reviewProbeAppendCue(source: srcB, target: badB, sentenceID: 777, revision: 1)
             self.pipeline.stage.currentDegraded = true
-            r.invoke = { _, _ in (fixB, 18) }
+            r.invoke = { _, _, _ in (fixB, 18) }
             self.scheduleTranslationReview(source: srcB, translation: badB,
                                            sentenceID: 777, revision: 1, ruleFlagged: true)
             await settle()
@@ -211,7 +215,7 @@ extension ProbeHost {
             self.reviewProbeResetIndex()
             self.reviewProbeSetLane(origin: .system, source: srcB, target: badB,
                                     sentenceID: 779, revision: 1, degraded: true)
-            r.invoke = { _, _ in (fixB, 16) }
+            r.invoke = { _, _, _ in (fixB, 16) }
             self.scheduleTranslationReview(source: srcB, translation: badB,
                                            sentenceID: 779, revision: 1, ruleFlagged: true)
             await settle()
@@ -228,7 +232,7 @@ extension ProbeHost {
             let origC = "会议将会在明天下午三点正式开始。"
             let frC = "Réunion demain après-midi."
             self.reviewProbeSetCurrent(source: srcB, translation: origC, sentenceID: 778, revision: 1)
-            r.invoke = { _, _ in (frC, 15) }
+            r.invoke = { _, _, _ in (frC, 15) }
             self.scheduleTranslationReview(source: srcB, translation: origC,
                                            sentenceID: 778, revision: 1, ruleFlagged: true)
             await settle()
@@ -236,13 +240,14 @@ extension ProbeHost {
             let rejectedNote = pv.recent.first?.text ?? "-"
             log("reject targetUnchanged=\(unchanged ? 1 : 0) adopted=\(pv.adoptedCount) ignored=\(pv.ignoredCount) fixed=\(pv.fixedCount) recent=\(rejectedNote)")
 
-            // ④ 翻译忙（isTranslatorBusy 恒 true）→ 等 0.5s 空档放弃，不调模型、不动统计
+            // ④ 翻译忙（isTranslatorBusy 恒 true）→ 等到 busyWaitLimit 后放弃，不调模型、不动统计
             self.reviewProbeClear()
             pv.resetForProbe()
             self.reviewProbeResetIndex()
             let busyCalls = ReviewProbeCounter()
+            r.busyWaitLimit = 0.2
             r.isTranslatorBusy = { true }
-            r.invoke = { _, _ in busyCalls.inc(); return ("OK", 10) }
+            r.invoke = { _, _, _ in busyCalls.inc(); return ("OK", 10) }
             self.reviewProbeSetCurrent(source: srcB, translation: badB, sentenceID: 801, revision: 1)
             let reviewedBeforeBusy = pv.reviewedCount
             self.scheduleTranslationReview(source: srcB, translation: badB,
@@ -258,7 +263,7 @@ extension ProbeHost {
             pv.resetForProbe()
             self.reviewProbeResetIndex()
             self.reviewProbeSetCurrent(source: srcB, translation: badB, sentenceID: 900, revision: 1)
-            r.invoke = { _, _ in
+            r.invoke = { _, _, _ in
                 try await Task.sleep(nanoseconds: 400_000_000)
                 return (fixB, 400)
             }
@@ -272,13 +277,15 @@ extension ProbeHost {
             log("stale staleNotApplied=\(staleOK ? 1 : 0) reviewedDelta=\(pv.reviewedCount) adoptedDelta=\(pv.adoptedCount)")
 
             // ⑤b F1：新句不取消在途复核（排队复核；前一条照常采纳、后一条也复核）
+            // P1-2 预算默认每 4 句最多 1 条；本步骤专门验证排队语义，先清预算窗口。
+            self.resetReviewBudgetForProbe()
             self.reviewProbeClear()
             pv.resetForProbe()
             self.reviewProbeResetIndex()
             r.isTranslatorBusy = { false }
             r.currentTargetLocale = { "zh-Hans" }
             let queueCalls = ReviewProbeCounter()
-            r.invoke = { _, t in
+            r.invoke = { _, t, _ in
                 queueCalls.inc()
                 if t == badB {
                     try await Task.sleep(nanoseconds: 250_000_000)
@@ -291,6 +298,8 @@ extension ProbeHost {
             self.scheduleTranslationReview(source: srcB, translation: badB,
                                            sentenceID: 780, revision: 1, ruleFlagged: true)
             try? await Task.sleep(nanoseconds: 40_000_000)
+            // 清预算窗口，让第二条风险句进入 pending（本步骤只测 F1 排队，不测预算）。
+            self.resetReviewBudgetForProbe()
             self.reviewProbeSetCurrent(source: "Next sentence.", translation: "下一句。", sentenceID: 781, revision: 1)
             self.scheduleTranslationReview(source: "Next sentence.", translation: "下一句。",
                                            sentenceID: 781, revision: 1, ruleFlagged: true)
@@ -305,7 +314,7 @@ extension ProbeHost {
             self.reviewProbeResetIndex()
             let gateCalls = ReviewProbeCounter()
             r.isTranslatorBusy = { false }
-            r.invoke = { _, _ in gateCalls.inc(); return ("OK", 5) }
+            r.invoke = { _, _, _ in gateCalls.inc(); return ("OK", 5) }
             self.reviewProbeSetCurrent(source: srcB, translation: badB, sentenceID: 910, revision: 1)
 
             var mark = 0
@@ -343,9 +352,9 @@ extension ProbeHost {
             self.reviewProbeResetIndex()
             r.isTranslatorBusy = { [weak self] in self?.engine.isTranslating ?? false }
             r.modelIsSmall = { false }
-            r.invoke = { [weak self] s, t in
+            r.invoke = { [weak self] s, t, ctx in
                 guard let self else { throw LocalLLMTranslator.ReviewError.notReady("app 释放") }
-                return try await self.engine.reviewTranslation(source: s, translation: t)
+                return try await self.engine.reviewTranslation(source: s, translation: t, context: ctx)
             }
             var liveOutcome = "none"
             r.onPass = { req, ms in savedPass(req, ms); liveOutcome = "pass" }

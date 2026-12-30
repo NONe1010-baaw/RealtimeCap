@@ -7,6 +7,7 @@ import RTStyle
 import RTVerify
 import RTPipeline
 import RTTranslation
+import RTModels
 
 extension SettingsView {
     // MARK: 模型
@@ -42,9 +43,19 @@ extension SettingsView {
                 }
                 if model.runMode != .fallbackOnly {
                     Picker("Transformer 翻译", selection: $model.settings.mtTransformerModel) {
-                        ForEach(TranslateTransformerModel.allCases) { m in Text(m.label).tag(m) }
+                        ForEach(TranslateTransformerModel.allCases) { m in
+                            Text(LocalLLMTranslator.modelInstalled(m) ? m.label : "\(m.label) · 缺失").tag(m)
+                        }
                     }
                     .disabled(model.isRunning)
+                    Text("翻译模型可选官方 / 无审查，默认官方；识别仅使用官方原版。复核模型在设置 › 验证页独立选择，互不绑定。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text("取舍：轻量 0.8B 省内存、延迟最低（低配/省电）；高保真 4B 官方为 M2/16GB 看剧默认，实测短句 P90 约 424ms（比 0.8B 多约 250ms），错译明显更少。高精度包默认翻译 4B 官方，标准包仍默认 0.8B；可随时手选切换。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !LocalLLMTranslator.modelInstalled(model.settings.mtTransformerModel) {
+                        Text("所选翻译模型未安装：翻译时会明确报错，不会静默换模型。请到「模型与运行时」安装或改选。")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
                 }
 
                 if model.runMode == .autoFallback {
@@ -100,6 +111,15 @@ extension SettingsView {
                     Text("本机 · 只读")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
+                }
+            }
+            Section {
+                HStack(spacing: 10) {
+                    Button("管理模型包…") { openModelManagement() }
+                        .buttonStyle(.borderedProminent)
+                    Text("打开主工作台 › 模型管理：安装 / 导入 / 导出 / 回滚 / 卸载模型包与运行时")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
                 }
             }
         }
@@ -248,7 +268,8 @@ extension SettingsView {
             asrTransformer: model.asrTransformerModel,
             asrFallback: model.asrFallbackModel,
             mtTransformer: model.mtTransformerModel,
-            reviewModelChoice: model.processVerification.reviewModelChoice)
+            reviewModelChoice: model.processVerification.reviewModelChoice,
+            reviewPreference: model.processVerification.reviewPreference)
 
         if all.isEmpty {
             Text("正在扫描模型文件…")

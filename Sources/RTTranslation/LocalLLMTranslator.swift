@@ -28,6 +28,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         case http(Int, String)
         case empty
         case serverNotReady(String)
+        case truncated
 
         public var description: String {
             switch self {
@@ -35,6 +36,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             case .http(let code, let body): return "翻译服务返回 HTTP \(code)：\(body.prefix(120))"
             case .empty: return "翻译服务返回空译文"
             case .serverNotReady(let s): return "翻译服务未就绪：\(s)"
+            case .truncated: return "翻译服务输出达到 token 上限被截断"
             }
         }
     }
@@ -54,17 +56,15 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
-    /// 系统提示词（2026-12-27 追加时间/数字/货币约束）。
-    /// 起因：0.8B 在实测里稳定把「3:30」译成「三点整」「三点开始开会」，丢掉了「半」；
-    /// 4B 同句正确（「下午三点半开始」）。默认模型仍是 0.8B，靠提示词 + 返回后的确定性校验兜住。
-    public static let systemPrompt = "你是实时字幕翻译器。把用户输入的一句话翻译成自然、口语化的简体中文。只输出译文，不要解释，不要加引号。"
-        + "时间、数字、货币必须原样保留或等价表达：3:30 可以写成 3:30 或 三点半／三点三十分，"
-        + "不得省略「半」或「30 分」；其他数字和金额同样不得省略、不得四舍五入。"
+    /// 系统提示词（总纲 §5：资源文件 `Resources/prompts/translate-zh-v1.txt`，版本号 `PromptLibrary.version`）。
+    public static var systemPrompt: String {
+        PromptLibrary.raw("translate-zh-\(PromptLibrary.version).txt")
+    }
 
-    /// 数字/时间校验没过时的更严格重试提示词（只重试 1 次，见 `performNetwork`）。
-    public static let strictPrompt = systemPrompt
-        + " 特别注意：原文里出现的时间和数字必须在译文里逐一出现 —— 阿拉伯数字可原样保留（如 3:30），"
-        + "或写成等价的中文表达（如 三点半、三点三十分）；宁可保留 3:30 这样的阿拉伯数字，也不要写成「三点整」「三点开始」。"
+    /// 数字/时间校验没过时的更严格重试提示词（`Resources/prompts/translate-strict-zh-v1.txt`）。
+    public static var strictPrompt: String {
+        PromptLibrary.raw("translate-strict-zh-\(PromptLibrary.version).txt")
+    }
 
     /// 翻译侧语言 id（mtLanguages）→ 提示词里的语言名。
     public static func targetLanguageName(_ id: String) -> String {
@@ -93,42 +93,103 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
-    /// 按目标语言生成系统提示词（2026-12-27：以前写死「简体中文」，现在跟主窗口「翻译为」的选择走）。
-    /// `zh-Hans` 与历史提示词 `systemPrompt` 逐字一致，老行为不变。
+    /// 按目标语言生成系统提示词（资源模板 `translate-zh-other-v1.txt` / `translate-other-v1.txt`）。
     public static func systemPrompt(target: String) -> String {
         if target == "zh-Hans" { return systemPrompt }
         let name = targetLanguageName(target)
-        let base = "你是实时字幕翻译器。把用户输入的一句话翻译成自然、口语化的\(name)。只输出译文，不要解释，不要加引号。"
         if target.hasPrefix("zh") {
-            return base + "时间、数字、货币必须原样保留或等价表达：3:30 可以写成 3:30 或 三点半／三点三十分，"
-                + "不得省略「半」或「30 分」；其他数字和金额同样不得省略、不得四舍五入。"
+            return PromptLibrary.template("translate-zh-other-\(PromptLibrary.version).txt", vars: ["language": name])
         }
-        return base + "时间、数字、货币必须原样保留或等价表达，不得省略、不得四舍五入。"
+        return PromptLibrary.template("translate-other-\(PromptLibrary.version).txt", vars: [
+            "language": name,
+            "numberRule": "时间、数字、货币必须原样保留或等价表达，不得省略、不得四舍五入。",
+        ])
     }
 
-    /// 数字/时间校验没过时的更严格重试提示词（按目标语言）。
+    /// 数字/时间校验没过时的更严格重试提示词（资源模板 `translate-strict-other-v1.txt`）。
     public static func strictPrompt(target: String) -> String {
         if target == "zh-Hans" { return strictPrompt }
-        return systemPrompt(target: target) + " 特别注意：原文里出现的时间和数字必须在译文里逐一出现，不得省略或改错。"
+        return PromptLibrary.template("translate-strict-other-\(PromptLibrary.version).txt", vars: [
+            "base": systemPrompt(target: target),
+        ])
+    }
+
+    /// 极短句双译一致性用的第二提示（直译）：与主翻译（口语意译）独立取一次译文，
+    /// 结果只作为独立复核模型的对照证据，不直接上屏，不写翻译缓存。
+    public static func literalPrompt(target: String) -> String {
+        if target == "zh-Hans" {
+            return PromptLibrary.raw("translate-literal-zh-\(PromptLibrary.version).txt")
+        }
+        let name = targetLanguageName(target)
+        if target.hasPrefix("zh") {
+            return PromptLibrary.template("translate-literal-zh-other-\(PromptLibrary.version).txt", vars: ["language": name])
+        }
+        return PromptLibrary.template("translate-literal-other-\(PromptLibrary.version).txt", vars: [
+            "language": name,
+            "numberRule": "时间、数字、货币必须原样保留或等价表达，不得省略、不得四舍五入。",
+        ])
     }
 
     public static let port8088 = 8088
     public static let port8089 = 8089
+    public static let port8090 = 8090
+    public static let port8091 = 8091
     /// 本地回环非密凭据说明（B-5）：
     /// 8088 是用户/外部脚本常驻的 0.8B llama-server，沿用既有启动参数里的本机回环 key，
     /// 不是保密凭据（只监听 127.0.0.1，仅用于避免误连）。新起进程优先使用环境变量覆盖。
     public static let legacyLoopbackKey8088 = "llama-b00f3cee65daa9e7c515486c3c9de0c5"
-    /// 8089 复核服务每次进程启动随机生成的本地回环 key（不再源码常驻固定值）。
-    /// 由 spawnIfNeeded 通过 --api-key 传给本进程拉起的 llama-server，请求 Authorization 用同一值。
-    public static let processReviewKey8089: String = {
-        if let env = ProcessInfo.processInfo.environment["RTCAP_REVIEW_KEY"], !env.isEmpty { return env }
-        return "rtcap-review-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-    }()
+    /// 复核/应用自管服务的本地回环 key（不再源码常驻固定值，也不再每次进程启动随机变）。
+    /// 2026-12-30 根因修复：此前 8089/8090/8091 的 key 每次启动随机生成，强杀 App 留下的孤儿
+    /// llama-server 仍带旧随机 key；下次启动 `ensureServer` 只看 /health 就复用，随后请求 401 卡死。
+    /// 现在每个端口把 key 持久化到 Application Support/RealtimeCap/keys（目录 0700、文件 0600），
+    /// 同机同一用户重启 App 仍用同一 key，既能复用孤儿服务，也保留本地回环鉴权。
+    public static let processReviewKey8089: String = loadOrCreateReviewKey(
+        port: 8089, envName: "RTCAP_REVIEW_KEY", prefix: "rtcap-review-")
     public static var key8088: String {
         if let env = ProcessInfo.processInfo.environment["RTCAP_LOOPBACK_KEY_8088"], !env.isEmpty { return env }
         return legacyLoopbackKey8088
     }
     public static var key8089: String { processReviewKey8089 }
+    public static let processReviewKey8090: String = loadOrCreateReviewKey(
+        port: 8090, envName: "RTCAP_REVIEW_KEY_8090", prefix: "rtcap-8090-")
+    public static let processReviewKey8091: String = loadOrCreateReviewKey(
+        port: 8091, envName: "RTCAP_REVIEW_KEY_8091", prefix: "rtcap-8091-")
+
+    /// 复核服务 key 持久化目录（可用 RTCAP_KEYS_DIR 覆盖，便于测试/隔离）。
+    public static func keyDirectoryURL() -> URL {
+        if let override = ProcessInfo.processInfo.environment["RTCAP_KEYS_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("RealtimeCap", isDirectory: true)
+            .appendingPathComponent("keys", isDirectory: true)
+    }
+
+    /// 读取/创建某端口的持久回环 key：优先环境变量覆盖，其次合法旧文件，最后生成并 0600 落盘。
+    public static func loadOrCreateReviewKey(port: Int, envName: String, prefix: String,
+                                             directory: URL? = nil) -> String {
+        if let env = ProcessInfo.processInfo.environment[envName], !env.isEmpty { return env }
+        let fm = FileManager.default
+        let dir = directory ?? keyDirectoryURL()
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true,
+                                attributes: [.posixPermissions: 0o700])
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        let file = dir.appendingPathComponent("port-\(port).key")
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        if let raw = try? String(contentsOf: file, encoding: .utf8) {
+            let k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if k.hasPrefix(prefix), k.count >= 20, k.unicodeScalars.allSatisfy({ allowed.contains($0) }) {
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                return k
+            }
+        }
+        let k = prefix + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        fm.createFile(atPath: file.path, contents: Data(k.utf8),
+                      attributes: [.posixPermissions: 0o600])
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        return k
+    }
 
     /// 验收钩子：>0 时每次调用只按这个毫秒数睡一觉，然后直接返回固定译文 —— **不请求真实 llama-server**
     /// （模拟延迟的语义；键 RTCAP_SIM_TRANSFORMER_MS，默认不设置，读出来是 0）。
@@ -236,6 +297,10 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         Self.lock.unlock()
     }
 
+    private func requestKey(_ request: TranslationRequest) -> String {
+        "\(self.model.rawValue)\u{1F}\(request.targetLocale.isEmpty ? targetLocale : request.targetLocale)\u{1F}\(request.context)\u{1F}\(request.text)"
+    }
+
     private func cacheLookup(_ text: String) -> String? {
         cacheLock.lock(); defer { cacheLock.unlock() }
         let now = Date()
@@ -289,22 +354,28 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     ///  - 执行者失败/被取消时，等待者会被唤醒并拿同一文本重新争当执行者，不会陪跑失败；
     ///  - RTCAP_SIM_TRANSFORMER_MS > 0 时只按模拟值睡一觉并返回固定译文（不打真实服务、不读写缓存）。
     public func translate(_ text: String) async throws -> (String, Double) {
+        try await translate(TranslationRequest(text: text, targetLocale: targetLocale))
+    }
+
+    /// 结构化翻译请求（根因修复：上下文/动态 token 预算/截断检测/cache key 含目标语言与上下文）。
+    public func translate(_ request: TranslationRequest) async throws -> (String, Double) {
         let t0 = Date()
         let sim = Self.simulatedLatencyMs
-        if sim <= 0, let hit = cacheLookup(text) {
+        let key = requestKey(request)
+        if sim <= 0, let hit = cacheLookup(key) {
             return (hit, Date().timeIntervalSince(t0) * 1000)
         }
         while true {
             try Task.checkCancellation()
-            switch joinFlight(text) {
+            switch joinFlight(key) {
             case .leader:
                 do {
-                    let out = try await runOnce(text, sim: sim)
-                    leaveFlight(text, result: .success(out))
-                    if sim <= 0 { cacheStore(text, out) }
+                    let out = try await runOnce(request, sim: sim)
+                    leaveFlight(key, result: .success(out))
+                    if sim <= 0 { cacheStore(key, out) }
                     return (out, Date().timeIntervalSince(t0) * 1000)
                 } catch {
-                    leaveFlight(text, result: .failure(error))
+                    leaveFlight(key, result: .failure(error))
                     throw error
                 }
             case .follower(let flight):
@@ -314,8 +385,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                     }
                     return (out, Date().timeIntervalSince(t0) * 1000)
                 } catch {
-                    // 执行者那边失败或被取消了：回到循环顶重新来一轮（多半自己成为新的执行者）。
-                    // 自己的任务若已被取消，循环顶的 checkCancellation 会立刻抛出。
+                    if Task.isCancelled { throw CancellationError() }
                     continue
                 }
             }
@@ -326,6 +396,34 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     public func probe() async throws -> Double {
         let (_, ms) = try await translate("ok")
         return ms
+    }
+
+    /// 启动预热：真正打一次 llama-server 完成进程/模型加载与首次 prefill，但限制只生成 2 个 token。
+    /// 不用 translate("ok")（完整系统提示词 + 96 token 译文）：输出长度/提示词前缀会随负载波动，
+    /// 把预热耗时不稳定地拉高到秒级（验收口径 <400ms）。
+    public func warmUp() async throws -> (String, Double) {
+        let t0 = Date()
+        let sim = Self.simulatedLatencyMs
+        if sim > 0 {
+            try await Task.sleep(nanoseconds: UInt64(sim * 1_000_000))
+            return (Self.simulatedOutput, Date().timeIntervalSince(t0) * 1000)
+        }
+        fireTranslationStart()
+        bumpBusy(1)
+        defer { bumpBusy(-1) }
+        try await gate.acquire(priority: .preview)
+        do {
+            // 预热只要完成「进程/模型已加载 + 一次最短 prefill/decode」；
+            // 用最短提示词与 2 token 上限，不把 100+ token 的系统提示词和随机长度译文算进预热耗时。
+            let out = try await call(model: model, text: "ok",
+                                     prompt: "只输出译文。",
+                                     maxTokens: 2)
+            await gate.release()
+            return (out, Date().timeIntervalSince(t0) * 1000)
+        } catch {
+            await gate.release()
+            throw error
+        }
     }
 
     // MARK: 诊断计数（验收探针 RTCAP_LLMPROBE 用：看真实打到 llama-server 的请求数）
@@ -342,7 +440,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     // MARK: 执行一次真实请求
 
-    private func runOnce(_ text: String, sim: Double) async throws -> String {
+    private func runOnce(_ request: TranslationRequest, sim: Double) async throws -> String {
         if sim > 0 {
             // 模拟延迟：用可被打断的 sleep（外层超时取消时这里直接抛 CancellationError）；
             // 睡完直接返回固定译文，不打真实服务（验收/探针用，不依赖机器负载）。
@@ -353,11 +451,41 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         fireTranslationStart()
         bumpBusy(1)
         defer { bumpBusy(-1) }
-        try await gate.acquire()
+        try await gate.acquire(priority: request.priority)
         do {
-            let out = try await performNetwork(text)
+            let out = try await performNetwork(request)
             await gate.release()
             return out
+        } catch {
+            await gate.release()
+            throw error
+        }
+    }
+
+    /// 极短句第二译文（直译提示）：不写缓存、不参与单飞，优先级低；失败抛错由上层忽略。
+    public func translateLiteral(_ text: String) async throws -> (String, Double) {
+        let t0 = Date()
+        let sim = Self.simulatedLatencyMs
+        if sim > 0 {
+            try await Task.sleep(nanoseconds: UInt64(sim * 1_000_000))
+            return (Self.simulatedOutput, Date().timeIntervalSince(t0) * 1000)
+        }
+        try Task.checkCancellation()
+        fireTranslationStart()
+        bumpBusy(1)
+        defer { bumpBusy(-1) }
+        try await gate.acquire(priority: .preview)
+        do {
+            Self.countRequest()
+            try await Self.ensureServer(for: model)
+            let target = targetLocale
+            let out = Self.clean(try await call(model: model, text: text,
+                                                prompt: Self.literalPrompt(target: target),
+                                                temperature: PromptLibrary.params.translation.temperature,
+                                                maxTokens: PromptLibrary.params.translation.maxTokens))
+            await gate.release()
+            guard !out.isEmpty else { throw LLMError.empty }
+            return (out, Date().timeIntervalSince(t0) * 1000)
         } catch {
             await gate.release()
             throw error
@@ -377,7 +505,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         fireTranslationStart()
         bumpBusy(1)
         defer { bumpBusy(-1) }
-        try await gate.acquire()
+        try await gate.acquire(priority: .final)
         do {
             Self.countRequest()
             try await Self.ensureServer(for: model)
@@ -385,8 +513,8 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             let target = targetLocale
             let out = Self.clean(try await call(model: model, text: text,
                                                 prompt: Self.strictPrompt(target: target),
-                                                temperature: 0.0,
-                                                maxTokens: min(256, max(96, text.count * 2 + 64))))
+                                                temperature: PromptLibrary.params.strictRetry.temperature,
+                                                maxTokens: PromptLibrary.params.strictRetry.maxTokens(forTextLength: text.count)))
             await gate.release()
             guard !out.isEmpty else { throw LLMError.empty }
             return (out, Date().timeIntervalSince(t0) * 1000)
@@ -396,17 +524,52 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
-    /// 真实网络请求 + 数字/时间校验（不通过用更严格提示词重试 1 次）。
-    private func performNetwork(_ text: String) async throws -> String {
+    /// 真实网络请求 + 动态 token 预算 + 截断检测 + 数字/时间校验。
+    private func performNetwork(_ request: TranslationRequest) async throws -> String {
         Self.countRequest()
         try await Self.ensureServer(for: model)
-        let target = targetLocale
-        let first = Self.clean(try await call(model: model, text: text, prompt: Self.systemPrompt(target: target)))
-        guard !first.isEmpty else { throw LLMError.empty }
+        let text = request.text
+        let target = request.targetLocale.isEmpty ? targetLocale : request.targetLocale
+        let prompt = Self.systemPromptWithContext(Self.systemPrompt(target: target), context: request.context)
+        // 根因修复：max_tokens 不再固定 96；按源文长度动态给预算，避免长句被截断后静默上屏。
+        let budget = request.maxTokens ?? min(320, max(96, text.count * 2 + 32))
+        var firstResult = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget)
+        if firstResult.finishReason == "length" {
+            TranslationEngine.writeLog("llm: 译文达到 token 上限（\(budget)）→ 加大预算重试 1 次")
+            let bumped = min(384, max(budget * 2, budget + 64))
+            firstResult = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: bumped)
+        }
+        if firstResult.finishReason == "length" { throw LLMError.truncated }
+        let firstRaw = Self.clean(firstResult.content)
+        guard !firstRaw.isEmpty else { throw LLMError.empty }
+        // 2026-12-30 真实《老友记》实测：0.8B 产出「I 是。」这类中英混杂译文曾直接进入屏显/历史。
+        // 语言契约失败时，用严格提示词且**不带上下文**重试一次（避免上下文回显），取可用结果。
+        var chosen = firstRaw
+        if let problem = TranslationText.languageViolation(source: text, target: firstRaw, targetLocale: target) {
+            TranslationEngine.writeLog("llm: 译文语言校验未通过（\(problem)）→ 严格提示词重试 1 次")
+            do {
+                let secondRaw = try await call(model: model, text: text,
+                                               prompt: Self.strictPrompt(target: target),
+                                               temperature: PromptLibrary.params.strictRetry.temperature,
+                                               maxTokens: PromptLibrary.params.strictRetry.maxTokens(forTextLength: text.count))
+                let second = Self.clean(secondRaw)
+                if !second.isEmpty,
+                   TranslationText.languageViolation(source: text, target: second, targetLocale: target) == nil {
+                    chosen = second
+                } else {
+                    TranslationEngine.writeLog("llm: 严格重试仍不满足语言契约，保留首次结果待上层拒绝")
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                TranslationEngine.writeLog("llm: 严格重试请求失败（\(error)）")
+            }
+        }
+        let first = chosen
         // 数字/时间确定性校验（认中文数字/「点半」）只对中文目标启用；其他目标语言只靠提示词约束。
         if target.hasPrefix("zh"), let problem = Self.numberMismatch(source: text, translation: first) {
             TranslationEngine.writeLog("llm: 数字校验未通过（\(problem)）→ 用更严格提示词重试 1 次")
-            let second = Self.clean(try await call(model: model, text: text, prompt: Self.strictPrompt(target: target)))
+            let second = Self.clean(try await call(model: model, text: text, prompt: Self.systemPromptWithContext(Self.strictPrompt(target: target), context: request.context)))
             guard !second.isEmpty else {
                 TranslationEngine.writeLog("llm: 重试返回空译文 → 仍用首次结果")
                 return first
@@ -419,6 +582,15 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         return first
     }
 
+    /// 有界上下文只作为系统提示参考，不进入用户原句，降低“把上下文也翻译出来”的风险。
+    /// 2026-12-30 真实《老友记》实测：0.8B 看到前句「原文+译文」会把前句译文整句复读到当前句。
+    /// 因此上下文仅保留上一句原文/专名参考，并明确要求只译本次用户原句。
+    public static func systemPromptWithContext(_ base: String, context: String) -> String {
+        let c = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !c.isEmpty else { return base }
+        return base + "\n\n参考上下文（仅用于理解代词/称呼/专名；不要翻译或复述上下文，绝不可把上下文中的句子或译文当作本句答案输出，只翻译用户输入的本句）：\n" + String(c.prefix(360))
+    }
+
     // MARK: Transformer 复核（过程验证第二层，2026-12-28）
     //
     // F1 根因修复：复核不再用「产生译文的同一个 0.8B 自查」——
@@ -427,60 +599,127 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     /// 4B 模型 GGUF 是否在本机模型目录里（复核优先用它）。
     public static var hasReviewBigModel: Bool {
-        guard let dir = RuntimePaths.translateModelsDir() else { return false }
-        let url = dir.appendingPathComponent(modelFile(for: .qwen3_4b))
-        return FileManager.default.fileExists(atPath: url.path)
+        modelInstalled(.qwen3_4b)
     }
 
-    /// 复核模型选择来源（默认读 UserDefaults `processReviewModel`；单测/探针可注入覆盖）。
+    /// 某个翻译/复核模型的 GGUF 是否在本机（旧目录、模型包目录、内嵌模型均可）。
+    public static func modelInstalled(_ model: TranslateTransformerModel) -> Bool {
+        RuntimePaths.translateModelFileURL(relativePath: modelFile(for: model)) != nil
+    }
+
+    /// 旧复核选择来源（读 UserDefaults `processReviewModel`；单测/探针可注入覆盖，保留兼容）。
     public var reviewChoiceProvider: () -> ProcessReviewModelChoice = { ProcessReviewModelChoice.load() }
 
-    /// 复核模型解析结果（选择 + 当前翻译模型 + 4B 文件是否存在 → 实际模型/是否独立/是否缺失回退）。
+    /// 新模型策略：复核阶段独立选择官方/无审查模型（默认官方）；未注入时给旧探针走旧解析。
+    public var reviewPreferenceProvider: (() -> ReviewModelPreference?)? = nil
+    /// 资源保护快照来源（单测/探针可注入；生产走 ReviewResourcePolicy.cachedSnapshot）。
+    public var reviewResourceSnapshotProvider: (() -> ReviewResourceSnapshot)? = nil
+    private let downgradeLogLock = NSLock()
+    private var lastDowngradeLogNote = ""
+
+    /// 旧解析结果（choice + 当前翻译模型 + 4B 文件是否存在）。
     public var reviewResolution: ReviewModelService.Resolution {
         ReviewModelService.current(choice: reviewChoiceProvider(), translationModel: model)
     }
 
-    /// 复核实际使用的模型：由 ReviewModelService 按 `processReviewModel` 解析，不再写死 4B。
-    public var reviewModel: TranslateTransformerModel { reviewResolution.model }
+    /// 模型策略解析：只接受显式选中的模型，缺失返回 installed=false（不偷换模型）。
+    public func preferredReviewTarget() -> ReviewModelTarget {
+        let pref = reviewPreferenceProvider?() ?? ReviewModelPreference.defaultChoice
+        let target: TranslateTransformerModel
+        switch pref {
+        case .sameAsTranslation: target = model
+        default: target = pref.fixedModel ?? .qwen3_0_8b
+        }
+        return ReviewModelTarget(preference: pref, model: target,
+                                 isInstalled: Self.modelInstalled(target),
+                                 sharesTranslationServer: target == model)
+    }
 
-    /// 复核是否与翻译共用同一个 llama-server（共用时翻译开始要取消在途复核；独立 4B 服务端则互不打断）。
-    public var reviewSharesTranslationServer: Bool { reviewResolution.sharesTranslationServer }
+    /// 是否启用新复核模型策略（生产 App 注入；旧单测/探针保持旧矩阵）。
+    private var usesPreferenceStrategy: Bool { reviewPreferenceProvider != nil }
+
+    /// 资源保护后的实际复核目标：低内存/低电量/低电量模式/≤8GB 机器时把 4B 自动降为同风格 0.8B。
+    /// 旧单测/探针未注入 reviewPreferenceProvider 时保持旧矩阵不降级。
+    public func effectiveReviewTarget() -> EffectiveReviewTarget {
+        let base = preferredReviewTarget()
+        guard usesPreferenceStrategy else {
+            return EffectiveReviewTarget(base: base, target: base, downgradedFrom: nil,
+                                         downgradeReason: nil, unavailableReason: nil)
+        }
+        let snap = reviewResourceSnapshotProvider?() ?? ReviewResourcePolicy.cachedSnapshot()
+        let eff = ReviewResourcePolicy.effectiveTarget(base: base, translationModel: model, snapshot: snap)
+        if eff.didDowngrade, let reason = eff.downgradeReason {
+            let note = "\(eff.downgradedFrom?.label ?? "4B")→\(eff.target.model.label)（\(reason)）"
+            downgradeLogLock.lock()
+            let shouldLog = note != lastDowngradeLogNote
+            if shouldLog { lastDowngradeLogNote = note }
+            downgradeLogLock.unlock()
+            if shouldLog {
+                TranslationEngine.writeLog("procverify: 资源保护自动降级复核模型 \(note)；可用内存 \(String(format: "%.2f", snap.availableGB))GB")
+            }
+        }
+        return eff
+    }
+
+    /// 复核实际使用的模型（含资源保护自动降级 4B→同风格 0.8B）。
+    public var reviewModel: TranslateTransformerModel {
+        usesPreferenceStrategy ? effectiveReviewTarget().target.model : reviewResolution.model
+    }
+
+    /// 复核是否与翻译共用同一个 llama-server（共用时翻译开始要取消在途复核；独立服务端则互不打断）。
+    public var reviewSharesTranslationServer: Bool {
+        usesPreferenceStrategy ? effectiveReviewTarget().target.sharesTranslationServer : reviewResolution.sharesTranslationServer
+    }
 
     /// 复核用系统提示词（按当前目标语言填语言名；F1 强化：明确只输出 OK 或修正译文）。
     public static func reviewSystemPrompt(target: String) -> String {
         let lang = targetLanguageName(target)
-        if lang.contains("中文") {
-            // 4B 实测：带「OK / 修正译文」对照示例的提示词才能稳定在漏译时给出修正、好译文回 OK
-            return "你是严格的字幕翻译质检员。逐词对照原文和\(lang)译文："
-                + "\n- 完全准确、没有漏词或错译：只回复 OK"
-                + "\n- 只要漏了任何信息（数字、时间、地点、人名、动作）或译错：只回复修正后的完整\(lang)译文"
-                + "\n示例：\n原文：Good morning.\n译文：早上好。\n回复：OK"
-                + "\n原文：The meeting starts at 3:30.\n译文：会议开始。\n回复：会议 3:30 开始。"
-                + "\n不要解释，不要加前缀或引号。"
+        // v2 复核协议：OK / FIX: 译文 / UNSURE；v1 模板保留兼容但新链路走结构化输出。
+        let file = lang.contains("中文")
+            ? "review-zh-v2.txt"
+            : "review-other-v2.txt"
+        return PromptLibrary.template(file, vars: ["language": lang])
+    }
+
+    /// 复核用 user 消息：携带翻译时的最近对话上下文（仅作参考，不参与输出）。
+    public static func reviewUserMessage(source: String, translation: String, context: String = "",
+                                         alternate: String = "") -> String {
+        let c = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        let a = alternate.trimmingCharacters(in: .whitespacesAndNewlines)
+        var msg = "原文：\(source)\n译文：\(translation)"
+        if !a.isEmpty {
+            msg += "\n另一份独立直译（仅供比对，可能有误；不要照抄，也不要把两份机械拼接）：\(a)"
         }
-        return "你是严格的字幕翻译质检员。逐词对照原文和\(lang)译文："
-            + "\n- 完全准确、没有漏词或错译：只回复 OK"
-            + "\n- 只要漏了任何信息（数字、时间、地点、人名、动作）或译错：只回复修正后的完整\(lang)译文"
-            + "\n不要解释，不要加前缀或引号。"
+        if !c.isEmpty {
+            msg += "\n对话上下文（仅参考理解代词/专名，不要复述或翻译）：\n" + String(c.prefix(360))
+        }
+        return msg
     }
 
-    /// 复核用 user 消息。
-    public static func reviewUserMessage(source: String, translation: String) -> String {
-        "原文：\(source)\n译文：\(translation)"
-    }
-
-    /// 复核一条定稿译文：优先用独立的 4B 模型（8089 服务端；不存在时退回当前翻译模型）。
+    /// 复核一条定稿译文：严格使用用户所选复核模型，缺失/未就绪时明确报错，不静默换模型。
     ///  - 不走翻译缓存 / in-flight 合并 / 并发闸门，不计延迟与 auto_fallback 统计；
-    ///  - 独立 4B 服务端不在线时会按需拉起（不依赖翻译的 0.8B 服务端，不抢它的槽）；
-    ///    退回共用当前模型时仍只做 1s 探活（不额外拉起，翻译优先）；
+    ///  - 独立复核服务端不在线时会按需拉起（不抢翻译服务端的槽）；
+    ///    与翻译共用同一模型时只做 1s 探活（不额外拉起，翻译优先）；
     ///  - `RTCAP_SIM_TRANSFORMER_MS > 0`（模拟延迟验收）直接抛 `simMode` 跳过，旧验收脚本不受影响。
     /// 返回模型原始回复文本与耗时（毫秒）。
-    public func review(source: String, translation: String) async throws -> (raw: String, ms: Double) {
+    public func review(source: String, translation: String, context: String = "",
+                       alternate: String = "") async throws -> (raw: String, ms: Double) {
         if Self.simulatedLatencyMs > 0 { throw ReviewError.simMode }
         Self.scheduleReviewIdleShutdown()
-        let resolution = reviewResolution
-        let rm = resolution.model
-        let separate = !resolution.sharesTranslationServer
+        let rm: TranslateTransformerModel
+        let separate: Bool
+        if usesPreferenceStrategy {
+            let target = effectiveReviewTarget().target
+            guard target.isInstalled else {
+                throw ReviewError.notReady("所选复核模型未安装：\(target.model.label)（请在模型管理安装模型包或改选复核模型）")
+            }
+            rm = target.model
+            separate = !target.sharesTranslationServer
+        } else {
+            let resolution = reviewResolution
+            rm = resolution.model
+            separate = !resolution.sharesTranslationServer
+        }
         if separate {
             do {
                 try await Self.ensureServer(for: rm)
@@ -490,17 +729,20 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         } else {
             let port = Self.port(for: rm)
             guard await Self.portReady(port, timeout: 1.0) else {
-                throw ReviewError.notReady("健康检查 1s 未通过")
+                throw ReviewError.notReady(usesPreferenceStrategy
+                    ? "所选复核模型 \(rm.label) 与翻译共用服务，翻译服务尚未就绪（不自动改用其他模型）"
+                    : "健康检查 1s 未通过")
             }
         }
         try Task.checkCancellation()
         let target = targetLocale
-        let maxTokens = min(320, max(120, translation.count * 2 + 64))
+        let maxTokens = PromptLibrary.params.review.maxTokens(forTextLength: translation.count)
         let t0 = Date()
         let raw = try await call(model: rm,
-                                 text: Self.reviewUserMessage(source: source, translation: translation),
+                                 text: Self.reviewUserMessage(source: source, translation: translation,
+                                                              context: context, alternate: alternate),
                                  prompt: Self.reviewSystemPrompt(target: target),
-                                 temperature: 0.0, maxTokens: maxTokens)
+                                 temperature: PromptLibrary.params.review.temperature, maxTokens: maxTokens)
         return (raw, Date().timeIntervalSince(t0) * 1000)
     }
 
@@ -626,14 +868,28 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     private func call(model: TranslateTransformerModel, text: String,
                       prompt: String = LocalLLMTranslator.systemPrompt,
-                      temperature: Double = 0.2, maxTokens: Int = 96) async throws -> String {
+                      temperature: Double? = nil, maxTokens: Int? = nil) async throws -> String {
+        try await callWithMeta(model: model, text: text, prompt: prompt,
+                               temperature: temperature, maxTokens: maxTokens).content
+    }
+
+    private struct CallResult {
+        let content: String
+        let finishReason: String?
+    }
+
+    private func callWithMeta(model: TranslateTransformerModel, text: String,
+                              prompt: String = LocalLLMTranslator.systemPrompt,
+                              temperature: Double? = nil, maxTokens: Int? = nil) async throws -> CallResult {
+        let temperature = temperature ?? PromptLibrary.params.translation.temperature
+        let maxTokens = maxTokens ?? PromptLibrary.params.translation.maxTokens
         let port = Self.port(for: model)
         guard let url = URL(string: "http://127.0.0.1:\(port)/v1/chat/completions") else {
             throw LLMError.badURL
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 30
+        req.timeoutInterval = PromptLibrary.params.translation.timeoutSeconds
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(Self.key(for: model))", forHTTPHeaderField: "Authorization")
         let body: [String: Any] = [
@@ -659,10 +915,12 @@ public final class LocalLLMTranslator: @unchecked Sendable {
               let content = msg["content"] as? String else {
             throw LLMError.empty
         }
-        return content
+        return CallResult(content: content, finishReason: choices.first?["finish_reason"] as? String)
     }
 
-    /// 清掉首尾空白与成对引号（模型偶尔会自带引号）；多行只取第一行
+    /// 清掉首尾空白与成对引号（模型偶尔会自带引号）。
+    /// 根因修复（RC-3）：多行输出不再按首个换行静默截断（会把半句译文当完整译文上屏）；
+    /// 去掉空行后以空格拼接保留全部内容。
     public static func clean(_ s: String) -> String {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         for q in ["\"", "“", "”", "「", "」"] {
@@ -670,9 +928,11 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                 t = String(t.dropFirst(q.count).dropLast(q.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
-        if let nl = t.firstIndex(where: { $0 == "\n" || $0 == "\r" }) {
-            t = String(t[..<nl]).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        let lines = t.split(whereSeparator: { $0 == "\n" || $0 == "\r" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if lines.count > 1 { return lines.joined(separator: " ") }
+        if let first = lines.first { return first }
         return t
     }
 
@@ -705,11 +965,21 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     }
 
     public static func port(for model: TranslateTransformerModel) -> Int {
-        model == .qwen3_0_8b ? port8088 : port8089
+        switch model {
+        case .qwen3_0_8b: return port8088
+        case .qwen3_4b: return port8089
+        case .qwen3_4b_official: return port8090
+        case .qwen3_0_8b_uncensored: return port8091
+        }
     }
 
     public static func key(for model: TranslateTransformerModel) -> String {
-        model == .qwen3_0_8b ? key8088 : key8089
+        switch model {
+        case .qwen3_0_8b: return key8088
+        case .qwen3_4b: return key8089
+        case .qwen3_4b_official: return processReviewKey8090
+        case .qwen3_0_8b_uncensored: return processReviewKey8091
+        }
     }
 
     /// 单次健康检查：/health 返回 200 算就绪。
@@ -761,12 +1031,168 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         return err == 0
     }
 
+    /// 请求 /v1/models 检查服务是否接受本应用的 key（返回 HTTP 状态码；连不上返回 nil）。
+    /// 用于在复用“端口已有服务”前发现旧孤儿 llama-server 的 401，不再等业务请求才报错。
+    public static func serverAuthorizationStatus(port: Int, key: String, timeout: TimeInterval = 2) async -> Int? {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/v1/models") else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse else { return nil }
+        return http.statusCode
+    }
+
+    public static func serverAuthorized(port: Int, key: String, timeout: TimeInterval = 2) async -> Bool {
+        await serverAuthorizationStatus(port: port, key: key, timeout: timeout) == 200
+    }
+
+    /// 指定模型服务端口当前监听进程的物理内存占用（RSS 合计，MB）；未运行返回 0。
+    /// 设置 › 验证页「复核模型内存」显示用。
+    public static func serverMemoryMB(for model: TranslateTransformerModel) -> Double {
+        let port = Self.port(for: model)
+        var totalKB = 0.0
+        for p in listeningProcesses(port: port) where p.uid == getuid() {
+            let ps = Process()
+            ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+            ps.arguments = ["-p", "\(p.pid)", "-o", "rss="]
+            let out = Pipe()
+            ps.standardOutput = out
+            ps.standardError = FileHandle.nullDevice
+            guard (try? ps.run()) != nil else { continue }
+            let d = out.fileHandleForReading.readDataToEndOfFile()
+            ps.waitUntilExit()
+            if let kb = Double((String(data: d, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) {
+                totalKB += kb
+            }
+        }
+        return totalKB / 1024.0
+    }
+
+    /// 等待端口真正释放（终止旧进程后避免立刻 spawn 撞 address in use）。
+    private static func waitPortClosed(_ port: Int, timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !portListening(port) { return true }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return !portListening(port)
+    }
+
+    /// 列出监听该端口的本用户进程 (pid, 命令)。
+    private static func listeningProcesses(port: Int) -> [(pid: Int32, command: String, uid: UInt32)] {
+        let lsof = Process()
+        lsof.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        lsof.arguments = ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"]
+        let out = Pipe()
+        lsof.standardOutput = out
+        lsof.standardError = FileHandle.nullDevice
+        do { try lsof.run() } catch { return [] }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        lsof.waitUntilExit()
+        let pids = String(data: data, encoding: .utf8)?
+            .split(whereSeparator: { $0.isWhitespace })
+            .compactMap { Int32($0) } ?? []
+        var result: [(pid: Int32, command: String, uid: UInt32)] = []
+        for pid in pids {
+            let ps = Process()
+            ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+            ps.arguments = ["-p", "\(pid)", "-o", "uid=,command="]
+            let pOut = Pipe()
+            ps.standardOutput = pOut
+            ps.standardError = FileHandle.nullDevice
+            guard (try? ps.run()) != nil else { continue }
+            let d = pOut.fileHandleForReading.readDataToEndOfFile()
+            ps.waitUntilExit()
+            let line = (String(data: d, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let sp = line.firstIndex(of: " "), let uid = UInt32(line[..<sp]) else { continue }
+            result.append((pid, String(line[sp...]).trimmingCharacters(in: .whitespaces), uid))
+        }
+        return result
+    }
+
+    /// 清理本应用历史遗留的孤儿复核 llama-server（仅限本用户、命令含 llama-server + 同端口 + `--api-key rtcap-`）。
+    /// 用户自己的其他 llama-server 不自动终止；返回是否清掉了至少一个。
+    private static func killStaleReviewListener(port: Int) -> Bool {
+        var killed = false
+        for p in listeningProcesses(port: port) where p.uid == getuid() {
+            let cmd = p.command
+            guard cmd.contains("llama-server"),
+                  cmd.contains("--port \(port)"),
+                  cmd.contains("--api-key rtcap-") else { continue }
+            TranslationEngine.writeLog("llm: 发现旧孤儿复核服务 port=\(port) pid=\(p.pid) 鉴权不一致，清理后重启")
+            kill(p.pid, SIGTERM)
+            usleep(300_000)
+            if kill(p.pid, 0) == 0 { kill(p.pid, SIGKILL) }
+            killed = true
+        }
+        return killed
+    }
+
+    /// 端口有服务但鉴权不一致（旧孤儿随机 key / 其他服务占用）时的根因恢复：
+    /// - 8088（可能是用户自己常驻的 0.8B 服务）：绝不自动杀，直接报清楚原因；
+    /// - 8089/8090/8091（本应用自管复核端口）：清理本应用旧孤儿或自己拉起的旧进程，等端口释放后重新拉起并验鉴权。
+    private static func recoverUnauthorizedServer(for model: TranslateTransformerModel) async throws {
+        let port = port(for: model)
+        TranslationEngine.writeLog("llm: 端口 \(port) 鉴权不一致（401），开始恢复")
+        if port == port8088 {
+            throw LLMError.serverNotReady("端口 8088 已有 llama-server 但鉴权不一致（HTTP 401）：不会自动终止外部/用户服务；请关闭占用 8088 的旧进程，或设置 RTCAP_LOOPBACK_KEY_8088 与之一致后重启应用")
+        }
+        lock.lock()
+        let own = spawned[port]
+        lock.unlock()
+        if let own, own.isRunning {
+            terminateSpawned(port: port, reason: "端口鉴权不一致，重启本应用复核服务")
+            _ = await waitPortClosed(port, timeout: 2.0)
+        }
+        if portListening(port) {
+            let killed = killStaleReviewListener(port: port)
+            if !killed {
+                throw LLMError.serverNotReady("端口 \(port) 被非本应用进程占用且鉴权失败（HTTP 401），未自动终止；请关闭该进程后重试")
+            }
+            if !(await waitPortClosed(port, timeout: 3.0)) {
+                throw LLMError.serverNotReady("端口 \(port) 旧孤儿进程已清理但端口 3s 内未释放")
+            }
+        }
+        let proc = try spawnIfNeeded(for: model)
+        let k = key(for: model)
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline {
+            if await portReady(port) {
+                if await serverAuthorized(port: port, key: k) { return }
+                TranslationEngine.writeLog("llm: 重启后的端口 \(port) 仍未通过鉴权，继续等待")
+            }
+            if let proc, !proc.isRunning {
+                terminateSpawned(port: port, reason: "进程提前退出 code=\(proc.terminationStatus)")
+                throw LLMError.serverNotReady("重启 llama-server(\(port)) 提前退出（code \(proc.terminationStatus)）")
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        if proc != nil { terminateSpawned(port: port, reason: "鉴权恢复等待 120s 超时") }
+        throw LLMError.serverNotReady("端口 \(port) 重启 llama-server 后 120s 内未就绪")
+    }
+
+    /// 确保端口上可用的服务不只是 /health 200，还必须接受本应用 key。
+    private static func verifyOrRecoverAuthorized(model: TranslateTransformerModel) async throws {
+        let port = Self.port(for: model)
+        let k = key(for: model)
+        for attempt in 0..<3 {
+            let status = await serverAuthorizationStatus(port: port, key: k, timeout: 2)
+            if status == 200 { return }
+            if status == 401 || status == 403 {
+                try await recoverUnauthorizedServer(for: model)
+                return
+            }
+            if attempt < 2 {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+        throw LLMError.serverNotReady("端口 \(port) 已监听，但无法确认本应用鉴权（/v1/models 无 200 响应）")
+    }
+
     /// 模型的 GGUF 相对路径（相对 翻译模型/）。模型页「模型文件」清单（LocalModelFiles）也用它，别另抄一份。
     public static func modelFile(for model: TranslateTransformerModel) -> String {
-        switch model {
-        case .qwen3_0_8b: return "qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf"
-        case .qwen3_4b: return "qwen3.5-4b-abliterated/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf"
-        }
+        model.relativeModelFile
     }
 
     /// 确保对应模型的 llama-server 可用（2026-12-27 重写，修「高负载下重复拉起 llama-server」）：
@@ -778,12 +1204,19 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         let port = Self.port(for: model)
         // P2-3：先快速看健康（1s）；端口在监听但还在加载时直接进入「复用已有服务」轮询，
         // 不再先做 3×5s 的 probeHealthy 把首次 4B 冷启动复核的 25s 预算耗光。
-        if await portReady(port, timeout: 1.0) { return }
+        if await portReady(port, timeout: 1.0) {
+            try await verifyOrRecoverAuthorized(model: model)
+            return
+        }
         if portListening(port) {
             TranslationEngine.writeLog("llm: 复用已有服务 port=\(port)（端口已监听，等 /health 就绪，不再另起进程）")
             let deadline = Date().addingTimeInterval(120)
             while Date() < deadline {
-                if await portReady(port, timeout: 2.0) { return }
+                if await portReady(port, timeout: 2.0) {
+                    // 根因修复：健康检查通过不代表 key 一致；必须先验 /v1/models，401 则恢复/报错。
+                    try await verifyOrRecoverAuthorized(model: model)
+                    return
+                }
                 do { try await Task.sleep(nanoseconds: 500_000_000) } catch {
                     // 被取消（例如外层超时）：等待中止。进程不是我们起的，不用管。
                     throw error
@@ -794,7 +1227,10 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         let proc = try spawnIfNeeded(for: model)
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline {
-            if await portReady(port) { return }
+            if await portReady(port) {
+                try await verifyOrRecoverAuthorized(model: model)
+                return
+            }
             if let proc, !proc.isRunning {
                 terminateSpawned(port: port, reason: "进程提前退出 code=\(proc.terminationStatus)")
                 let logPath = llamaLogURL(port: port).path
@@ -820,18 +1256,14 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         guard let binary = RuntimePaths.llamaServerBinary else {
             throw LLMError.serverNotReady("找不到 llama-server（~/LocalEngines/llama-b13171/llama-server）")
         }
-        guard let dir = RuntimePaths.translateModelsDir() else {
-            throw LLMError.serverNotReady("找不到翻译模型目录（models/mt）")
-        }
-        let gguf = dir.appendingPathComponent(modelFile(for: model))
-        guard FileManager.default.fileExists(atPath: gguf.path) else {
-            throw LLMError.serverNotReady("找不到 GGUF：\(gguf.path)")
+        guard let gguf = RuntimePaths.translateModelFileURL(relativePath: modelFile(for: model)) else {
+            throw LLMError.serverNotReady("模型未安装：\(model.label)（缺少 \(modelFile(for: model))，请安装模型包或改选模型）")
         }
         let p = Process()
         p.executableURL = binary
         p.arguments = [
             "-m", gguf.path,
-            "-c", model == .qwen3_0_8b ? "8192" : "4096",
+            "-c", (model == .qwen3_0_8b || model == .qwen3_0_8b_uncensored) ? "8192" : "4096",
             "-t", "6", "-ngl", "99",
             "--host", "127.0.0.1", "--port", "\(port)",
             "--alias", model.serverModelID, "--reasoning", "off",
@@ -881,27 +1313,31 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     /// 退出应用 / 关闭复核 / 切到非 Transformer 通道 / 空闲超时时，停掉本进程为复核拉起的 4B 服务端。
     /// 不碰用户原本就在跑的 0.8B 服务；若当前翻译模型本身是 4B（共用 8089），也不能停（翻译还要用）。
     public static func shutdownReviewServer(reason: String = "退出应用") {
-        let port = port8089
         lock.lock()
         reviewIdleGeneration += 1
         reviewIdleWorkItem?.cancel()
         reviewIdleWorkItem = nil
-        let sharedWithTranslation = (currentTranslationModel == .qwen3_4b)
-        if sharedWithTranslation {
-            lock.unlock()
-            TranslationEngine.writeLog("llm: 4B 服务当前兼作翻译通道，保留 port=\(port)（\(reason)）")
-            return
+        let translationPort = port(for: currentTranslationModel)
+        var reviewPorts = [port8089, port8090, port8091].filter { $0 != translationPort }
+        // 资源保护把 4B 复核降为 0.8B 时，8088 可能是本应用为复核拉起的服务；
+        // 当前翻译模型不是 0.8B 系列时一并按空闲/关闭释放（用户自己的外部 8088 不在 spawned 表，不会被碰）。
+        if translationPort != port8088 { reviewPorts.append(port8088) }
+        if port8089 == translationPort {
+            TranslationEngine.writeLog("llm: 4B 服务当前兼作翻译通道，保留 port=\(port8089)（\(reason)）")
         }
-        let p = spawned[port]
-        spawned[port] = nil
+        var toStop: [(Int, Process)] = []
+        for port in reviewPorts {
+            if let p = spawned.removeValue(forKey: port) { toStop.append((port, p)) }
+        }
         lock.unlock()
-        guard let p, p.isRunning else { return }
-        let pid = p.processIdentifier
-        p.terminate()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
-            if p.isRunning { kill(pid, SIGKILL) }
+        for (port, p) in toStop where p.isRunning {
+            let pid = p.processIdentifier
+            p.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
+                if p.isRunning { kill(pid, SIGKILL) }
+            }
+            TranslationEngine.writeLog("llm: 停止 4B 复核服务 port=\(port) pid=\(pid)（\(reason)）")
         }
-        TranslationEngine.writeLog("llm: 停止 4B 复核服务 port=\(port) pid=\(pid)（\(reason)）")
     }
 
     private static func terminateSpawned(port: Int, reason: String) {
@@ -921,31 +1357,63 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 // MARK: - 并发闸门
 
 /// 异步并发闸门：限制同时在途的 Transformer 请求数（`LocalLLMTranslator.maxInFlight`，默认 1，可配 1–2）。
-/// 名额用满后后来的调用挂在 continuations 上排队；release 时直接把名额转给下一个等待者。
-private actor LLMGate {
+/// 根因修复（RC-3）：按 TranslationPriority 调度（final > preview > review），同优先级 FIFO；
+/// 等待者被取消时从队列移除并唤醒取消错误，不占用后续名额。
+actor LLMGate {
+    private struct Waiter {
+        let id: UInt64
+        let priority: TranslationPriority
+        let continuation: CheckedContinuation<Void, Error>
+    }
+    private let maxInFlight: Int
     private var active = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var nextWaiterID: UInt64 = 1
+    private var waiters: [Waiter] = []
+    private var cancelledIDs: Set<UInt64> = []
 
-    public func acquire() async throws {
-        if active < LocalLLMTranslator.maxInFlight {
+    init(maxInFlight: Int = LocalLLMTranslator.maxInFlight) {
+        self.maxInFlight = max(1, maxInFlight)
+    }
+
+    public func acquire(priority: TranslationPriority = .preview) async throws {
+        try Task.checkCancellation()
+        if active < maxInFlight {
             active += 1
             return
         }
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            waiters.append(c)
-        }
-        if Task.isCancelled {
-            release()
-            throw CancellationError()
+        let id = nextWaiterID
+        nextWaiterID += 1
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+                waiters.append(Waiter(id: id, priority: priority, continuation: c))
+            }
+        } onCancel: {
+            Task { await self.cancel(id: id) }
         }
     }
 
+    private func cancel(id: UInt64) {
+        cancelledIDs.insert(id)
+        guard let idx = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let w = waiters.remove(at: idx)
+        cancelledIDs.remove(id)
+        w.continuation.resume(throwing: CancellationError())
+    }
+
     public func release() {
-        if !waiters.isEmpty {
-            // 名额直接转给下一个等待者（active 不变）
-            waiters.removeFirst().resume()
-        } else {
-            active = max(0, active - 1)
+        while !waiters.isEmpty {
+            var bestIdx = 0
+            for i in 1..<waiters.count {
+                if waiters[i].priority > waiters[bestIdx].priority { bestIdx = i }
+            }
+            let w = waiters.remove(at: bestIdx)
+            if cancelledIDs.remove(w.id) != nil {
+                w.continuation.resume(throwing: CancellationError())
+                continue
+            }
+            w.continuation.resume()
+            return
         }
+        active = max(0, active - 1)
     }
 }

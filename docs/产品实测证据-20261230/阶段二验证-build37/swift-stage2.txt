@@ -1,0 +1,261 @@
+Building for debugging...
+[Computing dependencies]
+[12 / 52] RTModel
+[16 / 54] RTModel
+[21 / 51] RTCore
+[24 / 64] RTStyle
+[26 / 64] RTASR
+[32 / 67] RTASR
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/LocalModelFiles.swift:10:14: [1;33mwarning: [1;39massociated value 'asrTransformer' of 'Sendable'-conforming enum 'Kind' has non-Sendable type 'ASRTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m8 |[0;0m public struct LocalModelFile: Identifiable, Sendable {
+  [0;36m9 |[0;0m     public enum Kind: Sendable, Equatable {
+ [0;36m10 |[0;0m         case asrTransformer(ASRTransformerModel)
+    [0;36m|[0;0m              `- [1;33mwarning: [1;39massociated value 'asrTransformer' of 'Sendable'-conforming enum 'Kind' has non-Sendable type 'ASRTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m11 |[0;0m         case asrFallback(ASRFallbackModel)       // .system 不进列表（系统识别不读本地目录）
+ [0;36m12 |[0;0m         case mtTransformer(TranslateTransformerModel)
+
+RTModel.ASRTransformerModel:1:13: [1;39mnote: [1;39menum 'ASRTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum ASRTransformerModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'ASRTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case qwen3_0_6b
+ [0;36m3 |[0;0m     case qwen3_1_7b
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/LocalModelFiles.swift:3:1: [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m1 |[0;0m import Foundation
+  [0;36m2 |[0;0m import RTCore
+  [0;36m3 |[0;0m import RTModel
+    [0;36m|[0;0m `- [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m4 |[0;0m 
+  [0;36m5 |[0;0m /// 本机模型文件（仓库 `models/asr`、`models/mt` 两个目录里手工放的模型）的一条只读记录。
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/LocalModelFiles.swift:11:14: [1;33mwarning: [1;39massociated value 'asrFallback' of 'Sendable'-conforming enum 'Kind' has non-Sendable type 'ASRFallbackModel'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m9 |[0;0m     public enum Kind: Sendable, Equatable {
+ [0;36m10 |[0;0m         case asrTransformer(ASRTransformerModel)
+ [0;36m11 |[0;0m         case asrFallback(ASRFallbackModel)       // .system 不进列表（系统识别不读本地目录）
+    [0;36m|[0;0m              `- [1;33mwarning: [1;39massociated value 'asrFallback' of 'Sendable'-conforming enum 'Kind' has non-Sendable type 'ASRFallbackModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m12 |[0;0m         case mtTransformer(TranslateTransformerModel)
+ [0;36m13 |[0;0m     }
+
+RTModel.ASRFallbackModel:1:13: [1;39mnote: [1;39menum 'ASRFallbackModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum ASRFallbackModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'ASRFallbackModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case senseVoice
+ [0;36m3 |[0;0m     case zipformer
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/LocalModelFiles.swift:12:14: [1;33mwarning: [1;39massociated value 'mtTransformer' of 'Sendable'-conforming enum 'Kind' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m10 |[0;0m         case asrTransformer(ASRTransformerModel)
+ [0;36m11 |[0;0m         case asrFallback(ASRFallbackModel)       // .system 不进列表（系统识别不读本地目录）
+ [0;36m12 |[0;0m         case mtTransformer(TranslateTransformerModel)
+    [0;36m|[0;0m              `- [1;33mwarning: [1;39massociated value 'mtTransformer' of 'Sendable'-conforming enum 'Kind' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m13 |[0;0m     }
+ [0;36m14 |[0;0m 
+
+RTModel.TranslateTransformerModel:1:13: [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum TranslateTransformerModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case qwen3_0_8b
+ [0;36m3 |[0;0m     case qwen3_4b_official
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/ModelPackRegistry.swift:6:16: [1;33mwarning: [1;39mstored property 'runMode' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'RunMode'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m4 |[0;0m 
+  [0;36m5 |[0;0m public struct ModelDefaults: Equatable, Sendable {
+  [0;36m6 |[0;0m     public var runMode: RunMode
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39mstored property 'runMode' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'RunMode'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m7 |[0;0m     public var asrTransformer: ASRTransformerModel
+  [0;36m8 |[0;0m     public var asrFallback: ASRFallbackModel
+
+RTModel.RunMode:1:13: [1;39mnote: [1;39menum 'RunMode' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum RunMode : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'RunMode' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case fallbackOnly
+ [0;36m3 |[0;0m     case transformer
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/ModelPackRegistry.swift:3:1: [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m1 |[0;0m import Foundation
+  [0;36m2 |[0;0m import RTCore
+  [0;36m3 |[0;0m import RTModel
+    [0;36m|[0;0m `- [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m4 |[0;0m 
+  [0;36m5 |[0;0m public struct ModelDefaults: Equatable, Sendable {
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/ModelPackRegistry.swift:7:16: [1;33mwarning: [1;39mstored property 'asrTransformer' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'ASRTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m5 |[0;0m public struct ModelDefaults: Equatable, Sendable {
+  [0;36m6 |[0;0m     public var runMode: RunMode
+  [0;36m7 |[0;0m     public var asrTransformer: ASRTransformerModel
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39mstored property 'asrTransformer' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'ASRTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m8 |[0;0m     public var asrFallback: ASRFallbackModel
+  [0;36m9 |[0;0m     public var mtTransformer: TranslateTransformerModel
+
+RTModel.ASRTransformerModel:1:13: [1;39mnote: [1;39menum 'ASRTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum ASRTransformerModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'ASRTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case qwen3_0_6b
+ [0;36m3 |[0;0m     case qwen3_1_7b
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/ModelPackRegistry.swift:8:16: [1;33mwarning: [1;39mstored property 'asrFallback' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'ASRFallbackModel'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m6 |[0;0m     public var runMode: RunMode
+  [0;36m7 |[0;0m     public var asrTransformer: ASRTransformerModel
+  [0;36m8 |[0;0m     public var asrFallback: ASRFallbackModel
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39mstored property 'asrFallback' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'ASRFallbackModel'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m9 |[0;0m     public var mtTransformer: TranslateTransformerModel
+ [0;36m10 |[0;0m     public var reviewPreference: ReviewModelPreference
+
+RTModel.ASRFallbackModel:1:13: [1;39mnote: [1;39menum 'ASRFallbackModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum ASRFallbackModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'ASRFallbackModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case senseVoice
+ [0;36m3 |[0;0m     case zipformer
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/ModelPackRegistry.swift:9:16: [1;33mwarning: [1;39mstored property 'mtTransformer' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+  [0;36m7 |[0;0m     public var asrTransformer: ASRTransformerModel
+  [0;36m8 |[0;0m     public var asrFallback: ASRFallbackModel
+  [0;36m9 |[0;0m     public var mtTransformer: TranslateTransformerModel
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39mstored property 'mtTransformer' of 'Sendable'-conforming struct 'ModelDefaults' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m10 |[0;0m     public var reviewPreference: ReviewModelPreference
+ [0;36m11 |[0;0m 
+
+RTModel.TranslateTransformerModel:1:13: [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum TranslateTransformerModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case qwen3_0_8b
+ [0;36m3 |[0;0m     case qwen3_4b_official
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/ModelRuntimeUsage.swift:19:16: [1;33mwarning: [1;39mstored property 'runMode' of 'Sendable'-conforming struct 'ModelRuntimeUsage' has non-Sendable type 'RunMode'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m17 |[0;0m 
+ [0;36m18 |[0;0m     public private(set) var byPackID: [String: PackUsage]
+ [0;36m19 |[0;0m     public let runMode: RunMode
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39mstored property 'runMode' of 'Sendable'-conforming struct 'ModelRuntimeUsage' has non-Sendable type 'RunMode'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m20 |[0;0m     public let activeRoles: [ModelComponentRole]
+ [0;36m21 |[0;0m 
+
+RTModel.RunMode:1:13: [1;39mnote: [1;39menum 'RunMode' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum RunMode : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'RunMode' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case fallbackOnly
+ [0;36m3 |[0;0m     case transformer
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTModels/ModelRuntimeUsage.swift:2:1: [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m1 |[0;0m import Foundation
+  [0;36m2 |[0;0m import RTModel
+    [0;36m|[0;0m `- [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m3 |[0;0m 
+  [0;36m4 |[0;0m /// E（R2-7）：运行时“正在使用”投影。
+
+[#AddPreconcurrencyImport]: <https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import>
+[34 / 62] RTModels
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTTranslation/ReviewModelService.swift:12:20: [1;33mwarning: [1;39mstored property 'model' of 'Sendable'-conforming struct 'Resolution' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m10 |[0;0m     public struct Resolution: Equatable, Sendable {
+ [0;36m11 |[0;0m         /// 实际用于复核的模型
+ [0;36m12 |[0;0m         public let model: TranslateTransformerModel
+    [0;36m|[0;0m                    `- [1;33mwarning: [1;39mstored property 'model' of 'Sendable'-conforming struct 'Resolution' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m13 |[0;0m         /// 是否使用独立的 4B 复核模型（8089 服务端）
+ [0;36m14 |[0;0m         public let usesBigModel: Bool
+
+RTModel.TranslateTransformerModel:1:13: [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum TranslateTransformerModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case qwen3_0_8b
+ [0;36m3 |[0;0m     case qwen3_4b_official
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTTranslation/ReviewModelService.swift:3:1: [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m1 |[0;0m import Foundation
+  [0;36m2 |[0;0m import RTCore
+  [0;36m3 |[0;0m import RTModel
+    [0;36m|[0;0m `- [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m4 |[0;0m 
+  [0;36m5 |[0;0m /// B-4：复核模型选择与资源生命周期服务。
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTTranslation/ReviewModelTarget.swift:8:16: [1;33mwarning: [1;39mstored property 'model' of 'Sendable'-conforming struct 'ReviewModelTarget' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m6 |[0;0m public struct ReviewModelTarget: Equatable, Sendable {
+ [0;36m7 |[0;0m     public let preference: ReviewModelPreference
+ [0;36m8 |[0;0m     public let model: TranslateTransformerModel
+   [0;36m|[0;0m                `- [1;33mwarning: [1;39mstored property 'model' of 'Sendable'-conforming struct 'ReviewModelTarget' has non-Sendable type 'TranslateTransformerModel'; this is an error in the Swift 6 language mode[0;0m
+ [0;36m9 |[0;0m     public let isInstalled: Bool
+[0;36m10 |[0;0m     public let sharesTranslationServer: Bool
+
+RTModel.TranslateTransformerModel:1:13: [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m1 |[0;0m public enum TranslateTransformerModel : String, CaseIterable, Identifiable {
+   [0;36m|[0;0m             `- [1;39mnote: [1;39menum 'TranslateTransformerModel' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m2 |[0;0m     case qwen3_0_8b
+ [0;36m3 |[0;0m     case qwen3_4b_official
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTTranslation/ReviewModelTarget.swift:2:1: [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+ [0;36m1 |[0;0m import Foundation
+ [0;36m2 |[0;0m import RTModel
+   [0;36m|[0;0m `- [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'RTModel'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+ [0;36m3 |[0;0m import RTCore
+ [0;36m4 |[0;0m 
+
+[#AddPreconcurrencyImport]: <https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import>
+[39 / 59] RTVerify
+[41 / 60] RTVerify
+[45 / 63] RTPipeline
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTPipeline/ProcessGateAdapter.swift:626:58: [1;33mwarning: [1;39mmain actor-isolated static property 'reviewScreenRewriteWindow' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode[0;0m
+[0;36m621 |[0;0m     /// P1-4（2026-12-30 已拍板）：复核修正只在完整译文上屏后的 2.5s 内允许回改屏幕；
+[0;36m622 |[0;0m     /// 超过窗口（读者已开始读）或已顶到上一句时只更新历史/落盘，避免字幕“变魔术”。
+[0;36m623 |[0;0m     public static let reviewScreenRewriteWindow: Double = 2.5
+    [0;36m|[0;0m                       `- [1;39mnote: [1;39mstatic property declared here[0;0m
+[0;36m624 |[0;0m 
+[0;36m625 |[0;0m     public static func canRewriteScreen(fullShownAt: Double, now: Double,
+[0;36m626 |[0;0m                                         window: Double = reviewScreenRewriteWindow) -> Bool {
+    [0;36m|[0;0m                                                          `- [1;33mwarning: [1;39mmain actor-isolated static property 'reviewScreenRewriteWindow' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode[0;0m
+[0;36m627 |[0;0m         guard fullShownAt > 0, now >= fullShownAt else { return false }
+[0;36m628 |[0;0m         return now - fullShownAt <= window
+[47 / 64] RTPipeline
+[50 / 66] RTUI
+[52 / 67] RTUI
+[55 / 65] RTProbes
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTProbes/RatesProbe.swift:28:13: [1;33mwarning: [1;39minitialization of immutable value 'model' was never used; consider replacing with assignment to '_' or removing it[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m26 |[0;0m         let bigReview = cfg == "C"
+ [0;36m27 |[0;0m         let sameReview = cfg == "D"
+ [0;36m28 |[0;0m         let model = TranslateTransformerModel.qwen3_0_8b
+    [0;36m|[0;0m             `- [1;33mwarning: [1;39minitialization of immutable value 'model' was never used; consider replacing with assignment to '_' or removing it[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m29 |[0;0m         let choice = ProcessReviewModelChoice(rawValue: reviewChoiceRaw) ?? .auto
+ [0;36m30 |[0;0m 
+
+/Users/man/Desktop/项目/实时翻译-交接包/Sources/RTProbes/RatesProbe.swift:46:13: [1;33mwarning: [1;39mvariable 'fallbackOK' was never used; consider replacing with '_' or removing it[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m44 |[0;0m         let refCount = Double(items.count)
+ [0;36m45 |[0;0m         var rawOK = 0, keptOK = 0, admittedOK = 0, shownOK = 0, nonEmptyOK = 0, validOK = 0, degradedOK = 0
+ [0;36m46 |[0;0m         var fallbackOK = 0, reviewAdopted = 0, reviewRejected = 0
+    [0;36m|[0;0m             `- [1;33mwarning: [1;39mvariable 'fallbackOK' was never used; consider replacing with '_' or removing it[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m47 |[0;0m         var latencies: [Double] = []
+ [0;36m48 |[0;0m         let seen = NSMutableSet()
+
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[57 / 66] RTProbes
+Build complete! (5.66秒)
+Test Suite 'Selected tests' started at 2026-12-30 12:01:14.202.
+Test Suite 'RealtimeCapTests.xctest' started at 2026-12-30 12:01:14.204.
+Test Suite 'Stage2RootCauseTests' started at 2026-12-30 12:01:14.204.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testAwaitingAuthorizationCopyAndStartState]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testAwaitingAuthorizationCopyAndStartState]' passed (0.143 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCanRewriteScreenBoundaryAndZeroTimestamp]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCanRewriteScreenBoundaryAndZeroTimestamp]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCaptureStatsInputLevelNormalization]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCaptureStatsInputLevelNormalization]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testFinalCancelsOnlyInflightPreviewAndCancellationAtMostTwo]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testFinalCancelsOnlyInflightPreviewAndCancellationAtMostTwo]' passed (0.354 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testInputSilenceWarningAfterEightSecondsAndClearsOnRecovery]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testInputSilenceWarningAfterEightSecondsAndClearsOnRecovery]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testLongSentenceCoalescesToOneInFlightPlusOneQueuedWithoutCancelling]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testLongSentenceCoalescesToOneInFlightPlusOneQueuedWithoutCancelling]' passed (0.554 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testPartialPreviewDecisionThresholds]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testPartialPreviewDecisionThresholds]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testProgressivePreviewScreenUpdatesCappedAtThreePerSentence]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testProgressivePreviewScreenUpdatesCappedAtThreePerSentence]' passed (0.281 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionLaneCaptionUsesFullShownAtWindow]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionLaneCaptionUsesFullShownAtWindow]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionNeverRewritesPushedPreviousLine]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionNeverRewritesPushedPreviousLine]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionRewritesCurrentWithinWindowButHistoryOnlyAfterWindow]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionRewritesCurrentWithinWindowButHistoryOnlyAfterWindow]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testShortUtteranceConsistencyCalibration]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testShortUtteranceConsistencyCalibration]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testUtteranceMetaCarriesDecodeMsForLatencyDiagnostics]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testUtteranceMetaCarriesDecodeMsForLatencyDiagnostics]' passed (0.000 seconds).
+Test Suite 'Stage2RootCauseTests' passed at 2026-12-30 12:01:15.553.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.347 (1.349) seconds
+Test Suite 'RealtimeCapTests.xctest' passed at 2026-12-30 12:01:15.553.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.347 (1.349) seconds
+Test Suite 'Selected tests' passed at 2026-12-30 12:01:15.553.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.347 (1.351) seconds

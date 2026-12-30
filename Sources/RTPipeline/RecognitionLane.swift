@@ -34,6 +34,10 @@ public final class RecognitionLane {
     public var currentUtteranceKey: UtteranceKey?
     public var lastCommittedUtteranceKey: UtteranceKey?
     public var lastSettledUtteranceKey: UtteranceKey?
+    /// HV-34：终态/声学证据（provisional 只显示不入历史）
+    public var currentSentenceState: SentenceState?
+    public var currentVoicedMs: Int = -1
+    public var currentSpeechProbability: Double = -1.0
 
     // 渐进翻译节流
     public var lastTranslated = ""
@@ -190,10 +194,30 @@ extension PipelineCoordinator {
         let now = RuntimeClock.now()
         lane.lastResultAt = now
         gate.processVerification.recordRawASR()
-        guard var text = gate.applyProcessRecognition(raw) else { return }
-        gate.processVerification.recordKeptASR()
-        let metaState = utteranceMeta?.sentenceState
+        let meta = utteranceMeta
+        let metaState = meta?.sentenceState
         let isFinalEvent = metaState == .stableFinal || (metaState == nil && isSettled)
+        let isProvisionalEvent = metaState == .provisional
+        let voicedMs = meta?.voicedMs ?? -1
+        let speechProb = meta?.speechProbability ?? -1.0
+        let stableEvidence: Bool? = isFinalEvent
+            ? (metaState == .stableFinal ? true : nil) : nil
+        guard var text = gate.applyProcessRecognition(
+            raw,
+            voicedMs: voicedMs >= 0 ? voicedMs : nil,
+            stableDecodeEvidence: stableEvidence,
+            speechProbability: speechProb >= 0 ? speechProb : nil,
+            allowProvisional: isProvisionalEvent) else { return }
+        gate.processVerification.recordKeptASR()
+        if isProvisionalEvent {
+            gate.processVerification.recordProvisional()
+        } else if isFinalEvent {
+            gate.processVerification.recordStableFinal()
+        }
+        if voicedMs >= 0 {
+            gate.processVerification.recordVoiceEvidence(voicedMs: voicedMs,
+                                                         speechProbability: speechProb)
+        }
         let key = explicitKey ?? makeUtteranceKey(origin: origin, meta: utteranceMeta,
                                                   rangeStart: rangeStart ?? max(0, rangeEnd - 0.2),
                                                   rangeEnd: rangeEnd, isSettled: isFinalEvent,
@@ -245,8 +269,21 @@ extension PipelineCoordinator {
         // HV-33：不同 sentenceKey = 新一句；同一 key revision 原位更新（不做文本相似度合并）。
         if !lane.currentSource.isEmpty, lane.currentUtteranceKey != key {
             let finished = lane.currentSource
-            RuntimeClock.trace("\(origin.displayName)lane: 换句 \(String(finished.prefix(12))) → \(String(text.prefix(12)))")
-            commitLane(origin, final: true)
+            if lane.currentSentenceState == .provisional {
+                // HV-34：provisional 只显示、不入历史；新句到来直接丢弃上一 provisional 屏显
+                RuntimeClock.trace("\(origin.displayName)lane: provisional 换句丢弃 \(String(finished.prefix(12))) → \(String(text.prefix(12)))")
+                lane.currentSource = ""
+                lane.currentTarget = ""
+                lane.currentUtteranceKey = nil
+                lane.targetIsProvisional = false
+                lane.busy = false
+                lane.currentSentenceState = nil
+                lane.currentVoicedMs = -1
+                lane.currentSpeechProbability = -1.0
+            } else {
+                RuntimeClock.trace("\(origin.displayName)lane: 换句 \(String(finished.prefix(12))) → \(String(text.prefix(12)))")
+                commitLane(origin, final: true)
+            }
         }
         guard let laneNow = lanes[origin] else { return }
         let oldSource = laneNow.currentSource
@@ -263,22 +300,30 @@ extension PipelineCoordinator {
             laneNow.degraded = false
             laneNow.endpointWaitLogged = false
             laneNow.endpointLongLogged = false
+            laneNow.currentSentenceState = metaState
+            laneNow.currentVoicedMs = voicedMs
+            laneNow.currentSpeechProbability = speechProb
         }
         if text != oldSource {
             laneNow.sourceRevision += 1
         }
         let sameLine = oldSource.isEmpty || laneNow.currentUtteranceKey == key
         laneNow.currentSource = text
+        laneNow.currentSentenceState = metaState
+        laneNow.currentVoicedMs = voicedMs
+        laneNow.currentSpeechProbability = speechProb
         if laneNow.currentTarget.isEmpty || !sameLine {
-            laneNow.currentTarget = text
+            // R2-2/R2-3：新句还没译文时保持空译文位（pending），不能把原文塞进 target。
+            laneNow.currentTarget = ""
             laneNow.targetIsProvisional = true
-        } else if laneNow.targetIsProvisional {
-            laneNow.currentTarget = text
         }
-        stage.updateLane(origin: origin, source: laneNow.currentSource,
-                         target: laneNow.currentTarget, provisional: laneNow.targetIsProvisional,
-                         degraded: laneNow.degraded, sentenceID: laneNow.sentenceID,
-                         revision: laneNow.sourceRevision, utteranceKey: key)
+        // 字幕体验根因：实时事件走显式 presentLane（活跃车道显式切换、身份按句号/实例管理）。
+        stage.presentLane(origin: origin, source: laneNow.currentSource,
+                          target: laneNow.currentTarget, provisional: laneNow.targetIsProvisional,
+                          degraded: laneNow.degraded, sentenceID: laneNow.sentenceID,
+                          revision: laneNow.sourceRevision, utteranceKey: key,
+                          sentenceState: metaState, voicedMs: voicedMs,
+                          speechProbability: speechProb)
 
         let grew = text.count - laneNow.lastTranslated.count >= 4
         let waited = now - laneNow.lastFire >= 0.55
@@ -306,6 +351,9 @@ extension PipelineCoordinator {
             lane.currentUtteranceKey = nil
             lane.targetIsProvisional = false
             lane.busy = false
+            lane.currentSentenceState = nil
+            lane.currentVoicedMs = -1
+            lane.currentSpeechProbability = -1.0
         }
         stage.clearLane(origin: origin, keepDisplay: false)
     }
@@ -319,6 +367,12 @@ extension PipelineCoordinator {
             lane.busy = false
             return
         }
+        // 根因修复：异步请求返回时必须同时核对句号+话语实例+源文版本；只比 source/revision
+        // 会把同文新句（新句号、revision 同为 1）误判为旧请求命中。
+        let requestSentenceID = lane.sentenceID
+        let requestKey = lane.currentUtteranceKey
+        let requestRevision = revision
+        let requestText = text
         let eng = engine
         Task { @MainActor [weak self, weak lane] in
             guard let self, let lane else { return }
@@ -328,39 +382,47 @@ extension PipelineCoordinator {
                 var out = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 // 过程验证（递进翻译）：不合格草稿压回、等定稿
                 if !out.isEmpty, let _ = gate.processProgressiveGate(source: text, draft: out,
-                                                                      sentenceID: lane.sentenceID) {
+                                                                      sentenceID: requestSentenceID) {
                     out = ""
                 }
                 if !out.isEmpty,
-                   CueText.normalizedForCompare(out) != CueText.normalizedForCompare(text) {
+                   TranslationText.isUsableTranslation(source: text, target: out, targetLocale: self.settings.targetLocale) {
                     translated = out
                 }
             } catch {
                 RuntimeClock.trace("\(origin.displayName)lane: 翻译失败 \(error)")
             }
-            if lane.lastTranslated == text { lane.busy = false }
+            if lane.sentenceID == requestSentenceID, lane.sourceRevision == requestRevision,
+               lane.lastTranslated == requestText {
+                lane.busy = false
+            }
             if let out = translated {
-                if lane.currentSource == text, lane.sourceRevision == revision, self.lanes[origin] === lane {
+                if lane.currentSource == requestText, lane.sourceRevision == requestRevision,
+                   lane.sentenceID == requestSentenceID, lane.currentUtteranceKey == requestKey,
+                   self.lanes[origin] === lane {
                     lane.currentTarget = out
                     lane.targetIsProvisional = false
-                    self.stage.updateLane(origin: origin, source: lane.currentSource,
-                                          target: out, provisional: false, degraded: lane.degraded,
-                                          sentenceID: lane.sentenceID, revision: lane.sourceRevision)
-                } else if lane.lastCommittedSource == text, let row = lane.lastCommittedRow,
+                    self.stage.updateLaneCaption(origin: origin, target: out, provisional: false,
+                                                 degraded: lane.degraded, revision: requestRevision,
+                                                 expectedSentenceID: requestSentenceID,
+                                                 expectedSource: requestText)
+                } else if lane.lastCommittedSource == requestText, let row = lane.lastCommittedRow,
                           let idx = self.recorder.cues.lastIndex(where: { $0.logRow == row && $0.origin == origin }) {
-                    if self.recorder.cues[idx].target == self.recorder.cues[idx].source
+                    if !self.recorder.cues[idx].targetState.isDisplayable
                         || self.recorder.cues[idx].target.isEmpty {
                         self.recorder.updateCueTarget(idx, out)
                         RuntimeClock.trace("\(origin.displayName)lane: 补翻回填 [\(String(out.prefix(20)))]")
                     }
                 }
-            } else if lane.currentSource == text, lane.sourceRevision == revision,
+            } else if lane.currentSource == requestText, lane.sourceRevision == requestRevision,
+                      lane.sentenceID == requestSentenceID, lane.currentUtteranceKey == requestKey,
                       lane.targetIsProvisional, self.lanes[origin] === lane {
                 lane.targetIsProvisional = false
-                self.stage.updateLane(origin: origin, source: lane.currentSource,
-                                      target: lane.currentTarget, provisional: false,
-                                      degraded: lane.degraded, sentenceID: lane.sentenceID,
-                                      revision: lane.sourceRevision)
+                self.stage.updateLaneCaption(origin: origin, target: lane.currentTarget,
+                                             provisional: false, degraded: lane.degraded,
+                                             revision: requestRevision,
+                                             expectedSentenceID: requestSentenceID,
+                                             expectedSource: requestText)
             }
         }
     }
@@ -396,7 +458,21 @@ extension PipelineCoordinator {
         let src = lane.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
         let now = RuntimeClock.now()
         guard !src.isEmpty else {
-            stage.clearLane(origin: origin, keepDisplay: keepDisplay)
+            stage.clearLane(origin: origin, keepDisplay: false)
+            return
+        }
+        if lane.currentSentenceState == .provisional {
+            // HV-34：provisional 不得进入历史/拿 HistoryMark/触发定稿补念
+            RuntimeClock.trace("\(origin.displayName)lane: 拒绝提交 provisional（不入历史）[\(String(src.prefix(16)))]")
+            lane.currentSource = ""
+            lane.currentTarget = ""
+            lane.currentUtteranceKey = nil
+            lane.targetIsProvisional = false
+            lane.currentSentenceState = nil
+            lane.currentVoicedMs = -1
+            lane.currentSpeechProbability = -1.0
+            // 被拒的 provisional 不再留在屏幕/车道上（keepDisplay 只服务于“成功提交的末句保留显示”）。
+            stage.clearLane(origin: origin, keepDisplay: false)
             return
         }
         if origin == .mic, isEchoDuplicateForMic(src, at: now) {
@@ -407,7 +483,7 @@ extension PipelineCoordinator {
             lane.currentTarget = ""
             lane.targetIsProvisional = false
             lane.busy = false
-            stage.clearLane(origin: origin, keepDisplay: keepDisplay)
+            stage.clearLane(origin: origin, keepDisplay: false)
             return
         }
         // HV-32：仅同一话语实例在极短时间内重复提交才跳过；同文新实例（不同 key）正常写新历史行。
@@ -420,18 +496,19 @@ extension PipelineCoordinator {
             lane.currentTarget = ""
             lane.currentUtteranceKey = nil
             lane.targetIsProvisional = false
-            stage.clearLane(origin: origin, keepDisplay: keepDisplay)
+            stage.clearLane(origin: origin, keepDisplay: false)
             return
         }
+        // R2-2/R2-3：译文不可用时保持空译文位（待翻译/失败），绝不写原文。
         var target = lane.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
-        if target.isEmpty || CueText.normalizedForCompare(target) == CueText.normalizedForCompare(src) {
-            target = src
+        if !TranslationText.isUsableTranslation(source: src, target: target, targetLocale: self.settings.targetLocale) {
+            target = ""
         }
         // B-2：双车道写历史统一经准入层登记唯一 HistoryMark，落盘行尾带 #mark=<id>，Cue 挂同一 mark
         if admission.blockIfHistory(src, gate: "RecognitionLane.commitLane-\(origin.rawValue)") {
             lane.currentSource = ""
             lane.currentTarget = ""
-            stage.clearLane(origin: origin, keepDisplay: keepDisplay)
+            stage.clearLane(origin: origin, keepDisplay: false)
             return
         }
         let key = lane.currentUtteranceKey
@@ -442,8 +519,12 @@ extension PipelineCoordinator {
             admission.setHistoryRow(id: id, row: row)
             mark?.row = row
         }
+        let cueTargetState: TargetState = target.isEmpty
+            ? .pending
+            : (lane.targetIsProvisional ? .provisional(target) : .final(target, verified: false))
         recorder.cues.append(Cue(
-            source: src, target: target, isFinal: final, asrMs: 0, mtMs: 0,
+            source: src, target: target, targetState: cueTargetState,
+            isFinal: final, asrMs: 0, mtMs: 0,
             sentenceID: lane.sentenceID, revision: lane.sourceRevision, logRow: row, origin: origin,
             spokenAt: Date(), degraded: lane.degraded, historyMark: mark, utteranceKey: key))
         if recorder.cues.count > CueRecorder.maxCuesInMemory {
@@ -457,7 +538,7 @@ extension PipelineCoordinator {
         lane.lastCommittedAt = now
         lane.lastCommittedUtteranceKey = key
         lane.lastCommittedRow = row
-        lane.lastCommittedProvisional = (target == src && lane.targetIsProvisional)
+        lane.lastCommittedProvisional = target.isEmpty && lane.targetIsProvisional
         if lane.lastCommittedProvisional {
             RuntimeClock.trace("cue[\(origin.displayName)]: 提交占位句，定稿后补翻")
         }
@@ -474,12 +555,12 @@ extension PipelineCoordinator {
         lane.degraded = false
         lane.endpointWaitLogged = false
         lane.endpointLongLogged = false
-        // 翻译若还在途：保持 busy 直到回来/被新句开启重置；回填按 lastCommittedRow 找
-        // 保留展示时舞台当前句是历史行自身：交出 mark 所有权，避免浮层最后闸门把它当旧句清掉
-        if keepDisplay, stage.currentOrigin == origin, stage.currentSource == src {
-            stage.currentHistoryMark = mark
-            stage.currentUtteranceKey = key
-        }
+        lane.currentSentenceState = nil
+        lane.currentVoicedMs = -1
+        lane.currentSpeechProbability = -1.0
+        // 翻译若还在途：保持 busy 直到回来/被新句开启重置；回填按 lastCommittedRow 找。
+        // 保留展示时把 mark/key 存为该车道自己的身份（非活跃车道也保留，不能只写在 current* 上）。
+        stage.markLaneCommitted(origin: origin, historyMark: mark, utteranceKey: key)
         stage.clearLane(origin: origin, keepDisplay: keepDisplay)
     }
 }

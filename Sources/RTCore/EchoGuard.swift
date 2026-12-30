@@ -38,7 +38,9 @@ public final class EchoGuard: @unchecked Sendable {
     public static let frameFrames: Int = 320              // 20 ms
     public static let searchMaxFrames: Int = 15           // 0–300 ms，步长 20 ms
     public static let correlationThreshold: Float = 0.6
-    public static let energyRatioThreshold: Float = 0.8
+    /// 自适应残差阈值：对参考块做最小二乘增益估计后的残差能量 ≤ 麦克风能量 × 该比例 → 判回声。
+    /// 取代固定“mic < ref×0.8”能量比：扬声器稍响（mic=1.5×ref）也能识别，而近端人声/噪声残差高不误压。
+    public static let residualRatioThreshold: Float = 0.25
     public static let hangoverFrames: Int = 15            // 300 ms
     public static let referenceHistoryBlocks: Int = 32    // 640 ms 参考历史
 
@@ -149,9 +151,11 @@ public final class EchoGuard: @unchecked Sendable {
                             bestRefEnergy = refEnergy
                         }
                     }
+                    // 最小二乘增益预测回声分量后的残差比 = 1 - corr²（块内最优标量增益）。
+                    let residualRatio = max(0, 1 - bestCorr * bestCorr)
                     if bestCorr >= EchoGuard.correlationThreshold,
                        bestRefEnergy > 1e-6,
-                       micEnergy < bestRefEnergy * EchoGuard.energyRatioThreshold {
+                       residualRatio <= EchoGuard.residualRatioThreshold {
                         echoDetected = true
                         hangoverRemaining = hangoverFrames
                     }

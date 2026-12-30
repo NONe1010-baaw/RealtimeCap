@@ -379,12 +379,26 @@ public final class SubtitleAdmissionService: @unchecked Sendable {
         historyStore.setRow(id: id, row: row)
     }
 
+    /// 开始一次新的监听会话：只清空“本轮会话的在途话语/回放判定窗口与日志限频”，
+    /// 保留 historyStore 里的历史标记与已落盘流水（历史仍用于诊断/后续 UI，不随新监听丢失）。
+    /// 话语身份由 PipelineCoordinator 在 beginListeningSession 时换新 sessionID，
+    /// 避免识别桥每轮重新从 epoch=1/seq=1/audio=[0,...] 计数时与上一轮 key 撞车。
+    public func beginSession() {
+        lock.lock()
+        _utterances.removeAll()
+        _utteranceOrder.removeAll()
+        _utteranceByKey.removeAll()
+        lastRejectLogAt.removeAll()
+        lock.unlock()
+    }
+
     public func clearHistory() {
         historyStore.clear()
         lock.lock()
         _utterances.removeAll()
         _utteranceOrder.removeAll()
         _utteranceByKey.removeAll()
+        lastRejectLogAt.removeAll()
         lock.unlock()
     }
 }

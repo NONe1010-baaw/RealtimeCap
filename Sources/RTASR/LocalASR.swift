@@ -158,10 +158,34 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
         }
     }
 
+    /// 可替换的桥运行时（单测/Debug 注入；生产为 nil，走 RuntimePaths）。
+    public struct RuntimeOverride {
+        public let python: URL
+        public let bridge: URL
+        public let modelDir: URL
+        public init(python: URL, bridge: URL, modelDir: URL) {
+            self.python = python
+            self.bridge = bridge
+            self.modelDir = modelDir
+        }
+    }
+    public let runtimeOverride: RuntimeOverride?
+
     public let kind: Kind
     public let locale: String
     /// 采集时间轴的 0 点（第一个系统音频缓冲到达的时刻）。用来把本地音频时间换算回 App 的时间轴。
     public let clockStart: AudioClockStart?
+    /// 根因修复：桥进程的 stream_epoch 是进程内计数（每次启动从 0 开始），自动兜底切到另一个
+    /// 识别后端/重启桥时会生成与原进程相同的 epoch0#seqN，导致 UtteranceKey 与已提交历史碰撞、
+    /// 第二轮字幕被准入层以 markedInstance 拒收。每个 LocalASRBackend 实例分配独立 epoch 命名空间。
+    public let streamEpochBase: Int
+    private static let epochBaseLock = NSLock()
+    private static var epochBaseCounter = 0
+    public static func allocateStreamEpochBase() -> Int {
+        epochBaseLock.lock(); defer { epochBaseLock.unlock() }
+        epochBaseCounter += 1
+        return epochBaseCounter * 1_000_000
+    }
     public let onEvent: (ASREvent) -> Void
     /// 每个结果 event 的实测滞后（毫秒），自动兜底状态机用。
     public let onLatency: (Double) -> Void
@@ -177,11 +201,15 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     private var stdoutBuffer = Data()
     private var stderrText = ""
     private var pending: [AVAudioPCMBuffer] = []
+    /// 根因修复（RC-5）：待写管道缓冲硬上限；解码/管道短暂慢时不无限占内存（按 Block 计）。
+    private static let maxPendingBuffers = 256
+    private var droppedPendingBuffers = 0
     private var firstBufferAt: Date?
     private var gap: Double = 0
     private var lastCut: Double = 0
     private var converter: AVAudioConverter?
     private var finished = false
+    private var inputClosed = false
 
     private let writerQueue = DispatchQueue(label: "rtcap.localasr.writer", qos: .userInitiated)
     private var dbgBlocks = 0
@@ -205,53 +233,87 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     public init(kind: Kind,
          locale: String,
          clockStart: AudioClockStart?,
+         streamEpochBase: Int? = nil,
+         runtimeOverride: RuntimeOverride? = nil,
          onEvent: @escaping (ASREvent) -> Void,
          onLatency: @escaping (Double) -> Void) {
         self.kind = kind
         self.locale = locale
         self.clockStart = clockStart
+        self.runtimeOverride = runtimeOverride
+        self.streamEpochBase = streamEpochBase ?? Self.allocateStreamEpochBase()
         self.onEvent = onEvent
         self.onLatency = onLatency
+    }
+
+    /// 领域热词/专名（可选）：RTCAP_ASR_CONTEXT（环境变量，最多 200 字），桥以 --context 传给 Qwen3-ASR。
+    public static func configuredContext() -> String {
+        let raw = ProcessInfo.processInfo.environment["RTCAP_ASR_CONTEXT"] ?? ""
+        return String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+    }
+
+    /// 是否使用自动语言（显式 RTCAP_ASR_LANG=auto 或 RTCAP_ASR_MIXED=1）：混合语料不强制单语 --lang。
+    public static func usesAutoLanguage(locale: String) -> Bool {
+        let env = ProcessInfo.processInfo.environment
+        let lang = (env["RTCAP_ASR_LANG"] ?? "").lowercased()
+        if lang == "auto" { return true }
+        return env["RTCAP_ASR_MIXED"] == "1" && RuntimePaths.qwenLanguage(for: locale) != nil
+    }
+
+    /// 纯函数构造桥参数（可测试）：固定 0.2s 分块；Qwen3 支持 --context；混合/auto 策略时不传单语 --lang。
+    public static func bridgeArguments(kind: Kind, modelDir: String, bridgePath: String,
+                                       locale: String, vadPath: String?,
+                                       context: String, debugLevels: Bool,
+                                       autoLanguage: Bool? = nil) -> [String] {
+        var args: [String] = [bridgePath, "--backend", kind.backend, "--model-dir", modelDir, "--threads", "6"]
+        let useAuto = autoLanguage ?? usesAutoLanguage(locale: locale)
+        switch kind {
+        case .transformer(let m):
+            args += ["--chunk-sec", String(m.chunkSec)]
+            if !useAuto, let lang = RuntimePaths.qwenLanguage(for: locale) { args += ["--lang", lang] }
+            if let vadPath, FileManager.default.fileExists(atPath: vadPath) { args += ["--vad", vadPath] }
+            let clean = String(context.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            if !clean.isEmpty { args += ["--context", clean] }
+        case .fallback(let m):
+            if m == .senseVoice {
+                args += ["--lang", useAuto ? "auto" : RuntimePaths.senseVoiceLanguage(for: locale)]
+                if let vadPath { args += ["--vad", vadPath] }
+            }
+        }
+        if debugLevels { args += ["--debug-levels"] }
+        return args
     }
 
     // MARK: prepare
 
     public func prepare() async throws {
-        guard let python = RuntimePaths.pythonURL else {
-            throw LocalASRError.missingRuntime("找不到 Python（默认 ~/LocalEngines/asr-test/venv/bin/python）")
+        let python: URL
+        let bridge: URL
+        let modelDir: URL
+        if let ov = runtimeOverride {
+            python = ov.python; bridge = ov.bridge; modelDir = ov.modelDir
+        } else {
+            guard let p = RuntimePaths.pythonURL else {
+                throw LocalASRError.missingRuntime("找不到 Python（默认 ~/LocalEngines/asr-test/venv/bin/python）")
+            }
+            guard let b = RuntimePaths.bridgeURL else {
+                throw LocalASRError.missingRuntime("找不到 asr_bridge.py")
+            }
+            guard let m = RuntimePaths.speechModelDirectory(named: kind.modelDirName) else {
+                throw LocalASRError.missingModel("识别模型 \(kind.modelDirName) 未安装（请在模型管理安装对应模型包）")
+            }
+            python = p; bridge = b; modelDir = m
         }
-        guard let bridge = RuntimePaths.bridgeURL else {
-            throw LocalASRError.missingRuntime("找不到 asr_bridge.py")
-        }
-        guard let modelsDir = RuntimePaths.speechModelsDir() else {
-            throw LocalASRError.missingRuntime("找不到识别模型目录（models/asr）")
-        }
-        let modelDir = modelsDir.appendingPathComponent(kind.modelDirName)
         guard FileManager.default.fileExists(atPath: modelDir.path) else {
             throw LocalASRError.missingModel(modelDir.path)
         }
 
-        var args: [String] = [
-            bridge.path,
-            "--backend", kind.backend,
-            "--model-dir", modelDir.path,
-            "--threads", "6",
-        ]
-        switch kind {
-        case .transformer(let m):
-            args += ["--chunk-sec", String(m.chunkSec)]
-            if let lang = RuntimePaths.qwenLanguage(for: locale) { args += ["--lang", lang] }
-        case .fallback(let m):
-            if m == .senseVoice {
-                args += ["--lang", RuntimePaths.senseVoiceLanguage(for: locale)]
-                args += ["--vad", modelsDir.appendingPathComponent("silero_vad.onnx").path]
-            }
-        }
-        // RTCAP_ASRDEBUG=YES（defaults 或环境变量）：桥每秒输出一行输入电平/门控决策日志，便于排查「收到音频但被门控吞了」。
-        if UserDefaults.standard.bool(forKey: "RTCAP_ASRDEBUG")
-            || ProcessInfo.processInfo.environment["RTCAP_ASRDEBUG"] == "YES" {
-            args += ["--debug-levels"]
-        }
+        var args = Self.bridgeArguments(kind: kind, modelDir: modelDir.path, bridgePath: bridge.path,
+                                        locale: locale,
+                                        vadPath: RuntimePaths.sharedVADFileURL()?.path,
+                                        context: Self.configuredContext(),
+                                        debugLevels: UserDefaults.standard.bool(forKey: "RTCAP_ASRDEBUG")
+                                            || ProcessInfo.processInfo.environment["RTCAP_ASRDEBUG"] == "YES")
         process.executableURL = python
         process.arguments = args
         process.standardInput = stdinPipe
@@ -386,16 +448,32 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
                     isReplayCandidate: obj["is_replay_candidate"] as? Bool ?? false,
                     revision: obj["revision"] as? Int ?? 0,
                     sentenceState: SentenceState(rawValue: stateRaw) ?? (type == "final" ? .stableFinal : .provisional),
-                    boundaryReason: obj["boundary_reason"] as? String ?? "")
+                    boundaryReason: obj["boundary_reason"] as? String ?? "",
+                    decodeId: obj["decode_id"] as? Int ?? 0,
+                    stableText: obj["stable_text"] as? String,
+                    voicedMs: obj["voiced_ms"] as? Int ?? -1,
+                    speechProbability: obj["speech_probability"] as? Double ?? -1.0,
+                    epochBaseMs: obj["epoch_base_ms"] as? Int ?? 0,
+                    tailComplete: obj["tail_complete"] as? Bool ?? true,
+                    decodeMs: obj["decode_ms"] as? Double ?? 0).addingStreamEpochBase(self.streamEpochBase)
             } else {
                 meta = nil
             }
+            // R2-4：ASR 终态词尾不完整（如 "kidding m"）的事件不进入 App 链路/历史，等待桥端补齐。
+            if type == "final", let meta, !meta.tailComplete {
+                dbg("丢弃词尾不完整的 final 事件：\(text.prefix(40))")
+                return
+            }
             // HV-33：句子音频区间取桥端真实 epoch 音频时钟（audio_start_ms/end_ms），不再共用全局 audio_t。
+            // P1-3：epoch 本地毫秒必须加 epoch_base_ms 还原为全局音频时间；reset 后区间与延迟保持单调。
             let rangeEnd: Double
             let rangeStart: Double
             if let meta, meta.audioEndMs > 0 || meta.audioStartMs > 0 {
-                rangeStart = g + Double(meta.audioStartMs) / 1000.0
-                rangeEnd = max(rangeStart, g + Double(meta.audioEndMs) / 1000.0)
+                let global = LatencyClock.globalRangeMs(epochBaseMs: meta.epochBaseMs,
+                                                        audioStartMs: meta.audioStartMs,
+                                                        audioEndMs: meta.audioEndMs)
+                rangeStart = g + Double(global.start) / 1000.0
+                rangeEnd = max(rangeStart, g + Double(global.end) / 1000.0)
             } else {
                 rangeStart = lastCut
                 rangeEnd = g + audioT
@@ -427,6 +505,14 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             if let c = clockStart?.date { gap = max(0, Date().timeIntervalSince(c)) }
         }
         pending.append(buffer)
+        if pending.count > Self.maxPendingBuffers {
+            let drop = pending.count - Self.maxPendingBuffers
+            pending.removeFirst(drop)
+            droppedPendingBuffers += drop
+            if droppedPendingBuffers == drop || droppedPendingBuffers % 32 < drop {
+                Log.write("localasr[\(kind.backend)]: 音频待写积压超限，丢弃最旧 \(drop) 块（累计 \(droppedPendingBuffers)）")
+            }
+        }
         lock.unlock()
         if isFirst {
             dbg("首块缓冲 frames=\(buffer.frameLength) sr=\(buffer.format.sampleRate)"
@@ -437,7 +523,7 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
 
     private func drain() {
         lock.lock()
-        if finished { pending.removeAll(); lock.unlock(); return }
+        if inputClosed { pending.removeAll(); lock.unlock(); return }
         let items = pending
         pending.removeAll()
         lock.unlock()
@@ -504,21 +590,33 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
 
     // MARK: 收尾
 
+    /// 收尾：先让 writerQueue 把已 ingest 的尾巴 PCM 全部写进桥，再关 stdin；
+    /// **保留 stdout readabilityHandler 直到桥把 EOF 的 final/done 写完退出**。
+    /// 根因修复（2026-12-30）：以前这里一进来就把 stdout handler 清空，桥收到 EOF 后
+    /// 解出的尾音 final 事件没人消费，auto_fallback 切后端时最后一小段话只剩预览、进不了历史。
     public func finish() {
         lock.lock()
         if finished { lock.unlock(); return }
         finished = true
         lock.unlock()
-        stdoutPipe.fileHandleForReading.readabilityHandler = nil
-        stderrPipe.fileHandleForReading.readabilityHandler = nil
-        // 关掉 stdin → 桥把尾巴解完（final/done）后退出。
-        // 放到 writerQueue 上关，保证和 drain() 的写入串行，不会出现「边写边关」。
-        writerQueue.async { [stdinPipe] in
-            try? stdinPipe.fileHandleForWriting.close()
+        writerQueue.async { [weak self] in
+            guard let self else { return }
+            self.drain() // 把关闭前已经 ingest 的尾巴块写完（drain 只看 inputClosed，不看 finished）
+            self.lock.lock()
+            self.inputClosed = true
+            self.lock.unlock()
+            try? self.stdinPipe.fileHandleForWriting.close()
         }
         let p = process
-        DispatchQueue.global().asyncAfter(deadline: .now() + 4) {
-            if p.isRunning { p.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, p.isRunning else { return }
+            p.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [weak self] in
+                if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+                // 进程彻底结束后再摘下 handler，EOF 之前不再提前丢 final。
+                self?.stdoutPipe.fileHandleForReading.readabilityHandler = nil
+                self?.stderrPipe.fileHandleForReading.readabilityHandler = nil
+            }
         }
     }
 

@@ -7,19 +7,20 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
-MODULES="RTCore RTModel RTASR RTTranslation RTStyle RTVerify RTPipeline RTUI RTProbes RTCapApp"
+MODULES="RTCore RTModel RTModels RTASR RTTranslation RTStyle RTVerify RTPipeline RTUI RTProbes RTCapApp"
 allow_for() {
   case "$1" in
     RTCore)        echo "" ;;
     RTModel)       echo "" ;;
+    RTModels)      echo "RTModel RTCore" ;;
     RTASR)         echo "RTModel RTCore" ;;
     RTTranslation) echo "RTModel RTCore" ;;
     RTStyle)       echo "RTModel" ;;
     RTVerify)      echo "RTModel RTASR RTTranslation RTCore" ;;
-    RTPipeline)    echo "RTModel RTASR RTTranslation RTVerify RTStyle RTCore" ;;
-    RTUI)          echo "RTModel RTStyle RTVerify RTPipeline RTTranslation RTCore" ;;
-    RTProbes)      echo "RTModel RTASR RTTranslation RTStyle RTVerify RTPipeline RTUI RTCore" ;;
-    RTCapApp)      echo "RTModel RTASR RTTranslation RTStyle RTVerify RTPipeline RTUI RTProbes RTCore" ;;
+    RTPipeline)    echo "RTModel RTModels RTASR RTTranslation RTVerify RTStyle RTCore" ;;
+    RTUI)          echo "RTModel RTModels RTStyle RTVerify RTPipeline RTTranslation RTCore" ;;
+    RTProbes)      echo "RTModel RTModels RTASR RTTranslation RTStyle RTVerify RTPipeline RTUI RTCore" ;;
+    RTCapApp)      echo "RTModel RTModels RTASR RTTranslation RTStyle RTVerify RTPipeline RTUI RTProbes RTCore" ;;
     rtcap)         echo "RTCore" ;;
     *)             echo "" ;;
   esac

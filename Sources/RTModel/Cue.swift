@@ -7,6 +7,7 @@ public struct Cue: Identifiable, Equatable, Sendable {
     public let id: UUID
     public var source: String
     public var target: String
+    public var targetState: TargetState
     public var isFinal: Bool
     public var asrMs: Double
     public var mtMs: Double
@@ -26,15 +27,25 @@ public struct Cue: Identifiable, Equatable, Sendable {
     public var historyMark: HistoryMark?
     /// HV-32：该条字幕所属的话语实例（文本相同但 key 不同 = 新一次话语，不是历史回流）。
     public var utteranceKey: UtteranceKey?
+    /// R2-4：复核决策状态（未复核/通过/修正/存疑/拒绝）。
+    public var reviewDecision: ReviewDecision
 
     public init(id: UUID = UUID(), source: String, target: String,
+         targetState: TargetState? = nil,
          isFinal: Bool = false, asrMs: Double = 0, mtMs: Double = 0,
          sentenceID: Int? = nil, revision: Int = 0, logRow: Int? = nil,
          origin: CaptureSourceTag? = nil, spokenAt: Date? = nil, degraded: Bool = false,
-         historyMark: HistoryMark? = nil, utteranceKey: UtteranceKey? = nil) {
+         historyMark: HistoryMark? = nil, utteranceKey: UtteranceKey? = nil,
+         reviewDecision: ReviewDecision = .notRun) {
         self.id = id
         self.source = source
-        self.target = target
+        if let targetState {
+            self.targetState = targetState
+            self.target = targetState.text
+        } else {
+            self.targetState = target.isEmpty ? .pending : .final(target, verified: isFinal)
+            self.target = target
+        }
         self.isFinal = isFinal
         self.asrMs = asrMs
         self.mtMs = mtMs
@@ -46,7 +57,12 @@ public struct Cue: Identifiable, Equatable, Sendable {
         self.degraded = degraded
         self.historyMark = historyMark
         self.utteranceKey = utteranceKey
+        self.reviewDecision = reviewDecision
     }
 
     public var latencyMs: Double { asrMs + mtMs }
+
+    /// 历史列表可见性：未定稿且尚无译文的草稿行只是内部占位，不得把裸原文当译文/记录展示。
+    /// 一旦有了可用译文（哪怕暂未定稿）或已定稿，才出现在历史列表。
+    public var isVisibleInHistory: Bool { isFinal || !target.isEmpty }
 }

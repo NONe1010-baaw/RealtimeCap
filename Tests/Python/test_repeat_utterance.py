@@ -72,7 +72,10 @@ class RepeatUtterancePythonTests(unittest.TestCase):
         f2 = self._drive(c, "Okay. Okay. Okay.", 0)
         self.assertEqual([e.text for e in f2], ["Okay."] * 3)
         c.reset()
-        evs = c.finish(full="Wait! Wait!", audio_ms=500)
+        c.feed("Wait! Wait!", audio_ms=300, decode_id=1, stable_text="Wait! Wait!",
+               voiced_ms=300, speech_probability=0.9)
+        evs = c.finish(full="Wait! Wait!", audio_ms=500, decode_id=2,
+                       stable_text="Wait! Wait!", voiced_ms=500, speech_probability=0.9)
         self.assertEqual([e.text for e in evs], ["Wait!", "Wait!"])
         self.assertEqual(len({e.seq for e in evs}), 2)
         self.assertTrue(all(e.boundary_reason for e in evs))
@@ -94,9 +97,11 @@ class RepeatUtterancePythonTests(unittest.TestCase):
     def test_unpunctuated_300_chars_and_empty(self):
         c = m.SentenceCutter()
         long_sentence = "好" * 299 + "。"
-        f, _ = c.feed(long_sentence, audio_ms=300, block_start_ms=0)
+        f, _ = c.feed(long_sentence, audio_ms=300, block_start_ms=0, decode_id=1,
+                      stable_text=long_sentence, voiced_ms=300, speech_probability=0.9)
         self.assertEqual(f, [])
-        evs = c.finish(full=long_sentence, audio_ms=600)
+        evs = c.finish(full=long_sentence, audio_ms=600, decode_id=2,
+                       stable_text=long_sentence, voiced_ms=400, speech_probability=0.9)
         self.assertEqual([e.text for e in evs], [long_sentence])
         c.reset()
         self.assertEqual(c.cut_sentences(""), ("", []))

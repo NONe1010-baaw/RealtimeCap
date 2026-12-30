@@ -43,7 +43,7 @@ public struct OverlayBlockSpec: Equatable {
     public var origin: CaptureSourceTag? = nil
     /// 译文是否还是投机结果（灰色）。
     public var provisional: Bool
-    /// 过程验证定稿降级（F6：块左上角显示很小的「降级」标签；不参与块尺寸/布局计算）
+    /// 过程验证定稿降级（F6：块内徽标行显示很小的「降级」标签；已纳入 SubtitleMetrics 尺寸计算）
     public var degraded: Bool = false
     /// 积压时只降低底色透明度用的系数（= 旧 backlogAlpha）。
     public var backgroundOpacityMultiplier: Double
@@ -137,8 +137,39 @@ public struct SubtitleBlockView: View {
         }
     }
 
+    private var badgeRowAlignment: Alignment {
+        switch style.position.anchor.alignX {
+        case .leading: return .leading
+        case .trailing: return .trailing
+        default: return .center
+        }
+    }
+
     public var body: some View {
-        VStack(alignment: style.position.anchor.alignX, spacing: 3) {
+        VStack(alignment: style.position.anchor.alignX, spacing: SubtitleMetrics.badgeSpacing) {
+            // 根因修复：来源/降级徽标进入正常布局流并计入 SubtitleMetrics.fixedBox，不再用 .overlay 压在首行文字上。
+            if spec.origin != nil || spec.degraded {
+                HStack(spacing: 4) {
+                    if let origin = spec.origin {
+                        Text(origin.displayName)
+                            .font(.system(size: max(11, fontSize * 0.42), weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Capsule(style: .continuous).fill(Color.black.opacity(0.58)))
+                    }
+                    if spec.degraded {
+                        Text("降级")
+                            .font(.system(size: max(10, fontSize * 0.38), weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule(style: .continuous).fill(Color.orange.opacity(0.82)))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: badgeRowAlignment)
+                .allowsHitTesting(false)
+            }
             if !lines.target.isEmpty {
                 outlined(Text(lines.target))
                     .font(style.font(size: fontSize, relative: 1.0))
@@ -167,31 +198,6 @@ public struct SubtitleBlockView: View {
         // 背景只作用在底色上：文字始终保持清晰（毛玻璃/液态玻璃内部各自按语义处理透明度，
         // 液态玻璃不整体 attenuation 系统玻璃视图，只让染色层随滑块变化）。
         .background(background)
-        // 分开识别模式来源标签 + 过程验证降级小标签（左上角，不占文字排版高度）
-        .overlay(alignment: badgeAlignment) {
-            if spec.origin != nil || spec.degraded {
-                HStack(spacing: 4) {
-                    if let origin = spec.origin {
-                        Text(origin.displayName)
-                            .font(.system(size: max(11, fontSize * 0.42), weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(Capsule(style: .continuous).fill(Color.black.opacity(0.58)))
-                    }
-                    if spec.degraded {
-                        Text("降级")
-                            .font(.system(size: max(10, fontSize * 0.38), weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule(style: .continuous).fill(Color.orange.opacity(0.82)))
-                    }
-                }
-                .padding(6)
-                .allowsHitTesting(false)
-            }
-        }
         // 不再在最外层 clipShape 整块：背景自己画圆角形状，外圈高光/系统玻璃/投影不能被裁掉。
     }
 
@@ -255,7 +261,8 @@ public struct SubtitleStageView: View {
         let area = CGRect(origin: .zero, size: canvas)
         let maxWidth = spec.style.position.maxWidth(forAreaWidth: canvas.width)
         let size = SubtitleMetrics.fixedBox(style: spec.style, lines: spec.lines,
-                                            maxWidth: maxWidth, screenWidth: spec.screenWidth)
+                                            maxWidth: maxWidth, screenWidth: spec.screenWidth,
+                                            origin: spec.origin, degraded: spec.degraded)
         return SubtitleMetrics.blockFrame(style: spec.style, size: size, in: area)
     }
 
@@ -265,7 +272,8 @@ public struct SubtitleStageView: View {
         let area = CGRect(origin: .zero, size: canvas)
         let maxWidth = spec.style.position.maxWidth(forAreaWidth: canvas.width)
         let size = SubtitleMetrics.fixedBox(style: spec.style, lines: spec.lines,
-                                            maxWidth: maxWidth, screenWidth: spec.screenWidth)
+                                            maxWidth: maxWidth, screenWidth: spec.screenWidth,
+                                            origin: spec.origin, degraded: spec.degraded)
         return SubtitleMetrics.oldBlockFrame(oldStyle: spec.style, oldSize: size,
                                              currentFrame: currentFrame, in: area)
     }
@@ -353,13 +361,58 @@ public enum SubtitleMetrics {
     /// 要量两遍：第一遍在「最大宽度」下折行得到宽度；真正渲染时文字可用宽度是
     /// 「块宽 - 左右内边距」，比第一遍窄，边界情况会多折一行 —— 只量一遍第二行/第三行会被裁掉。
     /// 自动宽度按当前字幕所需宽度收缩；手动宽度铺满 maxWidth。
+    /// 徽标行与文字之间的垂直间距（SubtitleBlockView 的 VStack spacing 与 fixedBox 必须一致）。
+    public static let badgeSpacing: CGFloat = 3
+
+    /// 来源/降级徽标的尺寸（与 SubtitleBlockView 的字体、内边距、间距同一口径）。
+    /// 徽标现在是字幕块布局的一部分：fixedBox 预留这段高度/宽度，渲染不再覆盖文字。
+    public static func badgeSize(style: SubtitleStyle, origin: CaptureSourceTag?, degraded: Bool,
+                                 screenWidth: CGFloat = 1470) -> CGSize {
+        let fs = SubtitleStyle.autoFontSize(screenWidth: screenWidth)
+        let originSize = max(11, fs * 0.42)
+        let degradedSize = max(10, fs * 0.38)
+        func lineHeight(_ sz: CGFloat) -> CGFloat {
+            let font = NSFont.systemFont(ofSize: sz, weight: .semibold)
+            return ceil(font.ascender - font.descender + font.leading)
+        }
+        func textWidth(_ text: String, _ sz: CGFloat) -> CGFloat {
+            let font = NSFont.systemFont(ofSize: sz, weight: .semibold)
+            return ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        }
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+        var count = 0
+        if let origin {
+            width += textWidth(origin.displayName, originSize) + 16
+            height = max(height, lineHeight(originSize) + 4)
+            count += 1
+        }
+        if degraded {
+            width += textWidth("降级", degradedSize) + 12
+            height = max(height, lineHeight(degradedSize) + 4)
+            count += 1
+        }
+        guard count > 0 else { return .zero }
+        if count > 1 { width += CGFloat(count - 1) * 4 }
+        // +2 宽度、+3 高度给 SwiftUI 文本绘制与测量舍入差留余量，确保实际徽标不溢出预留行。
+        return CGSize(width: ceil(width) + 2, height: ceil(height) + 3)
+    }
+
     public static func fixedBox(style: SubtitleStyle, lines: SubtitleStyle.Lines,
-                         maxWidth: CGFloat, screenWidth: CGFloat = 1470) -> CGSize {
-        let width = style.position.autoWidth
-            ? min(size(style: style, lines: lines, maxWidth: maxWidth, screenWidth: screenWidth).width, maxWidth)
+                         maxWidth: CGFloat, screenWidth: CGFloat = 1470,
+                         origin: CaptureSourceTag? = nil, degraded: Bool = false) -> CGSize {
+        let badge = badgeSize(style: style, origin: origin, degraded: degraded, screenWidth: screenWidth)
+        let textWidth = size(style: style, lines: lines, maxWidth: maxWidth, screenWidth: screenWidth).width
+        let padH = CGFloat(style.background.paddingH)
+        let autoWidth = style.position.autoWidth
+            ? min(max(textWidth, badge.width > 0 ? badge.width + padH * 2 : 0), maxWidth)
             : maxWidth
-        let height = contentHeight(style: style, lines: lines, maxWidth: width, screenWidth: screenWidth)
+        let width = autoWidth
+        var height = contentHeight(style: style, lines: lines, maxWidth: width, screenWidth: screenWidth)
             + CGFloat(style.background.paddingV) * 2
+        if badge.height > 0 {
+            height += badge.height + badgeSpacing
+        }
         return CGSize(width: ceil(width), height: ceil(height) + 2)
     }
 
@@ -632,6 +685,36 @@ public final class OverlayHostingView: NSHostingView<AnyView> {
     }
 }
 
+/// 独立命中窗口的拖动视图：只有字幕块矩形内的透明窗口接收鼠标事件，画布空白处永远透传。
+/// 不再用 30Hz 轮询翻转整窗 ignoresMouseEvents（≤33ms 竞态、且轮询本身耗主线程）。
+public final class OverlayHitView: NSView {
+    public var onDragBegan: ((NSPoint) -> Bool)?
+    public var onDragMoved: ((CGSize) -> Void)?
+    public var onDragEnded: (() -> Void)?
+    private var dragOrigin: NSPoint?
+
+    public override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    public override func mouseDown(with event: NSEvent) {
+        let p = NSEvent.mouseLocation
+        guard onDragBegan?(p) == true else { return }
+        dragOrigin = p
+    }
+
+    public override func mouseDragged(with event: NSEvent) {
+        guard let o = dragOrigin else { return }
+        let p = NSEvent.mouseLocation
+        onDragMoved?(CGSize(width: p.x - o.x, height: p.y - o.y))
+    }
+
+    public override func mouseUp(with event: NSEvent) {
+        if dragOrigin != nil {
+            dragOrigin = nil
+            onDragEnded?()
+        }
+    }
+}
+
 // MARK: - 浮层控制器
 
 /// 字幕浮层是独立于主窗口的覆盖层,不是「窗口」意义上的第三个页面。
@@ -658,6 +741,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     /// 只在创建 / 切屏 / 修改定位设置时一次性定位；内容变化时窗口 frame 永远不动。
     private var canvasFrame: NSRect = .zero
     private var canvasScreenID: UInt32?
+    /// 显式绑定屏：创建/首次定位后固定住，鼠标移走不换屏；只有该屏被拔掉才按策略迁移。
+    private var boundScreenID: UInt32?
+    private var lastSavedDisplayID: UInt32?
 
     /// 换句：宿主 pushCurrentUp 开头经 `beginReplaceBlock(shownFor:)` 置位；下一次 reconcile 时把「此刻的当前块」冻结成老块快照，
     /// 一帧移到新句正上方，按「读完所需时间 − 已完整显示多久」保持清晰后再用 oldFadeDuration 淡出。
@@ -694,9 +780,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     /// 拖动进行中（按下到松开）。拖动期间鼠标命中判定恒为「在块上」，不因手滑出块而穿透。
     private var dragActive = false
 
-    /// 鼠标命中轮询（clickThrough=false 时要拖字幕；但画布是一整扇透明大窗口，只有鼠标落在
-    /// 可见字幕块上才接收事件，其余透明区一律穿透给下面的 app）。30Hz，只在可见且穿透关闭时存在。
-    private var hitTimer: Timer?
+    /// 根因修复（RC-7）：命中区改为独立透明命中窗口，只覆盖当前字幕块矩形（事件驱动，无 30Hz 轮询）。
+    /// 主画布面板始终 ignoresMouseEvents=true（空白区域永远透传）；关闭鼠标穿透时仅命中窗口接收事件。
+    private var hitPanel: NSPanel?
 
     public var isVisible: Bool { panel?.isVisible ?? false }
 
@@ -704,7 +790,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     public var windowNumber: Int { panel?.windowNumber ?? 0 }
 
     /// 验收探针用（RTCAP_MOUSEPROBE）
-    public var ignoresMouseEventsForProbe: Bool { panel?.ignoresMouseEvents ?? false }
+    public var ignoresMouseEventsForProbe: Bool { hitPanel?.ignoresMouseEvents ?? true }
+    public var hitRegionRectForProbe: CGRect? { (hitPanel?.isVisible ?? false) ? hitPanel?.frame : nil }
     public var canvasRectForProbe: CGRect { canvasFrame }
     public var currentBlockRectForProbe: CGRect? { stage.current.map { blockRectInScreen($0) } }
 
@@ -723,12 +810,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     /// 关掉时（要拖字幕）不再整块画布吃事件：30Hz 轮询鼠标位置，只有落在字幕块上才接收事件。
     public var clickThrough = true {
         didSet {
-            if clickThrough {
-                stopHitTimer()
-                panel?.ignoresMouseEvents = true
-            } else {
-                syncHitTimer()
-            }
+            syncHitRegion()
         }
     }
 
@@ -745,7 +827,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     private var desiredLevel: NSWindow.Level { alwaysOnTop ? .screenSaver : .floating }
 
     private func applyLevel() {
-        panel?.level = loweredForSettings ? .normal : desiredLevel
+        let lvl = loweredForSettings ? NSWindow.Level.normal : desiredLevel
+        panel?.level = lvl
+        hitPanel?.level = lvl
     }
 
     /// 独立设置窗口（Window id: "settings"）。只认可见的那个，已关闭的窗口 Object 不算。
@@ -840,9 +924,10 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     }
 
     private func raiseAboveSettings() {
+        guard isVisible, let panel else { return }
         loweredForSettings = false
         applyLevel()
-        panel?.orderFrontRegardless()
+        panel.orderFrontRegardless()
     }
 
     // MARK: 生命周期
@@ -860,14 +945,14 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         panel.orderFrontRegardless()
         // 设置窗口聚焦且不是显式预览时，只有空浮层才让位；有字幕（翻译中）始终压在最上层。
         if settingsVisible && !previewing && !hasDisplayableContent { lowerBelowSettings() }
-        syncHitTimer()
+        syncHitRegion()
         scheduleReconcile()
     }
 
     public func hide() {
-        stopHitTimer()
+        hideHitPanel()
         panel?.orderOut(nil)
-        panel?.ignoresMouseEvents = clickThrough
+        panel?.ignoresMouseEvents = true
         resetStage()
     }
 
@@ -881,8 +966,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         guard self.content != content else { return }
         let hadContent = hasDisplayableContent
         self.content = content
-        // 翻译中从「空屏」变成有新字幕：立刻从设置窗口后面抬回来置顶，不能等下一次失焦。
-        if !hadContent && hasDisplayableContent && settingsVisible && !previewing {
+        // 翻译中从「空屏」变成有新字幕：仅在浮层本来就显示时从设置窗口后面抬回来置顶。
+        // 根因修复：浮层隐藏（字幕开关关）时绝不能因新字幕到达 orderFrontRegardless 把浮层复活。
+        if isVisible && !hadContent && hasDisplayableContent && settingsVisible && !previewing {
             raiseAboveSettings()
         }
         syncOldWithContent()
@@ -982,6 +1068,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             guard let self else { return }
             self.pendingReconcile = false
             self.reconcile()
+            self.syncHitRegion()
             self.logScreenUpdate()
         }
     }
@@ -1268,8 +1355,10 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
                 clearStart = nil
                 logTick("done")
                 stopAnimTimerOnly()
+                syncHitRegion()
             } else {
                 logTick("tick")
+                syncHitRegion()
             }
             return
         }
@@ -1319,10 +1408,21 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         }
 
         logTick(active ? "tick" : "done")
+        // 命中窗口跟手：当前块淡入越过可见阈值后补一次同步（reconcile 当下 alpha=0 会被 guard 跳过）；
+        // 只在“该显/该隐”与现状不一致时才动窗口，不做每帧窗口操作。
+        syncHitRegionIfNeeded()
         if !active { stopAnimTimerOnly() }
     }
 
+    private func syncHitRegionIfNeeded() {
+        let hasVisibleCurrent = (stage.current.map { !$0.isEmpty } ?? false) && stage.currentAlpha > 0.01
+        let shouldShow = isVisible && !clickThrough && hasVisibleCurrent
+        let isShown = hitPanel?.isVisible ?? false
+        if shouldShow != isShown { syncHitRegion() }
+    }
+
     private func resetStage() {
+        hideHitPanel()
         stopAllAnimations()
         pendingReconcile = false
         awaitingReplacement = false
@@ -1353,7 +1453,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.ignoresMouseEvents = clickThrough
+        // 主画布永远不接收鼠标；命中区由独立 hitPanel 按块矩形承担（空白处自然穿透）。
+        panel.ignoresMouseEvents = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.isMovable = false
@@ -1411,19 +1512,26 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     }
 
     private func targetScreen() -> NSScreen {
-        // 多屏时,鼠标所在的那块屏最可能是用户正在看视频的屏;
-        // 没有再退到系统主屏,最后才是上次记住的屏。
-        let mouse = NSEvent.mouseLocation
-        if let hit = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) {
-            return hit
+        let screens = NSScreen.screens
+        let available = screens.compactMap(displayID)
+        let mainID = NSScreen.main.flatMap(displayID)
+        let saved = (UserDefaults.standard.object(forKey: "subtitleDisplayID") as? NSNumber)?.uint32Value
+        if saved != lastSavedDisplayID {
+            lastSavedDisplayID = saved
+            boundScreenID = saved
         }
-        if let main = NSScreen.main { return main }
-        if let saved = UserDefaults.standard.object(forKey: "subtitleDisplayID") as? NSNumber,
-           let match = NSScreen.screens.first(where: { displayID($0) == saved.uint32Value }) {
-            return match
+        let chosen = ScreenBindingPolicy.resolve(boundID: boundScreenID,
+                                                 savedID: saved,
+                                                 availableIDs: available,
+                                                 mainID: mainID)
+        let screen = screens.first(where: { displayID($0) == chosen })
+            ?? NSScreen.main
+            ?? screens.first
+            ?? NSScreen()
+        if let id = displayID(screen) {
+            boundScreenID = id
         }
-        // P3-4：极端无显示器 / 远程会话下不崩溃（之前 first! 强解包）
-        return NSScreen.screens.first ?? NSScreen.main ?? NSScreen()
+        return screen
     }
 
     private func displayID(_ screen: NSScreen) -> UInt32? {
@@ -1435,7 +1543,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         let area = canvas ?? canvasFrame
         let maxW = spec.style.position.maxWidth(forAreaWidth: area.width)
         let size = SubtitleMetrics.fixedBox(style: spec.style, lines: spec.lines,
-                                            maxWidth: maxW, screenWidth: spec.screenWidth)
+                                            maxWidth: maxW, screenWidth: spec.screenWidth,
+                                            origin: spec.origin, degraded: spec.degraded)
         return SubtitleMetrics.blockFrame(style: spec.style, size: size, in: area)
     }
 
@@ -1446,39 +1555,77 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         let area = canvasFrame
         let maxW = old.style.position.maxWidth(forAreaWidth: area.width)
         let size = SubtitleMetrics.fixedBox(style: old.style, lines: old.lines,
-                                            maxWidth: maxW, screenWidth: old.screenWidth)
+                                            maxWidth: maxW, screenWidth: old.screenWidth,
+                                            origin: old.origin, degraded: old.degraded)
         let curFrame = blockRectInScreen(cur, canvas: area)
         return SubtitleMetrics.oldBlockFrame(oldStyle: old.style, oldSize: size,
                                              currentFrame: curFrame, in: area)
     }
 
-    // MARK: 鼠标命中区（clickThrough=false 时只有字幕块吃鼠标，画布空白处始终穿透）
+    // MARK: 鼠标命中区（事件驱动：独立命中窗口只覆盖当前字幕块，空白处永远穿透）
     //
-    // 画布是一整块覆盖字幕可用区域的透明大窗口。「鼠标穿透」关闭（用户要拖字幕）时，
-    // 如果直接 ignoresMouseEvents=false，整块画布都会把下面 app 的点击吞掉（2026-12-27 用户反馈）。
-    // 这里按 30Hz 看全局鼠标位置：落在任一可见块（当前块 / 上方老块，四周外扩 2pt）上才接收事件。
+    // 根因修复（RC-7）：原实现 30Hz 轮询 NSEvent.mouseLocation 翻转整窗 ignoresMouseEvents，
+    // 进入/离开块边界存在 ≤33ms 竞态且轮询耗主线程。现在主画布永远 ignoresMouseEvents=true，
+    // 另建无内容、透明、非激活的 hitPanel，frame 精确等于当前块（外扩 2pt）：
+    //   · clickThrough=true 或空屏/淡出结束 → hitPanel 隐藏/穿透；
+    //   · clickThrough=false 且有可见块 → hitPanel 显示并接收该矩形内的鼠标/拖动事件；
+    //   · 空白区域没有窗口拦截，点击自然落到下面的播放器/应用。
 
-    private func syncHitTimer() {
-        guard isVisible, !clickThrough, panel != nil else {
-            stopHitTimer()
-            panel?.ignoresMouseEvents = clickThrough
+    private func ensureHitPanel() -> NSPanel? {
+        if let hitPanel { return hitPanel }
+        guard let panel else { return nil }
+        let hp = NSPanel(contentRect: .zero,
+                         styleMask: [.borderless, .nonactivatingPanel],
+                         backing: .buffered, defer: false)
+        hp.level = panel.level
+        hp.collectionBehavior = panel.collectionBehavior
+        hp.isOpaque = false
+        hp.backgroundColor = .clear
+        hp.hasShadow = false
+        hp.ignoresMouseEvents = true
+        hp.becomesKeyOnlyIfNeeded = true
+        hp.hidesOnDeactivate = false
+        hp.isMovable = false
+        hp.isMovableByWindowBackground = false
+        hp.isReleasedWhenClosed = false
+        hp.animationBehavior = .none
+        let v = OverlayHitView(frame: .zero)
+        v.onDragBegan = { [weak self] p in self?.dragBegan(at: p) ?? false }
+        v.onDragMoved = { [weak self] d in self?.dragMoved(by: d) }
+        v.onDragEnded = { [weak self] in self?.dragEnded() }
+        hp.contentView = v
+        hitPanel = hp
+        return hp
+    }
+
+    private func hideHitPanel() {
+        hitPanel?.orderOut(nil)
+        hitPanel?.ignoresMouseEvents = true
+    }
+
+    /// 事件/布局变化时同步命中窗口（不是定时轮询）。
+    private func syncHitRegion() {
+        guard isVisible, !clickThrough, let panel,
+              let cur = stage.current, !cur.isEmpty, stage.currentAlpha > 0.01 else {
+            hideHitPanel()
             return
         }
-        if hitTimer == nil {
-            let t = Timer(timeInterval: 1.0 / 30.0, target: self,
-                          selector: #selector(hitTickSelector), userInfo: nil, repeats: true)
-            RunLoop.main.add(t, forMode: .common)
-            hitTimer = t
+        guard let hp = ensureHitPanel() else { return }
+        let frame = blockRectInScreen(cur).insetBy(dx: -2, dy: -2)
+        let clipped = frame.intersection(canvasFrame.isEmpty ? frame : canvasFrame)
+        guard clipped.width > 1, clipped.height > 1 else {
+            hideHitPanel()
+            return
         }
-        hitTick()
+        if hp.frame != clipped { hp.setFrame(clipped, display: false) }
+        hp.level = panel.level
+        hp.ignoresMouseEvents = false
+        if panel.isVisible {
+            hp.order(.above, relativeTo: panel.windowNumber)
+        } else {
+            hp.orderFrontRegardless()
+        }
     }
-
-    private func stopHitTimer() {
-        hitTimer?.invalidate()
-        hitTimer = nil
-    }
-
-    @objc private func hitTickSelector() { hitTick() }
 
     /// 鼠标是否落在某一可见块上（含 2pt 外扩）。拖动进行中恒为 true。
     private func mouseHitsBlock(_ p: NSPoint) -> Bool {
@@ -1486,7 +1633,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         return hitRects().contains { $0.contains(p) }
     }
 
-    /// 可见块（当前块 / 上方老块）在屏幕坐标里的矩形，四周外扩 2pt。
+    /// 可见块（当前块 / 上方老块）在屏幕坐标里的矩形，四周外扩 2pt（供探针/拖动命中判定）。
     private func hitRects() -> [CGRect] {
         var out: [CGRect] = []
         if let cur = stage.current, !cur.isEmpty, stage.currentAlpha > 0.01 {
@@ -1497,15 +1644,6 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             out.append(of.insetBy(dx: -2, dy: -2))
         }
         return out
-    }
-
-    private func hitTick() {
-        guard let panel, isVisible, !clickThrough else {
-            stopHitTimer()
-            return
-        }
-        let inside = mouseHitsBlock(NSEvent.mouseLocation)
-        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
     }
 
     /// 验收探针用（RTCAP_MOUSEPROBE）：给一个点，回答「此刻它算不算落在字幕块上」。
@@ -1611,7 +1749,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             let size = SubtitleMetrics.fixedBox(
                 style: cur.style, lines: cur.lines,
                 maxWidth: cur.style.position.maxWidth(forAreaWidth: canvasFrame.width),
-                screenWidth: cur.screenWidth)
+                screenWidth: cur.screenWidth, origin: cur.origin, degraded: cur.degraded)
             box = "\(Int(size.width.rounded()))x\(Int(size.height.rounded()))"
         }
         let prov = (cur?.provisional ?? false) ? 1 : 0

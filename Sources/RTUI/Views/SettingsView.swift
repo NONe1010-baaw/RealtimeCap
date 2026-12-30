@@ -7,6 +7,7 @@ import RTStyle
 import RTVerify
 import RTPipeline
 import RTTranslation
+import RTModels
 
 // MARK: - 设置窗口
 
@@ -24,6 +25,7 @@ public struct SettingsView<Model: AppFacade>: View {
     @ObservedObject public var engine: TranslationEngine
     /// 「验证」页的状态中心（体验验证）
     @ObservedObject public var verify: VerifyCenter
+    @Environment(\.openWindow) private var openWindow
 
     public init(model: Model) {
         self.model = model
@@ -69,6 +71,13 @@ public struct SettingsView<Model: AppFacade>: View {
                 await model.checkOfflineModels()
             }
         }
+    }
+
+    /// 打开主工作台并切到「模型」页（设置 › 模型 底部「管理模型包…」入口）。
+    public func openModelManagement() {
+        model.workbenchUI.destination = .models
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "live")
     }
 
     /// 顶部 4 个页签：自绘纯文字（圆角底 + 描边；选中填深一点 + 加粗），不用系统玻璃材质。

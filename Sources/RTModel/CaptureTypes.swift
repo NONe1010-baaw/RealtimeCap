@@ -65,15 +65,45 @@ public struct CaptureStatusSnapshot: Equatable, Sendable {
 public struct LaneCaption: Equatable, Sendable {
     public var source: String
     public var target: String
+    public var targetState: TargetState
     public var provisional: Bool
     /// 过程验证定稿失败后保留原文 / 未修正结果（F6）
     public var degraded: Bool
     /// 车道句号与原文版本（复核采纳时用来确认屏幕字幕就是同一句；P1-2）
     public var sentenceID: Int?
     public var revision: Int
+    /// P1-4：该车道这句完整译文首次上屏的时刻（stage.clock.now() 基准；0 = 尚无完整译文）。
+    /// 复核回改只看它是否在 2.5s 窗口内，避免读者已开始读的字幕被“变魔术”。
+    public var fullShownAt: Double
     public init(source: String = "", target: String = "", provisional: Bool = false, degraded: Bool = false,
-                sentenceID: Int? = nil, revision: Int = 0) {
-        self.source = source; self.target = target; self.provisional = provisional; self.degraded = degraded
-        self.sentenceID = sentenceID; self.revision = revision
+                sentenceID: Int? = nil, revision: Int = 0,
+                targetState: TargetState? = nil, targetLocale: String = "zh-Hans") {
+        self.source = source
+        self.provisional = provisional
+        self.degraded = degraded
+        self.sentenceID = sentenceID
+        self.revision = revision
+        self.fullShownAt = 0
+        if let targetState {
+            self.targetState = targetState
+            self.target = targetState.text
+        } else {
+            let st = TargetStateValidator.make(source: source, candidate: target,
+                                               targetLocale: targetLocale, provisional: provisional)
+            self.targetState = st
+            self.target = st.text
+        }
+    }
+
+    public mutating func applyTarget(_ candidate: String, source: String, targetLocale: String,
+                                     provisional: Bool, degraded: Bool, revision: Int) {
+        self.source = source
+        let st = TargetStateValidator.make(source: source, candidate: candidate,
+                                           targetLocale: targetLocale, provisional: provisional)
+        self.targetState = st
+        self.target = st.text
+        self.provisional = provisional
+        self.degraded = degraded
+        self.revision = max(self.revision, revision)
     }
 }

@@ -45,3 +45,42 @@ public final class SettingsUIState: ObservableObject {
     }
 
 }
+
+
+// MARK: - 主工作台状态（2026-12-29 导航重构）
+
+public enum WorkbenchDestination: String, CaseIterable, Identifiable {
+    case live, models
+    public var id: String { rawValue }
+    public var label: String { self == .live ? "实时翻译" : "模型与运行时" }
+    public var symbol: String { self == .live ? "captions.bubble" : "shippingbox" }
+}
+
+public enum ModelManagementTab: String, CaseIterable, Identifiable {
+    case installed, available, runtime, offline
+    public var id: String { rawValue }
+    public var label: String {
+        switch self {
+        case .installed: return "已安装"
+        case .available: return "获取模型"
+        case .runtime: return "运行时"
+        case .offline: return "离线包"
+        }
+    }
+}
+
+@MainActor
+public final class WorkbenchUIState: ObservableObject {
+    public init() {}
+    @Published public var destination: WorkbenchDestination = .live
+    @Published public var inspectorShown = false
+    @Published public var modelTab: ModelManagementTab = .installed
+    /// 首次启动页自动弹过后记 true，避免每次窗口出现重复 openWindow。
+    public var onboardingAutoChecked = false
+    /// 文件选择 / 移除确认 / 首次启动页瞬时状态。
+    @Published public var showModelPackImporter = false
+    @Published public var showOnboardingImporter = false
+    @Published public var pendingRemoveRowID: String?
+    @Published public var onboardingActivePackID: String?
+    @Published public var onboardingStarted = false
+}

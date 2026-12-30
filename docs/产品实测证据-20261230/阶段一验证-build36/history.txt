@@ -1,0 +1,10 @@
+11:21:04.759	I can't believe you forgot our anniversary again.	我实在不敢相信你竟然又忘了我们的纪念日了。	#mark=1
+11:21:09.732	We were on a break.	我们当时在休息。	#mark=2
+11:21:11.687	Remember.	记住。	#mark=3
+11:21:14.283	Morning everyone.	早，各位。	#mark=4
+11:21:18.680	Let's review the budget for next quarter.	我们要回顾一下下季度的预算。	#mark=5
+11:21:34.802	I can't believe you forgot our anniversary again.	我没想到你竟然又忘了我们的纪念日。	#mark=6
+11:21:38.543	We were on a break.	我们当时在休息。	#mark=7
+11:21:40.067	Remember.	记住。	#mark=8
+11:21:42.844	Morning everyone.	早，各位。	#mark=9
+11:21:46.648	Let's review the budget for next quarter.	我们要回顾一下下季度的预算。	#mark=10

@@ -136,6 +136,25 @@ final class HistoryMarkTests: XCTestCase {
         log.endSession()
     }
 
+    func testNormalExitEndSessionDeletesHistoryFile() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rtcap-end-session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("subtitle-history.txt")
+        let log = SubtitleLog.testing(url: url)
+        log.beginSession()
+        log.append(source: "Hello.", target: "你好。")
+        XCTAssertEqual(log.lineCountOnDisk(), 1)
+        log.endSession()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(log.lineCount, 0)
+        // 下一次会话从空文件重新开始（异常退出残留也能被 beginSession 清掉）
+        log.beginSession()
+        XCTAssertEqual(log.lineCountOnDisk(), 0)
+        log.endSession()
+    }
+
     // B-2 / HV-32：SubtitleStage 纯投影；显示态不按文本指纹否决
     func testSubtitleStagePureProjectionAndAdmissionAllowsOwnMark() {
         TestSupport.bootstrapLog()

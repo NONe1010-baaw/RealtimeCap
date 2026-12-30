@@ -7,12 +7,12 @@ import RTTranslation
 import RTVerify
 import RTStyle
 
-// MARK: - TranslationDispatcher（阶段 3.5）
+// MARK: - TranslationDispatcher（阶段 3.5 / P0-1 / P0-2）
 //
-// 翻译请求与补翻：实时渐进请求、定稿补翻、迟到译文归属判定、预览缓存、补翻计数、去重集合。
-// 原 AppModel 的 busy / lastFire / lastTranslated / previewCache / completionTries / lastCompletionAt /
-// finishInflight / finishSettled / animProbeActive / requestTranslation / finishTranslate /
-// cachedTranslation / maybeCompleteOnScreen / updateCueTarget 原样搬出。
+// 翻译请求与补翻：实时渐进请求、定稿补翻、迟到译文归属判定、预览缓存、补翻计数。
+// P0-2：同一 `sentenceID#sourceRevision` 的 preview / final / backfill 共享一个 TranslationJob，
+// 只调用一次 engine.translate；定稿复用已有 raw 结果时只补跑定稿校验，不重复请求。
+// P0-1：替换/回填只按 revision + 译文状态判断，不用「更短/长度比例」启发式否决或触发补翻。
 
 @MainActor
 public final class TranslationDispatcher {
@@ -27,24 +27,146 @@ public final class TranslationDispatcher {
     /// B-2：单一字幕准入服务（由 coordinator 注入）
     public var admission: SubtitleAdmissionService?
     weak var coordinator: PipelineCoordinator?
-    public let engine: TranslationEngine
+    public let engine: TranslationPerforming
 
     public var lastFire = -1.0
     public var lastTranslated = ""
     public var busy = false
-    /// finishTranslate 去重：key = "sentenceID#revision"
+    /// P1-5：同一句渐进预览最多换屏 3 次（后续结果只进缓存，不反复改写读者正在看的译文）。
+    public static let maxProgressivePreviewUpdates = 3
+    /// P1-5：真正取消在途被取代作业的次数（验收要求长句期间 ≤2；排队替换不计入取消）。
+    public private(set) var supersededCancellationCount = 0
+    /// 每句已应用的渐进预览次数（key 见 progressiveKey）。
+    private var previewUpdateCounts: [String: Int] = [:]
+    /// 每句是否已经发起过预览（首稿立即请求的判据）。
+    private var previewRequestedKeys: Set<String> = []
+    /// P1-5：最多 1 个在途 + 1 个排队；排队只保留最新 revision，不取消在途旧请求。
+    private struct PendingPreviewRequest {
+        let text: String
+        let sentenceID: Int?
+        let revision: Int?
+        let arrival: Double
+        let audioEnd: Double
+    }
+    private var queuedPreview: PendingPreviewRequest?
+    private var inFlightPreviewKey: String?
+    /// finishTranslate 去重：key = TranslationJobKey（sentence:id#rev / text:...）
     public var finishInflight: Set<String> = []
     public var finishSettled: Set<String> = []
+    /// P0-2 单飞作业表：key = sentenceID#sourceRevision（或无句号文本键）
+    public private(set) var jobs: [String: TranslationJob] = [:]
+    /// 测试/诊断用：本 dispatcher 实际发起的 engine.translate 次数
+    public private(set) var engineTranslateCount = 0
+    public let maxCachedJobs = 64
     /// 实时行换得快时,译文可能为已过期的文本返回;缓存起来,等这句再成为当前行时用,
     /// 既不错配也不浪费一次翻译。
     public var previewCache: [String: String] = [:]
+    /// 路由/语言/模型身份快照：变化时取消旧作业并清预览缓存。
+    private var activeRouteSignature = ""
     /// 屏上这句已经补翻过几次(每句最多 1 次,避免刷接口)
     public var completionTries = 0
     public var lastCompletionAt: Double = 0
     /// 动效探针（RTCAP_ANIMPROBE）运行中：屏蔽 pushCurrentUp 触发的补翻，避免帧采样期间老句文字被改写。
     public var animProbeActive = false
+    /// 根因修复：有界对话上下文（最近 2 条已定稿 source/target），供翻译/复核消解代词与专名；
+    /// 不进结果、不写缓存，只影响模型提示参考。
+    private var recentFinalContext: [(source: String, target: String)] = []
+    public static let maxContextPairs = 2
+    public static let maxContextChars = 360
+    /// 翻译上下文只给最近已定稿的**源文**，不给前句译文：
+    /// 2026-12-30 真实《老友记》实测 0.8B 在看到「前句原文+译文」后把前句整句译文复读到新句
+    /// （"You're a shoe." 连续 3 次都输出前句长译文；"What if I want to be a purse?" 被前句否定句污染）。
+    /// 源文足够帮助代词/称呼消解，又不给模型可照抄的现成译文；术语译法仍由 TerminologyContext 专名表提供。
+    private var contextString: String {
+        recentFinalContext.suffix(Self.maxContextPairs).map { "上一句原文：\($0.source)" }
+            .joined(separator: "\n")
+            .suffix(Self.maxContextChars).description
+    }
+    /// 复核用上下文只包含当前句之前已定稿的对话（不包含正在复核的这句本身）。
+    public var reviewContext: String { contextString }
 
-    public init(engine: TranslationEngine) {
+    /// P2-7：翻译/复核用的上下文 = 专有名词参考（放最前，防截断）+ 最近已定稿对话上下文。
+    /// 专名来自最近 2 句与当前句的源文，保证 Maddie 这类人名在初译、定稿与复核间保持一致。
+    public func contextForCurrentSource(_ source: String) -> String {
+        let recent = recentFinalContext.map(\.source)
+        return TerminologyContext.context(base: contextString, recentSources: recent, currentSource: source)
+    }
+
+    /// 复核上下文只给专名参考，不带前句译文：4B 复核容易把上下文里的旧译文当成当前句输出，
+    /// 而复核本身只需要确认专名，不需要历史译文；翻译上下文仍用 contextForCurrentSource。
+    public func reviewContextForCurrentSource(_ source: String) -> String {
+        let recent = recentFinalContext.map(\.source)
+        return TerminologyContext.glossaryContext(recentSources: recent, currentSource: source)
+    }
+    private func noteFinalContext(source: String, target: String) {
+        guard !source.isEmpty, !target.isEmpty else { return }
+        recentFinalContext.append((source, target))
+        if recentFinalContext.count > Self.maxContextPairs {
+            recentFinalContext.removeFirst(recentFinalContext.count - Self.maxContextPairs)
+        }
+    }
+    private func makeRequest(_ text: String, priority: TranslationPriority,
+                             context: String, deadlineSeconds: Double?) -> TranslationRequest {
+        TranslationRequest(text: text,
+                           sourceLocale: settings?.sourceLocale ?? "",
+                           targetLocale: settings?.targetLocale ?? "zh-Hans",
+                           context: context,
+                           priority: priority,
+                           deadlineSeconds: deadlineSeconds)
+    }
+
+    /// 作业/缓存隔离键：源语言 + 目标语言 + 引擎路由身份（模型/运行模式）。
+    public func currentRouteSignature() -> String {
+        let src = settings?.sourceLocale ?? ""
+        let dst = settings?.targetLocale ?? ""
+        let identity = engine.translationIdentity
+        if src.isEmpty && dst.isEmpty && identity.isEmpty { return "" }
+        return "\(src)|\(dst)|\(identity)"
+    }
+
+    /// 路由变化（切目标语言/翻译模型/运行模式）时清掉在途作业与预览缓存，避免旧语种/旧模型串台。
+    public func syncRouteIfNeeded() {
+        let sig = currentRouteSignature()
+        guard sig != activeRouteSignature else { return }
+        activeRouteSignature = sig
+        invalidateForRouteChange()
+    }
+
+    public func invalidateForRouteChange() {
+        for job in jobs.values {
+            job.cancelled = true
+            job.rawTask?.cancel()
+            job.finalTask?.cancel()
+            job.previewTask?.cancel()
+        }
+        jobs.removeAll()
+        finishInflight.removeAll()
+        finishSettled.removeAll()
+        previewCache.removeAll()
+        previewUpdateCounts.removeAll()
+        previewRequestedKeys.removeAll()
+        queuedPreview = nil
+        inFlightPreviewKey = nil
+        busy = false
+        supersededCancellationCount = 0
+        completionTries = 0
+        lastCompletionAt = 0
+        lastTranslated = ""
+        recentFinalContext.removeAll()
+    }
+
+    private func previewKey(_ text: String) -> String {
+        let scope = currentRouteSignature()
+        return scope.isEmpty ? text : "\(scope)\u{1F}\(text)"
+    }
+
+    /// 统一语言契约：所有草稿/定稿/回填/缓存都必须按当前目标语言过滤掉原文语言残留。
+    private var targetLocale: String { settings?.targetLocale ?? "zh-Hans" }
+    private func isUsable(_ source: String, _ target: String) -> Bool {
+        TranslationText.isUsableTranslation(source: source, target: target, targetLocale: targetLocale)
+    }
+
+    public init(engine: TranslationPerforming) {
         self.engine = engine
     }
 
@@ -60,355 +182,784 @@ public final class TranslationDispatcher {
         lastCompletionAt = 0
     }
 
-    /// 启动时复位（原 start() 里的几行）
+    /// 启动时复位（原 start() 里的那几行）
     public func resetForStart() {
         lastTranslated = ""
+        lastFire = -1.0
         previewCache.removeAll()
+        previewUpdateCounts.removeAll()
+        previewRequestedKeys.removeAll()
+        queuedPreview = nil
+        inFlightPreviewKey = nil
+        busy = false
+        supersededCancellationCount = 0
+        completionTries = 0
+        lastCompletionAt = 0
+        for job in jobs.values {
+            job.rawTask?.cancel()
+            job.finalTask?.cancel()
+            job.previewTask?.cancel()
+        }
+        jobs.removeAll()
+        finishInflight.removeAll()
+        recentFinalContext.removeAll()
+        activeRouteSignature = currentRouteSignature()
     }
 
-    /// 屏上这句的译文是否明显不完整(中文通常 ≥ 原文的 1/3)。
-    /// 是就再补翻一次 —— 渐进翻译可能停在半句,不能只靠"句子结束"那一次。
-    public func maybeCompleteOnScreen() {
-        // 2026-12-27 P1：已有完整译文（非临时）就不再补翻；同一句最多补 1 次。
-        guard stage.targetIsProvisional else { return }
-        let src = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
-        // B-2：带标/已入历史的句子不发起补翻请求（统一经准入层）
-        if (admission ?? recorder?.admission)?.blockIfHistory(src, gate: "TranslationDispatcher.maybeCompleteOnScreen") == true {
-            return
-        }
-        let dst = stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard src.count >= 12 else { return }
-        guard completionTries < 1, RuntimeClock.now() - lastCompletionAt > 0.8 else { return }
-        let isSourceFallback = !dst.isEmpty
-            && CueText.normalizedForCompare(dst) == CueText.normalizedForCompare(src)
-        let tooShort = dst.isEmpty || isSourceFallback
-            || Double(dst.count) < Double(src.count) * 0.35
-        guard tooShort else { return }
-        completionTries += 1
-        lastCompletionAt = RuntimeClock.now()
-        RuntimeClock.trace("补翻: 屏上译文偏短(\(dst.count)/\(src.count)),第 \(completionTries) 次补")
-        finishTranslate(src, sentenceID: queue.currentSentenceID, revision: queue.currentSourceRevision)
+    // MARK: - P1-5 渐进预览配额 / 请求合并
+
+    /// 渐进计数 key：优先 sentenceID；无句号时用当前话语实例，避免跨句共用配额。
+    private func progressiveKey(sentenceID: Int?) -> String {
+        if let sentenceID { return "sid:\(sentenceID)" }
+        let key = stage?.currentUtteranceKey
+        return "utt:\(key?.streamEpoch ?? 0)#\(key?.seq ?? 0)"
     }
 
-    /// 句子结束时补翻完整文本。
-    public func finishTranslate(_ text: String, sentenceID: Int? = nil,
-                         revision: Int? = nil) {
-        // C：带标/命中账本的旧句拒绝补翻；唯一例外：刚写入历史的那一条自身（历史行更新译文允许，
-        // 但仍不回填/覆盖当前或上一句显示，除非舞台正好持有同一个 mark）。
-        // HV-32：文本指纹不再否决翻译；同文新话语实例（副歌/重复说）正常补翻并回填自己的句号/行。
-        let dedupeKey: String? = sentenceID.map { "\($0)#\(revision ?? -1)" }
-        if let k = dedupeKey, finishInflight.contains(k) || finishSettled.contains(k) { return }
-        // 动效探针期间不补翻：探针直接改 currentSource/currentTarget，补翻回来会中途改写老句文字、打乱帧采样。
-        if animProbeActive { return }
-        if let k = dedupeKey {
-            if finishSettled.count > 256 { finishSettled.removeAll() }
-            finishInflight.insert(k)
+    public func progressiveUpdateCount(sentenceID: Int?) -> Int {
+        previewUpdateCounts[progressiveKey(sentenceID: sentenceID), default: 0]
+    }
+
+    public func hasRequestedPreview(sentenceID: Int?) -> Bool {
+        previewRequestedKeys.contains(progressiveKey(sentenceID: sentenceID))
+    }
+
+    /// 预览换屏前消耗一次配额：文本未变化不消耗；达到上限返回 false（调用方只缓存/写历史，不换屏）。
+    @discardableResult
+    public func noteProgressiveUpdate(sentenceID: Int?, from previous: String, to next: String) -> Bool {
+        let prev = previous.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nxt = next.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard prev != nxt else { return true }
+        let key = progressiveKey(sentenceID: sentenceID)
+        let used = previewUpdateCounts[key, default: 0]
+        guard used < Self.maxProgressivePreviewUpdates else { return false }
+        previewUpdateCounts[key] = used + 1
+        if previewUpdateCounts.count > 256 {
+            previewUpdateCounts.removeAll()
+            previewUpdateCounts[key] = used + 1
         }
-        Task { @MainActor in
-            defer { if let k = dedupeKey { finishInflight.remove(k) } }
-            do {
-                var (out, elapsed) = try await engine.translate(text)
-                // 在线通道对口语短句偶发原样返回(同一句有时翻、有时不翻)。
-                // 结果等于原文时换端上通道再试一次 —— 对任何影视作品的口语对白都适用。
-                if CueText.normalizedForCompare(out) == CueText.normalizedForCompare(text),
-                   let offline = try? await engine.translateOffline(text),
-                   CueText.normalizedForCompare(offline.0) != CueText.normalizedForCompare(text) {
-                    RuntimeClock.trace("补翻: 在线未翻译,端上兜底成功")
-                    out = offline.0
-                    elapsed = offline.1
+        return true
+    }
+
+    // MARK: - P0-2 单飞作业
+
+    /// 解析 revision：显式传入优先；否则从队列当前/上一句补齐同一版本。
+    public func resolvedRevision(sentenceID: Int?, revision: Int?, text: String) -> Int? {
+        if let revision { return revision }
+        guard let sentenceID else { return nil }
+        if let queue {
+            if queue.currentSentenceID == sentenceID { return queue.currentSourceRevision }
+            if queue.previousSentenceID == sentenceID { return queue.previousSourceRevision }
+        }
+        _ = text
+        return nil
+    }
+
+    private func jobFor(source: String, sentenceID: Int?, revision: Int?) -> TranslationJob {
+        syncRouteIfNeeded()
+        let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = TranslationJobKey.make(text: src, sentenceID: sentenceID, revision: revision,
+                                         scope: currentRouteSignature())
+        if let existing = jobs[key] { return existing }
+        let job = TranslationJob(key: key, source: src, sentenceID: sentenceID, revision: revision,
+                                 createdAt: RuntimeClock.now())
+        jobs[key] = job
+        if jobs.count > maxCachedJobs {
+            let removable = jobs.values
+                .filter { $0.key != key && $0.rawTask == nil && $0.finalTask == nil && $0.previewTask == nil }
+                .sorted { $0.createdAt < $1.createdAt }
+            for old in removable.prefix(max(0, jobs.count - maxCachedJobs)) {
+                jobs.removeValue(forKey: old.key)
+            }
+        }
+        return job
+    }
+
+
+    /// 根因修复：同一句新 revision / 定稿到来时，立即取消旧 revision 的预览/未完成作业，
+    /// 避免旧请求排在 FIFO 队首占用 GPU 并把终稿延迟到 1.5s 超时。
+    private func cancelSupersededJobs(sentenceID: Int?, keepingKey: String, currentRevision: Int?) {
+        guard let sentenceID else { return }
+        for (key, job) in jobs where key != keepingKey && job.sentenceID == sentenceID {
+            guard let oldRev = job.revision, let cur = currentRevision else { continue }
+            // P1-5：只取消仍在途的旧作业；已自然完成的旧 revision 结果由 revision 校验丢弃即可，
+            // 不再每个 partial 都“取消被取代作业”重新排队。
+            let hasInflight = job.rawTask != nil || job.previewTask != nil || job.finalTask != nil
+            guard hasInflight, !job.finalDelivered else { continue }
+            if oldRev < cur || (oldRev == cur && !job.finalRequested) {
+                if !job.cancelled {
+                    job.cancelled = true
+                    job.rawTask?.cancel()
+                    job.previewTask?.cancel()
+                    job.finalTask?.cancel()
+                    supersededCancellationCount += 1
+                    RuntimeClock.trace("translate: 取消被取代作业 #\(sentenceID) rev=\(oldRev) < \(cur)")
                 }
-                // 过程验证（定稿翻译）：补翻回来的完整译文也走同一套校验+修正（不重复计入「已校验句」）
-                var reviewFlagged = false
-                var degraded = false
-                if gate.processVerification.isActive {
-                    let outcome = await gate.finalizeSentence(source: text, translation: out, elapsed: elapsed,
-                                                              countChecked: false)
-                    out = outcome.text
-                    reviewFlagged = outcome.flagged
-                    degraded = outcome.degraded
-                }
-                // 归一化比较:引擎常把半角标点换成全角("甲句:…" → "甲句：…"),
-                // 若只差标点,那仍是原文,不是译文 —— 用它覆盖会把正确译文写坏。
-                guard !out.isEmpty,
-                      CueText.normalizedForCompare(out) != CueText.normalizedForCompare(text) else {
-                    RuntimeClock.trace("补翻: 两条通道都未翻译,放弃(\(text.count) 字)\(degraded ? "（降级保留原文）" : "")")
-                    if degraded {
-                        if sentenceID == queue.currentSentenceID { stage.currentDegraded = true }
-                        if sentenceID == queue.previousSentenceID { stage.previousDegraded = true }
-                        if let sentenceID, let idx = recorder.cues.lastIndex(where: { $0.sentenceID == sentenceID }) {
-                            recorder.updateCueDegraded(idx, true)
-                        }
-                    }
-                    if let k = dedupeKey { finishSettled.insert(k) }
-                    return
-                }
-                if let k = dedupeKey { finishSettled.insert(k) }
-                if let sentenceID, let revision,
-                   (queue.currentSentenceID == sentenceID && revision < queue.currentTargetRevision
-                    || queue.previousSentenceID == sentenceID && revision < queue.previousTargetRevision) {
-                    RuntimeClock.trace("补翻: 丢弃屏幕旧版本 #\(sentenceID) rev=\(revision)")
-                    return
-                }
-                // 过程验证第二层：Transformer 复核（旁路异步，只排程、不阻塞）
-                gate.scheduleTranslationReview(source: text, translation: out, sentenceID: sentenceID,
-                                               revision: revision, ruleFlagged: reviewFlagged)
-                recorder.backfillHistory(text: text, target: out, sentenceID: sentenceID,
-                                         revision: revision, replaceExisting: true)
-                // 屏幕上的那句也要换:补翻回来时 currentSource 可能只差标点,
-                // 用等号比较会错过 → 历史是完整中文、字幕却停在半句(用户看到的就是这个)。
-                let sameOnScreen = sentenceID.map { $0 == queue.currentSentenceID }
-                    ?? CueText.matchesSameCue(text, stage.currentSource)
-                if sameOnScreen {
-                    let isLatestRevision = revision.map {
-                        $0 >= queue.currentTargetRevision && $0 >= queue.currentSourceRevision
-                    } ?? true
-                    // 2026-12-27（字更新闪烁修复）：补翻与预览两通道写同一个 currentTarget，
-                    // 写入前统一以 (revision ?? currentSourceRevision) >= currentTargetRevision 为准，旧版本一律不写。
-                    let writeRev = revision ?? queue.currentSourceRevision
-                    let canReplace = isLatestRevision && writeRev >= queue.currentTargetRevision
-                        && (stage.targetIsProvisional || stage.currentTarget.isEmpty
-                        || CueText.normalizedForCompare(stage.currentTarget)
-                            == CueText.normalizedForCompare(stage.currentSource)
-                        || out.count >= stage.currentTarget.count)
-                    if canReplace {
-                        stage.currentTarget = out
-                        queue.currentTargetRevision = writeRev
-                        stage.targetIsProvisional = false
-                        stage.currentDegraded = false
-                        stage.fullShownAt = RuntimeClock.now()
-                        RuntimeClock.trace("补翻: 同步更新屏幕译文")
-                    } else {
-                        RuntimeClock.trace("补翻: 屏幕已有更完整译文,忽略较短结果")
-                    }
-                } else {
-                    // 完整译文有时在下一句开始后才回来。pushCurrentUp 已把这句
-                    // 移到上一句槽位,此时只补历史会让屏幕一直留着英文原文。
-                    let sameAsPrevious = sentenceID.map { $0 == queue.previousSentenceID }
-                        ?? CueText.matchesSameCue(text, stage.previousSource)
-                    if sameAsPrevious {
-                        let isLatestRevision = revision.map {
-                            $0 >= queue.previousTargetRevision && $0 >= queue.previousSourceRevision
-                        } ?? true
-                        let canReplace = isLatestRevision
-                            && (stage.previousTargetIsProvisional || stage.previousTarget.isEmpty
-                            || CueText.normalizedForCompare(stage.previousTarget)
-                                == CueText.normalizedForCompare(stage.previousSource)
-                            || out.count >= stage.previousTarget.count)
-                        if canReplace, stage.setPreviousTarget(out, provisional: false, degraded: false) {
-                            queue.previousTargetRevision = revision ?? queue.previousSourceRevision
-                            RuntimeClock.trace("补翻: 同步更新上一句译文")
-                        } else {
-                            RuntimeClock.trace("补翻: 上一句已有更完整译文,忽略较短结果")
-                        }
-                    }
-                }
-                RuntimeClock.trace(String(format: "补翻: %.0fms %d 字 → %d 字", elapsed * 1000, text.count, out.count))
-            } catch {
-                RuntimeClock.trace("补翻失败 \(error)")
             }
         }
     }
 
-    /// 分开识别车道定稿：复用同一套翻译 → 过程验证（定稿）→ Transformer 复核。
-    /// 结果回来时按 logRow 原位更新历史与会议记录；若该车道仍停留在屏上（如暂停保留），同步更新字幕。
+    private func startRawIfNeeded(_ job: TranslationJob, request: TranslationRequest) {
+        guard job.rawTask == nil, job.rawResult == nil, job.isActive else { return }
+        let engine = self.engine
+        let source = job.source
+        let gen = UUID()
+        job.rawTaskGeneration = gen
+        job.rawTaskRequest = request
+        job.rawTask = Task { @MainActor [weak self] in
+            guard let self else { return .failure("dispatcher_released") }
+            guard job.isActive, !Task.isCancelled else { return .failure("cancelled") }
+            self.engineTranslateCount += 1
+            do {
+                var (out, elapsed) = try await engine.translate(request)
+                guard job.isActive, !Task.isCancelled else { return .failure("cancelled") }
+                // 在线通道对口语短句偶发原样返回 → 换端上通道再试一次；同一请求只做一次。
+                if !isUsable(source, out),
+                   let offline = try? await engine.translateOffline(source),
+                   isUsable(source, offline.0) {
+                    RuntimeClock.trace("translate: 在线未翻译,端上兜底成功")
+                    out = offline.0
+                    elapsed = offline.1
+                }
+                return .success(RawTranslation(text: out, elapsed: elapsed))
+            } catch {
+                return .failure(job.isActive ? "\(error)" : "cancelled")
+            }
+        }
+    }
+
+    /// 合并等待中的 raw 任务并写入成功结果；失败不缓存（允许同版本重试）。
+    private func awaitRawTask(_ task: Task<RawTranslationResult, Never>, job: TranslationJob,
+                              request: TranslationRequest, generation: UUID) async -> RawTranslationResult {
+        let result = await task.value
+        if job.rawTaskGeneration == generation {
+            job.rawTask = nil
+            job.rawTaskRequest = nil
+            if case .success = result {
+                job.rawResult = result
+                job.rawResultContext = request.context
+            }
+        }
+        return result
+    }
+
+    /// 单飞执行原始翻译：
+    ///  - 同 context 的 preview/final 共享一次请求（兼容空上下文的单飞测试与常见场景）；
+    ///  - final 带非空上下文时，不得复用 preview 的空上下文结果/在途任务（取消空上下文 preview 并重发）；
+    ///  - 失败结果不缓存，下一次调用可重试。
+    private func rawResult(for job: TranslationJob, request: TranslationRequest) async -> RawTranslationResult {
+        if let result = job.rawResult {
+            if request.priority == .final, !request.context.isEmpty,
+               job.rawResultContext != request.context {
+                // final 需要上下文消解，不复用无上下文 preview 结果
+            } else if request.priority == .preview, !request.context.isEmpty,
+                      job.rawResultContext != request.context {
+                // preview 不应拿旧上下文结果
+            } else {
+                return result
+            }
+        }
+        if let existing = job.rawTask, let existingReq = job.rawTaskRequest {
+            let sameContext = existingReq.context == request.context
+            let previewCanUseFinal = request.priority == .preview && existingReq.priority == .final
+            if sameContext || previewCanUseFinal {
+                return await awaitRawTask(existing, job: job, request: existingReq,
+                                          generation: job.rawTaskGeneration)
+            }
+            if request.priority == .final && existingReq.priority == .preview {
+                // 放弃空上下文 preview 在途任务，让 final 以高优先级 + 上下文重新发起
+                existing.cancel()
+                job.rawTask = nil
+                job.rawTaskRequest = nil
+                job.rawTaskGeneration = UUID()
+            } else {
+                return await awaitRawTask(existing, job: job, request: existingReq,
+                                          generation: job.rawTaskGeneration)
+            }
+        }
+        // 旧上下文的失败/不匹配成功结果不能挡住新请求重试
+        if job.rawResult != nil, job.rawResultContext != request.context { job.rawResult = nil }
+        startRawIfNeeded(job, request: request)
+        guard let task = job.rawTask else { return .failure("no_raw_task") }
+        return await awaitRawTask(task, job: job, request: request, generation: job.rawTaskGeneration)
+    }
+
+    /// 单飞执行「原始翻译」：同一 job key 无论被 preview/final/补翻调用多少次，只走一次 engine.translate。
+    public func translateRawForTesting(source: String, sentenceID: Int? = nil, revision: Int? = nil) async -> RawTranslationResult {
+        syncRouteIfNeeded()
+        let rev = resolvedRevision(sentenceID: sentenceID, revision: revision, text: source)
+        let job = jobFor(source: source, sentenceID: sentenceID, revision: rev)
+        let request = makeRequest(job.source, priority: .preview, context: "", deadlineSeconds: 8.0)
+        return await rawResult(for: job, request: request)
+    }
+
+    /// 单飞定稿：复用同上下文 raw；final 独立 15s 预算（不继承 preview 的 8s）；失败/空结果不缓存以允许重试。
+    public func translateFinal(source: String, sentenceID: Int? = nil, revision: Int? = nil) async -> TranslationOutcome {
+        syncRouteIfNeeded()
+        let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rev = resolvedRevision(sentenceID: sentenceID, revision: revision, text: src)
+        let job = jobFor(source: src, sentenceID: sentenceID, revision: rev)
+        job.finalRequested = true
+        job.finalDeadline = max(job.finalDeadline ?? 0, RuntimeClock.now() + 15.0)
+        cancelSupersededJobs(sentenceID: sentenceID, keepingKey: job.key, currentRevision: rev)
+        if let outcome = job.finalOutcome { return outcome }
+        if let task = job.finalTask {
+            let outcome = await task.value
+            if job.finalOutcome == nil, outcome.isDisplayable { job.finalOutcome = outcome }
+            return outcome
+        }
+        let finalRequest = makeRequest(src, priority: .final, context: contextForCurrentSource(src), deadlineSeconds: 15.0)
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return TranslationOutcome.requestFailed(reason: "dispatcher_released") }
+            let raw = await self.rawResult(for: job, request: finalRequest)
+            guard job.isActive else { return TranslationOutcome.requestFailed(reason: "cancelled_or_expired") }
+            switch raw {
+            case .failure(let msg):
+                return TranslationOutcome.requestFailed(reason: msg)
+            case .success(let r):
+                if let gate = self.gate, gate.processVerification.isActive {
+                    return await gate.finalizeSentence(source: job.source, translation: r.text,
+                                                       elapsed: r.elapsed, countChecked: true)
+                }
+                let trimmed = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let nonEmpty = isUsable(job.source, r.text)
+                let violation = TranslationText.languageViolation(source: job.source, target: trimmed, targetLocale: targetLocale)
+                let suspicious = nonEmpty && ProcessVerifier.isSuspiciouslyShort(source: job.source, translation: r.text)
+                return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                                          valid: nonEmpty, degraded: false, flagged: suspicious,
+                                          status: nonEmpty ? .translated : (trimmed.isEmpty ? .empty : .ruleRejected),
+                                          reason: nonEmpty ? (suspicious ? "suspicious_short" : "")
+                                                           : (trimmed.isEmpty ? "empty_translation" : (violation ?? "unusable_translation")),
+                                          suspiciousShort: suspicious)
+            }
+        }
+        job.finalTask = task
+        let outcome = await task.value
+        job.finalTask = nil
+        if outcome.isDisplayable { job.finalOutcome = outcome }
+        return outcome
+    }
+
+    /// 单飞预览：与同一上下文定稿共享 rawTask；若定稿已排程/完成，直接复用定稿结果。
+    public func translatePreview(source: String, sentenceID: Int? = nil, revision: Int? = nil) async -> TranslationOutcome {
+        syncRouteIfNeeded()
+        let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rev = resolvedRevision(sentenceID: sentenceID, revision: revision, text: src)
+        let job = jobFor(source: src, sentenceID: sentenceID, revision: rev)
+        job.previewRequested = true
+        if job.previewDeadline == nil { job.previewDeadline = job.createdAt + 8.0 }
+        cancelSupersededJobs(sentenceID: sentenceID, keepingKey: job.key, currentRevision: rev)
+        if let final = job.finalOutcome { return final }
+        if let finalTask = job.finalTask { return await finalTask.value }
+        if let preview = job.previewOutcome { return preview }
+        if let previewTask = job.previewTask { return await previewTask.value }
+        let previewRequest = makeRequest(src, priority: .preview, context: "", deadlineSeconds: 8.0)
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return TranslationOutcome.requestFailed(reason: "dispatcher_released") }
+            if let finalTask = job.finalTask { return await finalTask.value }
+            let raw = await self.rawResult(for: job, request: previewRequest)
+            // 等待 raw 期间定稿可能已经开始：直接复用定稿结果，避免多跑一次校验。
+            if let finalTask = job.finalTask { return await finalTask.value }
+            guard job.isActive else { return TranslationOutcome.requestFailed(reason: "cancelled_or_expired") }
+            switch raw {
+            case .failure(let msg):
+                return TranslationOutcome.requestFailed(reason: msg)
+            case .success(let r):
+                let trimmed = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let nonEmpty = isUsable(job.source, r.text)
+                guard nonEmpty else {
+                    let violation = TranslationText.languageViolation(source: job.source, target: trimmed, targetLocale: targetLocale)
+                    return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                                              valid: false, degraded: false, flagged: false,
+                                              status: trimmed.isEmpty ? .empty : .ruleRejected,
+                                              reason: trimmed.isEmpty ? "empty_translation" : (violation ?? "unusable_translation"))
+                }
+                if let gate = self.gate, gate.processVerification.isActive,
+                   gate.processProgressiveGate(source: job.source, draft: r.text, sentenceID: sentenceID) != nil {
+                    return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                                              valid: false, degraded: false, flagged: true,
+                                              status: .ruleRejected, reason: "progressive_gate")
+                }
+                let suspicious = ProcessVerifier.isSuspiciouslyShort(source: job.source, translation: r.text)
+                return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                                          valid: true, degraded: false, flagged: suspicious,
+                                          status: .translated,
+                                          reason: suspicious ? "suspicious_short" : "",
+                                          suspiciousShort: suspicious)
+            }
+        }
+        job.previewTask = task
+        let outcome = await task.value
+        job.previewTask = nil
+        if outcome.isDisplayable { job.previewOutcome = outcome }
+        return outcome
+    }
+
+    // MARK: - 屏上/上一句替换判据（P0-1：只用 revision + 状态，不用长度）
+
+    /// 预览能否覆盖当前屏上译文：旧 revision 拒绝；同 revision 已有 verified/translated 时拒绝；
+    /// placeholder/pending/provisional 允许升级；新 revision 允许替换旧 revision 的译文。
+    public static func previewCanReplace(currentRevision: Int, targetRevision: Int,
+                                         currentState: PendingTranslationState) -> Bool {
+        if targetRevision < currentRevision { return false }
+        if targetRevision > currentRevision { return true }
+        switch currentState {
+        case .pending, .placeholder, .failed:
+            return true
+        case .translated, .verified:
+            return false
+        }
+    }
+
+    /// 定稿能否覆盖：更高 revision 可覆盖旧译文；同 revision 仅在占位/未定稿/失败时写入，
+    /// 已有 verified 或 translated（同版本有效译文）不重复覆盖。
+    public static func finalCanReplace(currentRevision: Int, targetRevision: Int,
+                                       currentState: PendingTranslationState) -> Bool {
+        if targetRevision < currentRevision { return false }
+        if targetRevision > currentRevision { return true }
+        switch currentState {
+        case .pending, .placeholder, .failed:
+            return true
+        case .translated, .verified:
+            return false
+        }
+    }
+
+    // MARK: - 屏幕/缓存应用
+
+    private func applyPreview(outcome: TranslationOutcome, job: TranslationJob, source: String,
+                              sentenceID: Int?, revision: Int?) {
+        guard job.isActive else { return }
+        guard !job.previewApplied else { return }
+        guard outcome.isDisplayable else { return }
+        let clean = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isUsable(src, clean) else {
+            return
+        }
+        job.previewApplied = true
+        // 缓存只在确实是可用译文时写入；key 带路由/语言身份，切语言/模型不会命中旧语种
+        previewCache[previewKey(source)] = clean
+        if previewCache.count > 8, let first = previewCache.keys.first { previewCache.removeValue(forKey: first) }
+        guard let stage, let queue else { return }
+        let rev = revision ?? queue.currentSourceRevision
+        let belongsToLiveLine = sentenceID.map { $0 == queue.currentSentenceID }
+            ?? (!stage.currentSource.isEmpty && (source == stage.currentSource
+                || stage.currentSource.hasPrefix(src) || src.hasPrefix(stage.currentSource)))
+        let belongsToPreviousLine = sentenceID.map { $0 == queue.previousSentenceID }
+            ?? (!stage.previousSource.isEmpty && (source == stage.previousSource
+                || stage.previousSource.hasPrefix(src) || src.hasPrefix(stage.previousSource)))
+
+        if belongsToLiveLine {
+            guard Self.previewCanReplace(currentRevision: queue.currentTargetRevision,
+                                         targetRevision: rev,
+                                         currentState: queue.currentTranslationState) else {
+                RuntimeClock.trace("渐进: 丢弃预览旧版本/已完成译文 rev=\(rev) 当前=\(queue.currentTargetRevision) state=\(queue.currentTranslationState.rawValue)")
+                return
+            }
+            if stage.currentTarget == clean {
+                return
+            }
+            guard noteProgressiveUpdate(sentenceID: sentenceID, from: stage.currentTarget, to: clean) else {
+                RuntimeClock.trace("渐进: 每句最多 \(Self.maxProgressivePreviewUpdates) 次预览更新，仅缓存不换屏 #\(sentenceID.map(String.init) ?? "-")")
+                return
+            }
+            stage.currentMtMs = outcome.elapsed * 1000
+            let wasPlaceholder = stage.currentTarget.isEmpty
+                || !isUsable(stage.currentSource, stage.currentTarget)
+            stage.currentTarget = clean
+            queue.currentTargetRevision = rev
+            if queue.currentTranslationState != .verified {
+                queue.currentTranslationState = .pending
+            }
+            stage.targetIsProvisional = true
+            stage.currentDegraded = outcome.degraded
+            if wasPlaceholder, !stage.progressiveRecorded {
+                stage.progressiveRecorded = true
+                stage.progressiveLatencyMs = max(0, RuntimeClock.now() - stage.cueStartedAt) * 1000
+            }
+            RuntimeClock.trace("渐进: 应用预览译文(\(clean.count) 字, 行 \(stage.currentSource.count) 字)")
+        } else if belongsToPreviousLine {
+            guard Self.previewCanReplace(currentRevision: queue.previousTargetRevision,
+                                         targetRevision: rev,
+                                         currentState: queue.previousTranslationState) else {
+                return
+            }
+            if stage.previousTarget == clean { return }
+            guard noteProgressiveUpdate(sentenceID: sentenceID, from: stage.previousTarget, to: clean) else {
+                RuntimeClock.trace("渐进: 每句最多 \(Self.maxProgressivePreviewUpdates) 次预览更新，迟到译文仅缓存 #\(sentenceID.map(String.init) ?? "-")")
+                return
+            }
+            if stage.setPreviousTarget(clean, provisional: true) {
+                queue.previousTargetRevision = rev
+                if queue.previousTranslationState != .verified {
+                    queue.previousTranslationState = .pending
+                }
+                RuntimeClock.trace("渐进: 迟到译文补到上一句(\(clean.count) 字)")
+            }
+        } else {
+            RuntimeClock.trace("translate: 预览译文先缓存(\(src.count) 字)")
+        }
+    }
+
+    private func applyFinalWithoutSentenceID(outcome: TranslationOutcome, source: String, revision: Int?) {
+        let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = outcome.isDisplayable ? outcome.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let usable = isUsable(src, clean)
+        guard let stage, let queue else { return }
+        let rev = revision ?? queue.currentSourceRevision
+        let state: PendingTranslationState = usable
+            ? (outcome.valid && !outcome.degraded ? (gate?.processVerification.isActive == true ? .verified : .translated) : .failed)
+            : .failed
+        let belongsToLiveLine = !stage.currentSource.isEmpty
+            && (source == stage.currentSource || stage.currentSource.hasPrefix(src) || src.hasPrefix(stage.currentSource))
+        if belongsToLiveLine {
+            if usable, Self.finalCanReplace(currentRevision: queue.currentTargetRevision, targetRevision: rev,
+                                            currentState: queue.currentTranslationState) {
+                stage.currentTarget = clean
+                queue.currentTargetRevision = rev
+                queue.currentTranslationState = state
+                stage.targetIsProvisional = !(state == .verified || state == .translated)
+                stage.currentDegraded = outcome.degraded
+                stage.fullShownAt = RuntimeClock.now()
+            } else if outcome.degraded {
+                stage.currentDegraded = true
+            }
+        } else if !stage.previousSource.isEmpty,
+                  (source == stage.previousSource || stage.previousSource.hasPrefix(src) || src.hasPrefix(stage.previousSource)) {
+            if usable, Self.finalCanReplace(currentRevision: queue.previousTargetRevision, targetRevision: rev,
+                                            currentState: queue.previousTranslationState) {
+                if stage.setPreviousTarget(clean, provisional: false, degraded: outcome.degraded) {
+                    queue.previousTargetRevision = rev
+                    queue.previousTranslationState = state
+                }
+            }
+        }
+        if usable {
+            recorder?.backfillHistory(text: source, target: clean, sentenceID: nil, revision: revision,
+                                      replaceExisting: true)
+        }
+    }
+
+    @discardableResult
+    private func deliverFinal(outcome: TranslationOutcome, job: TranslationJob, source: String,
+                              sentenceID: Int?, revision: Int?) -> Bool {
+        guard !job.cancelled else {
+            RuntimeClock.trace("补翻: 丢弃已取消作业 #\(sentenceID.map(String.init) ?? "-")")
+            return false
+        }
+        guard !job.isExpired else {
+            RuntimeClock.trace("补翻: 丢弃超期作业 #\(sentenceID.map(String.init) ?? "-")")
+            return false
+        }
+        if job.finalDelivered { return true }
+        let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = outcome.isDisplayable ? outcome.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let usable = isUsable(src, clean)
+        let verifyActive = gate?.processVerification.isActive == true
+        let state: PendingTranslationState
+        if usable && outcome.valid && !outcome.degraded {
+            state = verifyActive ? .verified : .translated
+        } else if usable && !outcome.degraded {
+            state = .translated
+        } else {
+            state = .failed
+        }
+        // 复核上下文必须先于当前句入 context 抓取（否则会把正在复核的句子自己也当上下文）。
+        let reviewContextSnapshot = reviewContextForCurrentSource(src)
+        var reviewLowConfidence = false
+        if let stage, sentenceID == nil || sentenceID == queue?.currentSentenceID {
+            let p = stage.currentSpeechProbability
+            reviewLowConfidence = p >= 0 && p < 0.55
+        }
+        if usable {
+            noteFinalContext(source: src, target: clean)
+        }
+        // 统计指标只写给当前屏上的句子，避免旧句/迟到结果污染新句的 mt 时间。
+        if let stage, sentenceID == nil || sentenceID == queue?.currentSentenceID {
+            stage.currentMtMs = outcome.elapsed * 1000
+        }
+        if let gate, usable {
+            gate.scheduleTranslationReview(source: src, translation: clean, sentenceID: sentenceID,
+                                           revision: revision, ruleFlagged: outcome.flagged || outcome.suspiciousShort,
+                                           lowConfidence: reviewLowConfidence,
+                                           context: reviewContextSnapshot)
+        }
+        // P0-2：仍在待上屏队列里的句子，历史行由 advanceQueue/commitCurrent 用同一个 UtteranceKey 一次写成
+        // 终稿；此时还没有历史草稿行，提前回填既无对象又会刷出“尚无历史记录”的噪声日志。
+        // 只有已经上屏/超时成草稿（不在 pending）的句子，才由这里按句号/UtteranceKey 回填并升终稿。
+        let stillPending = queue?.pending.contains(where: { $0.id == sentenceID }) == true
+        if let sid = sentenceID, let recorder {
+            if usable && !stillPending && recorder.hasHistoryCue(sentenceID: sid) {
+                recorder.backfillHistory(text: src, target: clean, sentenceID: sid, revision: revision,
+                                         replaceExisting: true)
+                // 根因修复：终稿到达后把此前上屏的草稿历史行升为定稿，并记入最近已提交，
+                // 让排队中的同句 pending 不再重复上屏，也不会被“同实例已定稿提交过”挡掉历史更新。
+                recorder.finalizeHistory(sentenceID: sid, target: clean, revision: revision)
+            }
+            if outcome.degraded || !usable,
+               let idx = recorder.cues.lastIndex(where: { $0.sentenceID == sid }) {
+                recorder.updateCueDegraded(idx, true)
+            }
+        }
+        if let sid = sentenceID, let queue {
+            queue.completePending(id: sid, target: usable ? clean : "", revision: revision,
+                                  degraded: outcome.degraded || !usable && outcome.status != .empty,
+                                  state: state, reason: outcome.reason)
+        } else {
+            applyFinalWithoutSentenceID(outcome: outcome, source: src, revision: revision)
+        }
+        RuntimeClock.trace(String(format: "补翻: %.0fms %d 字 → %d 字 state=%@ status=%@",
+                                  outcome.elapsed * 1000, src.count, usable ? clean.count : 0,
+                                  state.rawValue, outcome.status.rawValue))
+        // 只有真正交付了可用终稿才算 settled；失败/空/过期不得缓存为完成，否则同版本永远无法重试。
+        if usable {
+            job.finalDelivered = true
+            job.finalOutcome = outcome
+        }
+        return usable
+    }
+
+    // MARK: - 补翻门禁 / 定稿入口
+
+    /// 屏上这句是否还在等定稿译文。P0-1：不再用「译文/原文长度比」触发额外补翻。
+    public func maybeCompleteOnScreen() {
+        syncRouteIfNeeded()
+        // 根因修复（RC-1）：只有源句已终态且屏上句已经进入队列/历史（草稿或停留态）才允许补翻。
+        // provisional 阶段的屏上占位不是“已入队句子”，绝不能提前发 final 翻译（否则结果无归属被丢弃）。
+        guard stage.currentSourceFinal || stage.currentSentenceState == .stableFinal else { return }
+        let sid = queue.currentSentenceID
+        let hasHistoryRow = sid.map { id in
+            recorder?.cues.contains(where: { $0.sentenceID == id && !$0.isFinal }) == true
+        } ?? false
+        guard stage.currentCommitted || hasHistoryRow else { return }
+        guard stage.targetIsProvisional else { return }
+        let src = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !src.isEmpty else { return }
+        if (admission ?? recorder?.admission)?.blockIfHistory(src, gate: "TranslationDispatcher.maybeCompleteOnScreen") == true {
+            return
+        }
+        let dst = stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isSourceFallback = dst.isEmpty
+            || !isUsable(src, dst)
+        guard isSourceFallback || queue.currentTranslationState == .placeholder
+            || queue.currentTranslationState == .failed else { return }
+        guard completionTries < 1, RuntimeClock.now() - lastCompletionAt > 0.8 else { return }
+        completionTries += 1
+        lastCompletionAt = RuntimeClock.now()
+        RuntimeClock.trace("补翻: 屏上仍为占位/失败态，尝试定稿请求")
+        finishTranslate(src, sentenceID: queue.currentSentenceID, revision: queue.currentSourceRevision)
+    }
+
+    /// 句子结束时补翻完整文本。P0-2：同一版本若已有在途/已完成作业，复用结果不重复请求；
+    /// 同版本已有有效译文时直接跳过（不再固定 sourceRevision 重跑）。
+    public func finishTranslate(_ text: String, sentenceID: Int? = nil,
+                         revision: Int? = nil) {
+        let src = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !src.isEmpty else { return }
+        syncRouteIfNeeded()
+        // 动效探针期间不补翻：探针直接改 currentSource/currentTarget，补翻回来会中途改写老句文字、打乱帧采样。
+        if animProbeActive { return }
+        let resolved = resolvedRevision(sentenceID: sentenceID, revision: revision, text: src)
+        let key = TranslationJobKey.make(text: src, sentenceID: sentenceID, revision: resolved,
+                                         scope: currentRouteSignature())
+        // 已完成的同版本有效译文：不重复请求引擎。
+        if let job = jobs[key], job.finalDelivered || job.finalOutcome != nil { return }
+        if let sid = sentenceID, let rev = resolved, let queue {
+            if queue.currentSentenceID == sid, queue.currentSourceRevision == rev,
+               (queue.currentTranslationState == .translated || queue.currentTranslationState == .verified) {
+                return
+            }
+            if queue.previousSentenceID == sid, queue.previousSourceRevision == rev,
+               (queue.previousTranslationState == .translated || queue.previousTranslationState == .verified) {
+                return
+            }
+        }
+        if finishInflight.contains(key) || finishSettled.contains(key) { return }
+        finishInflight.insert(key)
+        // P1-5：定稿已到，丢掉同句尚未开始的旧 preview 排队项，避免旧预览在 final 之后启动。
+        if let queued = queuedPreview, sentenceID != nil, queued.sentenceID == sentenceID {
+            queuedPreview = nil
+        }
+        cancelSupersededJobs(sentenceID: sentenceID, keepingKey: key, currentRevision: resolved)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.finishInflight.remove(key) }
+            let job = self.jobFor(source: src, sentenceID: sentenceID, revision: resolved)
+            job.finalRequested = true
+            job.finalDeadline = max(job.finalDeadline ?? 0, RuntimeClock.now() + 15.0)
+            let outcome = await self.translateFinal(source: src, sentenceID: sentenceID, revision: resolved)
+            let delivered = self.deliverFinal(outcome: outcome, job: job, source: src,
+                                              sentenceID: sentenceID, revision: resolved)
+            if delivered {
+                if self.finishSettled.count > 512 { self.finishSettled.removeAll() }
+                self.finishSettled.insert(key)
+            }
+        }
+    }
+
+    // MARK: - 分开识别车道定稿（复用同一单飞作业）
+
     public func finalizeLaneSentence(source: String, origin: CaptureSourceTag, row: Int,
                                      sentenceID: Int, revision: Int) {
         let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            do {
-                var (out, elapsed) = try await engine.translate(text)
-                // 在线通道原样返回时再试端侧通道（与单路补翻一致）
-                if CueText.normalizedForCompare(out) == CueText.normalizedForCompare(text),
-                   let offline = try? await engine.translateOffline(text),
-                   CueText.normalizedForCompare(offline.0) != CueText.normalizedForCompare(text) {
-                    out = offline.0
-                    elapsed = offline.1
-                }
-                var reviewFlagged = false
-                var degraded = false
-                if gate.processVerification.isActive {
-                    let outcome = await gate.finalizeSentence(source: text, translation: out,
-                                                              elapsed: elapsed)
-                    out = outcome.text
-                    elapsed = outcome.elapsed
-                    reviewFlagged = outcome.flagged
-                    degraded = outcome.degraded
-                }
-                let clean = out.trimmingCharacters(in: .whitespacesAndNewlines)
-                let usable = !clean.isEmpty
-                    && CueText.normalizedForCompare(clean) != CueText.normalizedForCompare(text)
-                if usable {
-                    gate.scheduleTranslationReview(source: text, translation: clean, sentenceID: sentenceID,
-                                                   revision: revision, ruleFlagged: reviewFlagged)
-                }
-                let finalTarget = usable ? clean : text
-                if let idx = recorder.cues.lastIndex(where: { $0.logRow == row && $0.origin == origin }) {
-                    let shouldUpdateTarget = usable || recorder.cues[idx].target.isEmpty
-                        || recorder.cues[idx].target == text
-                    if shouldUpdateTarget { recorder.updateCueTarget(idx, finalTarget) }
-                    // P2-1：只有过程验证明确判降级才标「降级」；没译出来只是占位等补翻，不算降级
-                    recorder.updateCueDegraded(idx, degraded)
-                } else if usable {
-                    // 内存已裁掉这条旧记录：直接改磁盘流水（会同步会议记录镜像）
-                    SubtitleLog.shared.updateTarget(row: row, target: clean)
-                }
-                if stage.laneCaptions[origin]?.source == text {
-                    // C：该车道句已写历史带标；用同一 mark 所有权更新车道定稿译文，避免被最后闸门误拒
-                    let ownMark = recorder.cues.last(where: { $0.logRow == row && $0.origin == origin })?.historyMark
-                    stage.updateLane(origin: origin, source: text, target: finalTarget, provisional: false,
-                                     degraded: degraded, sentenceID: sentenceID, revision: revision,
-                                     historyMark: ownMark)
-                }
-                RuntimeClock.trace(String(format: "lane[%@]: 定稿翻译 %.0fms %d 字 → %@",
-                                          origin.displayName, elapsed * 1000, text.count,
-                                          usable ? "\(finalTarget.count) 字" : "未翻译，保留原文"))
-            } catch {
-                RuntimeClock.trace("lane[\(origin.displayName)]: 定稿翻译失败 \(error)")
+            let outcome = await self.translateFinal(source: text, sentenceID: sentenceID, revision: revision)
+            let clean = outcome.isDisplayable ? outcome.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            let elapsed = outcome.elapsed
+            let usable = isUsable(text, clean)
+            if usable {
+                gate?.scheduleTranslationReview(source: text, translation: clean, sentenceID: sentenceID,
+                                                revision: revision, ruleFlagged: outcome.flagged || outcome.suspiciousShort,
+                                                lowConfidence: false, context: self.reviewContextForCurrentSource(text))
             }
+            let degraded = outcome.degraded
+            // R2-2/R2-3：不可用译文不得回填原文；队列/历史保持空译文位（failed/pending）。
+            let finalTarget = usable ? clean : ""
+            if let idx = recorder.cues.lastIndex(where: { $0.logRow == row && $0.origin == origin }) {
+                let shouldUpdateTarget = usable || recorder.cues[idx].target.isEmpty
+                if shouldUpdateTarget { recorder.updateCueTarget(idx, finalTarget) }
+                recorder.updateCueDegraded(idx, degraded)
+            } else if usable {
+                (recorder?.subLog ?? SubtitleLog.shared).updateTarget(row: row, target: clean)
+            }
+            // 根因修复：车道定稿异步返回必须精确匹配句号+源文版本+原文，不能只比 source
+            //（同文新句会被旧句定稿改写），且只更新目标车道，不切换活跃车道/不清身份。
+            if let cap = stage.laneCaptions[origin],
+               cap.sentenceID == sentenceID, cap.revision == revision, cap.source == text {
+                let ownMark = recorder.cues.last(where: { $0.logRow == row && $0.origin == origin })?.historyMark
+                stage.updateLaneCaption(origin: origin, target: finalTarget, provisional: false,
+                                        degraded: degraded, revision: revision,
+                                        historyMark: ownMark, expectedSentenceID: sentenceID,
+                                        expectedSource: text,
+                                        failedReason: usable ? nil : "定稿译文不可用")
+            }
+            RuntimeClock.trace(String(format: "lane[%@]: 定稿翻译 %.0fms %d 字 → %@",
+                                      origin.displayName, elapsed * 1000, text.count,
+                                      usable ? "\(finalTarget.count) 字" : "待翻译（不回填原文）"))
         }
     }
 
-    /// 取"这句已有译文的最近一次结果"。
+    /// 取"这句已有译文的最近一次结果"（当前路由/语言作用域内；不回退到旧语种/旧模型缓存）。
     public func cachedTranslation(for text: String) -> String? {
-        if let exact = previewCache[text], !exact.isEmpty { return exact }
-        var bestKey = ""
+        syncRouteIfNeeded()
+        let scope = currentRouteSignature()
+        let prefix = scope.isEmpty ? "" : scope + "\u{1F}"
+        let exactKey = previewKey(text)
+        if let exact = previewCache[exactKey], !exact.isEmpty { return exact }
+        var bestSource = ""
         var bestValue: String?
-        for (key, value) in previewCache where !value.isEmpty && text.hasPrefix(key) {
-            if key.count > bestKey.count {
-                bestKey = key
+        for (key, value) in previewCache where !value.isEmpty {
+            let sourceKey: String
+            if prefix.isEmpty { sourceKey = key } else {
+                guard key.hasPrefix(prefix) else { continue }
+                sourceKey = String(key.dropFirst(prefix.count))
+            }
+            if text.hasPrefix(sourceKey), sourceKey.count > bestSource.count {
+                bestSource = sourceKey
                 bestValue = value
             }
         }
         return bestValue
     }
 
+    // MARK: - 统一入口
+
     public func requestTranslation(_ text: String, arrival: Double, audioEnd: Double,
                             final: Bool, sentenceID: Int? = nil,
                             revision: Int? = nil) {
+        syncRouteIfNeeded()
         // B-2：带标/已入历史的旧句不请求翻译（统一准入；不设 busy、不写 lastTranslated、不改屏幕/历史）
         if (admission ?? recorder?.admission)?.blockIfHistory(text, gate: "TranslationDispatcher.requestTranslation") == true {
             return
         }
-        if !final { busy = true }
-        lastFire = RuntimeClock.now()
-        lastTranslated = text
-
-        Task {
-            defer { if !final { busy = false } }
-            do {
-                var (translated, elapsed) = try await engine.translate(text)
-                var reviewFlagged = false
-                var degraded = false
-                // 过程验证：定稿 → 校验+修正（重试/兜底/降级）；递进 → 不合格草稿压回等定稿
-                if final {
-                    let outcome = await gate.finalizeSentence(source: text, translation: translated, elapsed: elapsed)
-                    translated = outcome.text; elapsed = outcome.elapsed
-                    reviewFlagged = outcome.flagged; degraded = outcome.degraded
-                } else if let _ = gate.processProgressiveGate(source: text, draft: translated, sentenceID: sentenceID) {
-                    translated = ""
-                }
-                stage.currentMtMs = elapsed * 1000
-                // 定稿的译文按 id 回填到队列,不再直接写全局 currentTarget ——
-                // 迟到的译文一旦写全局,就会落到"当前是别的句子"的身上。
-                if final, let id = sentenceID {
-                    let usable = !translated.isEmpty
-                        && CueText.normalizedForCompare(translated) != CueText.normalizedForCompare(text)
-                    // 过程验证第二层：Transformer 复核（旁路异步，只排程、不改本次返回）
-                    if usable {
-                        gate.scheduleTranslationReview(source: text, translation: translated, sentenceID: id,
-                                                       revision: revision, ruleFlagged: reviewFlagged)
-                    }
-                    queue.completePending(id: id, target: usable ? translated : "",
-                                          revision: revision, degraded: degraded)
-                    return
-                }
-                // HV-32：同文历史标记不拦截新实例显示；按句号归属回填历史行。
-                let markedWhileInflight: Int64? = nil
-                // 实时行的译文:返回时 currentSource 可能已经换成下一句了。
-                let belongsToLiveLine = sentenceID.map { $0 == queue.currentSentenceID }
-                    ?? (!stage.currentSource.isEmpty && (text == stage.currentSource
-                        || stage.currentSource.hasPrefix(text)
-                        || text.hasPrefix(stage.currentSource)))
-                let belongsToPreviousLine = sentenceID.map { $0 == queue.previousSentenceID }
-                    ?? (!stage.previousSource.isEmpty && (text == stage.previousSource
-                        || stage.previousSource.hasPrefix(text)
-                        || text.hasPrefix(stage.previousSource)))
-                // 不管这份译文属于当前行还是已经被顶掉的旧句,都先试着回填历史
-                recorder.backfillHistory(text: text, target: translated, sentenceID: sentenceID,
-                                         revision: revision)
-
-                let isUsableTranslation = !translated.isEmpty
-                    && CueText.normalizedForCompare(translated) != CueText.normalizedForCompare(text)
-                if final && degraded { stage.currentDegraded = true }
-
-                if belongsToLiveLine, markedWhileInflight == nil || stage.currentHistoryMark?.id == markedWhileInflight {
-                    let isNewerRevision = revision.map { $0 > queue.currentTargetRevision } ?? true
-                    // 2026-12-27（字更新闪烁修复）：
-                    // ① 只有「屏上还是占位」（空 / 等于原文）时，预览译文才标成灰色（targetIsProvisional = true）。
-                    // ② 「不许变短」只对真正的译文生效（占位可以随时被替换）——去掉按 provisional 的判断。
-                    let wasPlaceholder = stage.currentTarget.isEmpty
-                        || CueText.normalizedForCompare(stage.currentTarget) == CueText.normalizedForCompare(stage.currentSource)
-                    let wouldShrink = !stage.currentTarget.isEmpty && !wasPlaceholder
-                        && translated.count < stage.currentTarget.count
-                    if isUsableTranslation, isNewerRevision, !wouldShrink {
-                        stage.currentTarget = translated
-                        queue.currentTargetRevision = revision ?? queue.currentSourceRevision
-                        if !degraded { stage.currentDegraded = false }
-                        if wasPlaceholder {
-                            stage.targetIsProvisional = true
-                            if !stage.progressiveRecorded {
-                                stage.progressiveRecorded = true
-                                stage.progressiveLatencyMs = max(0, RuntimeClock.now() - stage.cueStartedAt) * 1000
-                            }
-                        }
-                        if !stage.targetIsProvisional { stage.fullShownAt = RuntimeClock.now() }
-                    } else if isUsableTranslation, !isNewerRevision {
-                        RuntimeClock.trace("渐进: 丢弃旧版本译文 rev=\(revision ?? -1) 当前=\(queue.currentTargetRevision)")
-                    }
-                    RuntimeClock.trace("渐进: 应用预览译文(\(translated.count) 字, 行 \(stage.currentSource.count) 字)")
-                } else if belongsToPreviousLine, markedWhileInflight == nil || stage.previousHistoryMark?.id == markedWhileInflight {
-                    let isNewerRevision = revision.map { $0 > queue.previousTargetRevision } ?? true
-                    let wouldShrink = !stage.previousTarget.isEmpty
-                        && stage.previousTarget != stage.previousSource
-                        && translated.count < stage.previousTarget.count
-                    if isUsableTranslation, isNewerRevision, !wouldShrink,
-                       stage.setPreviousTarget(translated, provisional: true) {
-                        queue.previousTargetRevision = revision ?? queue.previousSourceRevision
-                        RuntimeClock.trace("渐进: 迟到译文补到上一句(\(translated.count) 字)")
-                    } else if isUsableTranslation, !isNewerRevision {
-                        RuntimeClock.trace("渐进: 丢弃上一句旧版本译文 rev=\(revision ?? -1) 当前=\(queue.previousTargetRevision)")
-                    }
-                    if isUsableTranslation {
-                        previewCache[text] = translated
-                        if previewCache.count > 8 {
-                            previewCache.removeValue(forKey: previewCache.keys.first!)
-                        }
-                    }
-                } else if isUsableTranslation {
-                    // 这句已经被下一行顶掉了:缓存起来,它再回来时直接命中。
-                    previewCache[text] = translated
-                    if previewCache.count > 8 { previewCache.removeValue(forKey: previewCache.keys.first!) }
-                    RuntimeClock.trace("translate: 预览译文先缓存(\(text.count) 字)")
-                    return
-                }
-                if final {
-                    // 定稿不撤屏:留在原处等「字幕停留」到期,或等下一句把它顶上去。
-                    coordinator?.commitCurrent(final: true, leaveOnScreen: true)
-                } else {
-                    // 字幕已经往前推了一段,声音就跟到这一段。
-                    speech.speakIncrementally()
-                }
-            } catch {
-                // 不再静默。网络抖动很常见,记一次日志即可,不要把每句都弹成错误。
-                let desc = "\(error)"
-                RuntimeClock.trace("translate error: \(desc)")
-                engine.noteBackend("重试中")
-                if session.errorText == nil {
-                    session.errorText = "翻译失败:\(desc)"
-                }
-            }
+        if final {
+            finishTranslate(text, sentenceID: sentenceID, revision: revision)
+            return
         }
+        let src = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !src.isEmpty else { return }
+        let resolved = resolvedRevision(sentenceID: sentenceID, revision: revision, text: src)
+        let key = TranslationJobKey.make(text: src, sentenceID: sentenceID, revision: resolved,
+                                         scope: currentRouteSignature())
+        if let job = jobs[key], job.finalDelivered { return }
+        if let existing = jobs[key], existing.finalDelivered || existing.finalRequested
+            || existing.previewRequested || existing.previewApplied {
+            return
+        }
+        // P1-5：不取消在途旧 preview；最多 1 个在途 + 1 个排队（排队只保留最新）。
+        let now = RuntimeClock.now()
+        lastFire = now
+        lastTranslated = text
+        let pkey = progressiveKey(sentenceID: sentenceID)
+        if previewRequestedKeys.count > 256 { previewRequestedKeys.removeAll() }
+        previewRequestedKeys.insert(pkey)
+        let req = PendingPreviewRequest(text: src, sentenceID: sentenceID, revision: resolved,
+                                        arrival: arrival, audioEnd: audioEnd)
+        if inFlightPreviewKey != nil {
+            queuedPreview = req
+            RuntimeClock.trace("translate: 合并预览请求 #\(sentenceID.map(String.init) ?? "-") rev=\(resolved ?? -1)（保留 1 在途 + 1 排队，不取消在途）")
+            return
+        }
+        launchPreview(req)
+    }
+
+    /// P1-5：启动一个预览请求（调用方保证当前没有在途 preview）。
+    private func launchPreview(_ req: PendingPreviewRequest) {
+        syncRouteIfNeeded()
+        let src = req.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !src.isEmpty else {
+            busy = false
+            inFlightPreviewKey = nil
+            startQueuedPreviewIfAny()
+            return
+        }
+        let key = TranslationJobKey.make(text: src, sentenceID: req.sentenceID, revision: req.revision,
+                                         scope: currentRouteSignature())
+        if let existing = jobs[key], existing.finalDelivered || existing.finalRequested
+            || existing.previewRequested || existing.previewApplied {
+            busy = false
+            inFlightPreviewKey = nil
+            startQueuedPreviewIfAny()
+            return
+        }
+        let job = jobFor(source: src, sentenceID: req.sentenceID, revision: req.revision)
+        job.previewRequested = true
+        busy = true
+        inFlightPreviewKey = key
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await self.translatePreview(source: src, sentenceID: req.sentenceID, revision: req.revision)
+            if outcome.status == .requestFailed {
+                let desc = outcome.reason
+                if !job.cancelled, desc != "cancelled", desc != "cancelled_or_expired" {
+                    RuntimeClock.trace("translate error: \(desc)")
+                    self.engine.noteBackend("重试中")
+                    if self.session != nil, self.session.errorText == nil {
+                        self.session.errorText = "翻译失败:\(desc)"
+                    }
+                }
+            } else {
+                self.applyPreview(outcome: outcome, job: job, source: src,
+                                  sentenceID: req.sentenceID, revision: req.revision)
+                self.speech?.speakIncrementally()
+            }
+            self.busy = false
+            self.inFlightPreviewKey = nil
+            self.startQueuedPreviewIfAny()
+        }
+    }
+
+    /// P1-5：在途预览自然完成后，若还有排队的最新预览则启动它（只启动 1 个）。
+    private func startQueuedPreviewIfAny() {
+        guard inFlightPreviewKey == nil, let next = queuedPreview else { return }
+        queuedPreview = nil
+        // 若同句定稿已到达/已超时（句子翻页），旧 preview 不再启动。
+        if let sid = next.sentenceID {
+            let hasFinal = jobs.values.contains { $0.sentenceID == sid && $0.finalRequested }
+            if hasFinal { return }
+        }
+        launchPreview(next)
     }
 }

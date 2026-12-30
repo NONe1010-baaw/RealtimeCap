@@ -1,0 +1,107 @@
+[13:58:17] app launched
+[13:58:17] engine: routing: runMode=transformer mtModel=qwen3.5-0.8b thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15
+[13:58:17] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[13:58:18] menu: 应用菜单 = ["关于实时翻译", "---", "设置…", "---", "隐藏实时翻译", "隐藏其他", "全部显示", "---", "退出实时翻译"]
+[13:58:18] engine: watch: isReady -> ready
+[13:58:19] engine: 预热完成 966ms(out=好的。)
+[13:58:42] mt: probe ok qwen3.5-0.8b 296ms
+[13:58:42] asr: prepare begin plan=transformer/qwen3-asr-1.7b locale=en-US
+[13:58:44] asr: 本地识别就绪 Qwen3-ASR 1.7B 加载 1368ms
+[13:58:45] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[13:58:45] meeting: 新建会议目录 /tmp/rt-friends/meetings/2026-12-30_13-58-45
+[13:58:45] meeting: 记录开始 dir=/tmp/rt-friends/meetings/2026-12-30_13-58-45 采集=电脑内部 识别=合并成一路
+[13:58:45] tap: 排除 1 个进程 [128]
+[14:00:15] tap: 系统音频已启动 48000Hz 2ch 8B/frame
+[14:00:15] capture: 源已启动 电脑内部=开 抗干扰=开 会议=开
+[14:00:15] capture: 会话开始 采集=电脑内部 识别=合并成一路 会议=开 profile=separate
+[14:00:23] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[14:01:34] menu: 应用菜单 = ["关于实时翻译", "---", "设置…", "---", "隐藏实时翻译", "隐藏其他", "全部显示", "---", "退出实时翻译"]
+[14:02:41] watchdog: 检测到输入恢复 → 清除未检测到声音提示
+[14:02:41] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[14:02:52] watchdog: 识别恢复输出（监控告警结束）
+[14:02:53] translate: 合并预览请求 #1 rev=2（保留 1 在途 + 1 排队，不取消在途）
+[14:02:53] 渐进: 应用预览译文(5 字, 行 23 字)
+[14:02:54] 渐进: 同句 revision 更新,保留已有译文
+[14:02:54] 渐进: 应用预览译文(5 字, 行 19 字)
+[14:02:55] sentence-final: key=epoch1000000#seq1 rev=2 audio=[1000,4200] boundary=punctuation_stable
+[14:02:55] queue: 入队 #1 len=19 pending=1
+[14:02:56] queue: #1 译文就绪 pending=1 state=verified degraded=0
+[14:02:56] lat: #1 定稿→上屏 374ms translated=1 pending=0 degraded=0
+[14:02:56] cue: 提交 src=[Push up ] raw=[推起楼梯。] dst=[推起楼梯。] suppressed=false prov=false
+[14:02:56] cue: Push up the stairs. => 推起楼梯。 | asr=9694ms mt=331ms
+[14:02:56] history-mark: #1 原文=[Push up the stairs.] 来源=- 行=- 指纹=0dc2f1b18d84 keySeq=1
+[14:02:56] cue: 历史行 #0 final=1 draft=0 mark=1
+[14:02:56] speech=: 定稿补念 5 字(整句 5,已念 0)
+[14:02:56] hold: 停留 2.23s mode=auto chars=5
+[14:02:56] 补翻: 331ms 19 字 → 5 字 state=verified status=translated
+[14:02:56] llm: llama-server 已拉起 port=8090 pid=68857 model=qwen3.5-4b-official
+[14:02:56] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[14:02:57] hold: 顶上去 prev=推起楼梯。
+[14:02:58] 渐进: 应用预览译文(6 字, 行 15 字)
+[14:02:58] 渐进: 同句 revision 更新,保留已有译文
+[14:02:59] 渐进: 应用预览译文(6 字, 行 15 字)
+[14:03:00] sentence-final: key=epoch1000001#seq4 rev=1 audio=[1000,2600] boundary=punctuation_stable
+[14:03:00] queue: 入队 #2 len=15 pending=1
+[14:03:00] sentence-final: key=epoch1000001#seq5 rev=0 audio=[2600,4200] boundary=punctuation_stable
+[14:03:00] cue: 提交 src=[Come on,] raw=[来吧，爸爸！] dst=[来吧，爸爸！] suppressed=false prov=true
+[14:03:00] cue: Come on, Daddy! => 来吧，爸爸！ | asr=9165ms mt=309ms
+[14:03:00] cue: 历史行 #1 final=0 draft=1 mark=-
+[14:03:00] hold: 顶上去 prev=来吧，爸爸！
+[14:03:00] queue: 入队 #3 len=13 pending=2
+[14:03:00] cue: 提交 src=[Listen t] raw=[] dst=[] suppressed=false prov=true
+[14:03:00] cue: Listen to me. =>  | asr=7658ms mt=309ms
+[14:03:00] cue: 历史行 #2 final=0 draft=1 mark=-
+[14:03:00] hold: 顶上去 prev=
+[14:03:01] queue: #2 译文未回,先用原文上屏
+[14:03:01] lat: #2 定稿→上屏 1581ms translated=0 pending=1 degraded=0
+[14:03:01] cue: 提交 src=[Come on,] raw=[] dst=[] suppressed=false prov=true
+[14:03:01] cue: Come on, Daddy! =>  | asr=7659ms mt=309ms
+[14:03:01] cue: 历史行 #1 原位更新 final=0 draft=1 mark=-
+[14:03:01] hold: 停留 2.20s mode=auto chars=0
+[14:03:01] queue: #3 译文未回,先用原文上屏
+[14:03:01] cue: 提交 src=[Come on,] raw=[] dst=[] suppressed=false prov=true
+[14:03:01] cue: Come on, Daddy! =>  | asr=7659ms mt=309ms
+[14:03:01] cue: 历史行 #1 原位更新 final=0 draft=1 mark=-
+[14:03:01] hold: 顶上去 prev=
+[14:03:01] lat: #3 定稿→上屏 1628ms translated=0 pending=0 degraded=0
+[14:03:01] cue: 提交 src=[Listen t] raw=[] dst=[] suppressed=false prov=true
+[14:03:01] cue: Listen to me. =>  | asr=7659ms mt=309ms
+[14:03:01] cue: 历史行 #2 原位更新 final=0 draft=1 mark=-
+[14:03:01] hold: 停留 2.20s mode=auto chars=0
+[14:03:01] cue: 按句号 #2 回填历史 → 来吧，爸爸！
+[14:03:01] history-mark: #2 原文=[Come on, Daddy!] 来源=- 行=1 指纹=950d760e1bb8 keySeq=4
+[14:03:01] cue: 草稿升终稿 #2 → 来吧，爸爸！ mark=2
+[14:03:01] queue: #2 译文迟到,补到上一句
+[14:03:01] queue: #2 译文迟到,回填历史记录
+[14:03:01] 补翻: 1528ms 15 字 → 6 字 state=verified status=translated
+[14:03:02] cue: 按句号 #3 回填历史 → 听我说。
+[14:03:02] history-mark: #3 原文=[Listen to me.] 来源=- 行=2 指纹=76857d5399a5 keySeq=5
+[14:03:02] cue: 草稿升终稿 #3 → 听我说。 mark=3
+[14:03:02] hold: 停留 2.20s mode=auto chars=4
+[14:03:02] queue: #3 译文迟到,原地补上 state=verified
+[14:03:02] queue: #3 译文迟到,回填历史记录
+[14:03:02] 补翻: 2278ms 13 字 → 4 字 state=verified status=translated
+[14:03:03] hold: 顶上去 prev=听我说。
+[14:03:03] translate: 合并预览请求 #5 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[14:03:07] llm: 复用已有服务 port=8088（端口已监听，等 /health 就绪，不再另起进程）
+[14:03:14] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[14:03:18] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（5→7 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[14:03:18] procverify: Transformer 复核 · 已采纳修正 #1（5→7 字，6643ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[14:03:18] procverify: Transformer 复核 · 跳过 #3（排队复核已过期/句子已翻页 → 丢弃）
+[14:03:23] 渐进: 应用预览译文(15 字, 行 54 字)
+[14:03:35] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[14:04:16] watchdog: 识别恢复输出（监控告警结束）
+[14:04:16] 渐进: 同句 revision 更新,保留已有译文
+[14:04:16] latency-anomaly: asr=82158ms epoch=1000001 seq=6 rangeEnd=12.80 lastPartialAt=12.80 audioNow=94.96 decodeMs=73459
+[14:04:17] 渐进: 应用预览译文(24 字, 行 68 字)
+[14:04:20] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[14:05:22] stop: 停止采集(原因:主窗口按钮)
+[14:05:22] cue: provisional 提交拦截历史/补念，仅保留屏显
+[14:05:22] cue: 提交 src=[It's lik] raw=[这就像我的一生，] dst=[这就像我的一生，] suppressed=false prov=true
+[14:05:22] cue: It's like all of my life, ev => 这就像我的一生，大家都曾对我说：“你穿的是鞋。” | asr=82157ms mt=1156ms
+[14:05:22] cue: provisional 换句丢弃，不入历史 [It's like all of]
+[14:05:22] hold: 顶上去 prev=这就像我的一生，大家都曾对我说：“你穿的
+[14:05:22] meeting: 停止 时长 306s 共 3 句 dir=/tmp/rt-friends/meetings/2026-12-30_13-58-45
+[14:05:22] meeting: 录音收尾 frames=2555728 bytes=5111456
+[14:05:56] llm: 停止 4B 复核服务 port=8090 pid=68857（复核空闲 180s，停 4B 服务释放内存）
+[14:06:04] subtitlelog: endSession 删除会话流水

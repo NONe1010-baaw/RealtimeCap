@@ -1,0 +1,26 @@
+{
+  "version": "v1",
+  "defaultModels": {
+    "translation": "qwen3.5-0.8b",
+    "review": "qwen3.5-4b-official"
+  },
+  "translation": {
+    "temperature": 0.2,
+    "maxTokens": 96,
+    "timeoutSeconds": 30
+  },
+  "strictRetry": {
+    "temperature": 0.0,
+    "maxTokensBase": 64,
+    "maxTokensScale": 2,
+    "maxTokensMin": 96,
+    "maxTokensMax": 256
+  },
+  "review": {
+    "temperature": 0.0,
+    "maxTokensBase": 64,
+    "maxTokensScale": 2,
+    "maxTokensMin": 120,
+    "maxTokensMax": 320
+  }
+}

@@ -35,10 +35,17 @@ public struct SentenceEvent: Equatable, Sendable {
     public let audioEndMs: Int
     public let boundaryReason: String
     public let isReplayCandidate: Bool
+    /// HV-34：解码器契约证据（decode_id/stable_text）与声学语音证据（voiced_ms/speech_probability）。
+    public let decodeId: Int
+    public let stableText: String?
+    public let voicedMs: Int
+    public let speechProbability: Double
 
     public init(key: SentenceKey, revision: Int, state: SentenceState, text: String,
                 audioStartMs: Int, audioEndMs: Int, boundaryReason: String,
-                isReplayCandidate: Bool = false) {
+                isReplayCandidate: Bool = false, decodeId: Int = 0,
+                stableText: String? = nil, voicedMs: Int = -1,
+                speechProbability: Double = -1.0) {
         self.key = key
         self.revision = revision
         self.state = state
@@ -47,6 +54,15 @@ public struct SentenceEvent: Equatable, Sendable {
         self.audioEndMs = audioEndMs
         self.boundaryReason = boundaryReason
         self.isReplayCandidate = isReplayCandidate
+        self.decodeId = decodeId
+        self.stableText = stableText
+        self.voicedMs = voicedMs
+        self.speechProbability = speechProbability
+    }
+
+    /// 最终句必须带权威边界原因；provisional 不应有终态边界。
+    public var hasAuthoritativeBoundary: Bool {
+        state == .stableFinal && !boundaryReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 与 HV-32 UtteranceKey 对齐：一个 sentenceKey 对应一条话语实例（音频区间另存，不进身份）。

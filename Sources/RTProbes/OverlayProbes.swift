@@ -114,7 +114,7 @@ extension ProbeHost {
 
             // 5) 老块保持期间当前句变长撑高：老块跟着瞬时上让，间距仍 8pt、不叠字、不打断 hold
             emitAnimPhase("sameGrowOld")
-            currentSource = "The second sentence grows taller while the previous block is still kept above it, so the old block shifts up instantly."
+            currentSource = "The second sentence grows much taller than the first version did while the previous block is still kept above it on screen, so the old block shifts upward instantly to keep the same eight-point gap without overlapping any text."
             currentTarget = "第二句：当前句变高时，上方老块跟着瞬时上让，始终保持 8pt 间距、不叠字。"
             try? await Task.sleep(nanoseconds: 250_000_000)
 
@@ -238,10 +238,10 @@ extension ProbeHost {
 
     /// 「点击穿透命中区」验收探针（RTCAP_MOUSEPROBE=YES，2026-12-27）。
     ///
-    /// 复现用户设置（鼠标穿透=关，要拖字幕）：画布是整块透明大窗口，只有落在字幕块上的鼠标才算命中。
-    /// 这里不走合成点击（会点到用户正在用的浮层），只做两件真实的事：
+    /// 复现用户设置（鼠标穿透=关，要拖字幕）：主画布永远不接收事件，独立命中窗口只覆盖当前字幕块。
+    /// 不走合成点击（会点到用户正在用的浮层），只做两件真实的事：
     ///   1) 用浮层同一套几何问「画布空白点 / 字幕块中心点」算不算命中 → hitBlank 应为 0、hitBlock 应为 1；
-    ///   2) 等 30Hz 轮询跑起来后，核对面板真实的 ignoresMouseEvents == !命中(当前鼠标位置)。
+    ///   2) 核对命中窗口真实帧覆盖字幕块中心、不覆盖画布空白，且 ignoresMouseEvents == false。
     public func runMouseProbe() {
         Task { @MainActor in
             let orig = styleStore.style
@@ -270,14 +270,15 @@ extension ProbeHost {
             let hitBlock = overlay.probeMouseHits(blockPt)
             let hitBlank = overlay.probeMouseHits(blankPt)
 
-            // 等轮询按当前鼠标位置接管一次，再核对面板真实状态
+            // 事件驱动命中窗口：命中窗口应只覆盖字幕块，不覆盖画布空白，且当前可接收事件。
             try? await Task.sleep(nanoseconds: 250_000_000)
-            let mouse = NSEvent.mouseLocation
-            let mouseHit = overlay.probeMouseHits(mouse)
+            let hitRegion = overlay.hitRegionRectForProbe
+            let regionCoversBlock = hitRegion?.contains(blockPt) ?? false
+            let regionCoversBlank = hitRegion?.contains(blankPt) ?? true
             let ignores = overlay.ignoresMouseEventsForProbe
-            let expected = !mouseHit
+            let expected = false
             trace("mouseprobe: hitBlock=\(hitBlock ? 1 : 0) hitBlank=\(hitBlank ? 1 : 0) canvas=\(Int(canvas.width))x\(Int(canvas.height)) block=\(Int(block.width))x\(Int(block.height))")
-            trace("mouseprobe: tick mouseHit=\(mouseHit ? 1 : 0) ignores=\(ignores ? 1 : 0) expected=\(expected ? 1 : 0) match=\(ignores == expected ? 1 : 0)")
+            trace("mouseprobe: tick mouseHit=\(regionCoversBlock ? 1 : 0) ignores=\(ignores ? 1 : 0) expected=\(expected ? 1 : 0) match=\((regionCoversBlock && !regionCoversBlank && ignores == expected) ? 1 : 0)")
             trace("mouseprobe: ct=\(clickThrough ? 1 : 0) done")
 
             clickThrough = wasCT

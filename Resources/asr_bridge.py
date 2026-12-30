@@ -31,9 +31,11 @@ import argparse
 import json
 import math
 import os
+import queue
 import select
 import signal
 import sys
+import threading
 import time
 from collections import deque
 
@@ -44,6 +46,14 @@ from asr_sentence_cutter import SentenceCutter, SentenceEvent, ends_sentence  # 
 
 BLOCK = 3200  # 0.2 s @ 16 kHz
 BLOCK_SEC = BLOCK / 16000.0
+# P1-5：主循环每次只喂 0.2s（1 块），不再攒 4 块（0.8s）再解码——旧逻辑给长句平白加了
+# 0.8s 固定分块滞后，也让 1.7B/0.6B 流式分块解码的起点整体后移。读取仍由独立线程持续吞吐。
+STREAM_FEED_BLOCKS = 1
+# 根因修复（阶段三发现）：BLOCK 是“采样点数”（3200 = 0.2s @16kHz），stdin 是 float32（4 字节/采样）。
+# 阶段二改成 need = BLOCK * STREAM_FEED_BLOCKS 漏了 *4，把 0.2s 块切成了 0.05s（800 采样），
+# 使 silence 计时/音频时钟按 4 倍速前进，批量喂入时 4.9s 音频变成 98 块超过读线程队列上限而丢块。
+FLOAT32_BYTES = 4
+BLOCK_BYTES = BLOCK * FLOAT32_BYTES * STREAM_FEED_BLOCKS
 
 
 def emit(obj):
@@ -75,6 +85,15 @@ def block_dbfs(block):
         return -120.0
     rms = float(np.sqrt(np.mean(np.square(arr, dtype=np.float64))))
     return 20.0 * math.log10(max(rms, 1e-9))
+
+
+def soft_speech_probability(is_voice, dbfs, floor_dbfs=-65.0, ceiling_dbfs=-12.0):
+    """VAD 语音态 + 连续电平置信度：非语音=0；语音在 [0.5, 1.0] 随 dBFS 平滑变化。"""
+    if not is_voice:
+        return 0.0
+    span = max(1.0, float(ceiling_dbfs) - float(floor_dbfs))
+    x = min(1.0, max(0.0, (float(dbfs) - float(floor_dbfs)) / span))
+    return round(0.5 + 0.5 * x, 3)
 
 
 class AdaptiveVoiceDetector:
@@ -112,12 +131,54 @@ class AdaptiveVoiceDetector:
         return dbfs > threshold
 
 
+class SileroVoiceDetector:
+    """HV-34：复用 silero_vad.onnx 做语音存在/声学概率证据（不再用 dBFS 冒充人声）。
+
+    纯逻辑薄包装，按 0.2s 块喂入；返回 (is_speech, probability)。旧环境缺少 sherpa_onnx
+    或模型时由调用方回退到能量门控（兼容旧后端/单测）。
+    """
+
+    def __init__(self, model_path, threshold=0.5, min_silence_duration=0.25,
+                 min_speech_duration=0.1, max_speech_duration=30.0):
+        import sherpa_onnx
+
+        cfg = sherpa_onnx.VadModelConfig()
+        cfg.silero_vad.model = model_path
+        cfg.silero_vad.threshold = threshold
+        cfg.silero_vad.min_silence_duration = min_silence_duration
+        cfg.silero_vad.min_speech_duration = min_speech_duration
+        cfg.silero_vad.max_speech_duration = max_speech_duration
+        cfg.silero_vad.window_size = 512
+        cfg.sample_rate = 16000
+        cfg.num_threads = 1
+        self._sherpa = sherpa_onnx
+        self.vad = sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=120)
+
+    def accept(self, block, dbfs=None):
+        arr = np.asarray(block, dtype=np.float32)
+        self.vad.accept_waveform(arr)
+        speech = bool(self.vad.is_speech_detected())
+        # 弹出已完成片段，防止内部队列积累；检测状态由当前内部状态决定，不受 pop 影响。
+        while not self.vad.empty():
+            self.vad.pop()
+        # sherpa_onnx 的 VoiceActivityDetector 只暴露布尔语音状态；用块电平在
+        # [floor, -12 dBFS] 区间内映射连续声学置信度（0.5–1.0），给复核低置信/声学门槛提供连续量。
+        prob = soft_speech_probability(speech, dbfs if dbfs is not None else block_dbfs(arr))
+        return speech, prob
+
+    def reset(self):
+        try:
+            self.vad.reset()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class SilenceGate:
     """Qwen3 流式静音门控纯状态机（不碰模型/IO，单独可测）。
 
     0.2s 一块：
-      · 连续静音 < gate_sec(0.8s)         → feed（短停顿照常喂，防止句尾/字头被切）
-      · 连续静音 >= gate_sec               → skip（暂停喂 Qwen3，避免在静音上产生幻觉）
+      · 连续静音 < gate_sec(0.3s)         → feed（仅保留约 0.2–0.3s 句尾尾音）
+      · 连续静音 >= gate_sec               → skip（立即停喂 Qwen3，避免把 0.8s 静音喂给模型产生幻觉）
       · 连续静音 >= reset_sec(2.5s)        → 第一次返回 reset_and_skip（重置流式上下文）
       · 静音门控中重新检测到声音           → resume（调用方把预存的 0.4s 音频一起喂回）
     """
@@ -127,7 +188,7 @@ class SilenceGate:
     RESET = "reset_and_skip"
     RESUME = "resume"
 
-    def __init__(self, gate_sec=0.8, reset_sec=2.5, block_sec=BLOCK_SEC):
+    def __init__(self, gate_sec=0.3, reset_sec=2.5, block_sec=BLOCK_SEC):
         self.gate_sec = gate_sec
         self.reset_sec = reset_sec
         self.block_sec = block_sec
@@ -167,10 +228,11 @@ class Qwen3Backend:
 
     name = "qwen3"
 
-    def __init__(self, model_dir, lang, chunk_sec):
+    def __init__(self, model_dir, lang, chunk_sec, context=""):
         self.model_dir = model_dir
         self.lang = lang
         self.chunk_sec = chunk_sec
+        self.context = (context or "").strip()
         self.model = None
         self.state = None
 
@@ -184,13 +246,30 @@ class Qwen3Backend:
             chunk_size_sec=self.chunk_sec,
             max_context_sec=30.0,
             language=self.lang,
+            context=self.context,
         )
 
     def feed(self, block):
+        """HV-34：返回结构化解码更新 {decode_id, raw_text, stable_text, is_new_decode}。
+
+        state.chunk_id 只在真正进行了一次新解码时递增；桥 200ms 回调可能多次拿到同一个
+        chunk_id（同一猜测重复出现），断句器只把新解码提交当稳定性证据。
+        """
         from mlx_qwen3_asr.streaming import feed_audio
 
+        prev_id = int(getattr(self.state, "chunk_id", 0) or 0)
         self.state = feed_audio(block, self.state, model=self.model)
-        return self.state.text
+        decode_id = int(getattr(self.state, "chunk_id", 0) or 0)
+        raw_text = getattr(self.state, "text", "") or ""
+        stable_text = getattr(self.state, "stable_text", None)
+        if stable_text is None:
+            stable_text = raw_text
+        return {
+            "decode_id": decode_id,
+            "raw_text": raw_text,
+            "stable_text": stable_text or "",
+            "is_new_decode": decode_id != prev_id,
+        }
 
     def reset_stream(self):
         """静音重置：重新 init_streaming（保留语言），清空 30s 上下文与累计幻觉。"""
@@ -201,13 +280,25 @@ class Qwen3Backend:
             chunk_size_sec=self.chunk_sec,
             max_context_sec=30.0,
             language=self.lang,
+            context=self.context,
         )
 
     def finish(self):
         from mlx_qwen3_asr.streaming import finish_streaming
 
+        prev_id = int(getattr(self.state, "chunk_id", 0) or 0)
         self.state = finish_streaming(self.state, model=self.model)
-        return self.state.text
+        decode_id = int(getattr(self.state, "chunk_id", 0) or 0)
+        raw_text = getattr(self.state, "text", "") or ""
+        stable_text = getattr(self.state, "stable_text", None)
+        if stable_text is None:
+            stable_text = raw_text
+        return {
+            "decode_id": decode_id,
+            "raw_text": raw_text,
+            "stable_text": stable_text or "",
+            "is_new_decode": decode_id != prev_id or True,
+        }
 
 
 class SenseVoiceBackend:
@@ -465,29 +556,45 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--backend", required=True, choices=["qwen3", "sensevoice", "zipformer"])
     ap.add_argument("--model-dir", required=True)
-    ap.add_argument("--vad", default=None, help="silero_vad.onnx（sensevoice 用）")
+    ap.add_argument("--vad", default=None, help="silero_vad.onnx（sensevoice 分段与 qwen3 声学门控共用；qwen3 未传时自动找模型目录同级 silero_vad.onnx）")
     ap.add_argument("--lang", default=None, help="en/zh/ja/ko/...；None=自动")
-    ap.add_argument("--chunk-sec", type=float, default=2.0)
+    ap.add_argument("--chunk-sec", type=float, default=0.5)
     ap.add_argument("--threads", type=int, default=6)
+    ap.add_argument("--context", default="", help="可选领域热词/专名（Qwen3-ASR system context，空=不使用）")
     ap.add_argument("--silence-dbfs", type=float, default=-65.0,
                     help="qwen3 人声电平绝对兜底（dBFS，默认 -65；另按最近 8s 底噪/峰值自适应）")
     ap.add_argument("--silence-margin-db", type=float, default=4.0,
                     help="自适应阈值：底噪以上多少 dB 算人声（默认 4）")
     ap.add_argument("--silence-window-sec", type=float, default=8.0,
                     help="自适应底噪/峰值统计窗口（秒，默认 8）")
-    ap.add_argument("--silence-gate-sec", type=float, default=0.8,
-                    help="qwen3 连续静音超过该秒数后暂停喂块（默认 0.8）")
+    ap.add_argument("--silence-gate-sec", type=float, default=0.3,
+                    help="qwen3 连续静音超过该秒数后暂停喂块（默认 0.3，仅保留 0.2–0.3s 尾音）")
     ap.add_argument("--silence-reset-sec", type=float, default=2.5,
                     help="qwen3 连续静音超过该秒数后重置流式上下文（默认 2.5）")
     ap.add_argument("--debug-levels", action="store_true",
                     help="每秒输出一行输入电平/门控决策日志（level: ... dBFS）")
+    ap.add_argument("--batch-input", action="store_true",
+                    help="离线/评测批量输入：读线程队列满时阻塞反压而不是丢最旧块（实时采集不传此参数）")
     args = ap.parse_args()
+
+    # HV-34：qwen3 声学门控默认找模型目录同级的 silero_vad.onnx；缺失时回退能量门控（兼容旧环境）
+    vad_path = args.vad
+    if args.backend == "qwen3":
+        if not vad_path:
+            cand = os.path.join(os.path.dirname(os.path.abspath(args.model_dir.rstrip("/"))), "silero_vad.onnx")
+            if os.path.exists(cand):
+                vad_path = cand
+        if vad_path and not os.path.exists(vad_path):
+            emit({"type": "log", "message": "vad: %s 不存在，qwen3 回退能量门控" % vad_path})
+            vad_path = None
 
     t_load = time.monotonic()
     try:
         if args.backend == "qwen3":
-            backend = Qwen3Backend(args.model_dir, args.lang, args.chunk_sec)
+            backend = Qwen3Backend(args.model_dir, args.lang, args.chunk_sec, context=args.context)
         elif args.backend == "sensevoice":
+            if vad_path:
+                args.vad = vad_path
             backend = SenseVoiceBackend(args.model_dir, args.vad, args.lang, args.threads)
         else:
             backend = ZipformerBackend(args.model_dir, args.threads)
@@ -509,7 +616,10 @@ def main():
     legacy_partial_rev = 0
     epoch_base_samples = 0
     epoch_audio_samples = 0
+    epoch_voiced_ms = 0
     last_final_audio_ms = 0
+    last_decode_id = 0
+    last_stable_text = ""
     prev_partial_sig = None
     prev_epoch_full = ""
     replay_candidate = False
@@ -522,13 +632,25 @@ def main():
                                   margin_db=args.silence_margin_db,
                                   min_voice_dbfs=args.silence_dbfs)
             if args.backend == "qwen3" else None)
-    # 静音门控期间保留最近 1.0s 音频（5 块），恢复说话时一起喂回，防止切掉字头。
-    preroll = deque(maxlen=max(1, int(round(1.0 / BLOCK_SEC))))
+    silero = None
+    if args.backend == "qwen3" and vad_path:
+        try:
+            silero = SileroVoiceDetector(vad_path)
+            emit({"type": "log", "message": "vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）"})
+        except Exception as e:  # noqa: BLE001
+            emit({"type": "log", "message": "vad: silero_vad.onnx 加载失败(%s)，回退能量门控" % e})
+            silero = None
+    # 静音门控仅保留极短尾音；预卷只存最近 2 块（0.4s），恢复时只喂语音块以切掉字头一小段，
+    # 不把整段静音再喂给模型。
+    preroll = deque(maxlen=2)
+    last_probability = [0.0]
+    epoch_min_probability = [1.0]
     debug_last_t = -1.0
     # App 级看门狗发 SIGUSR1（resync 指令）→ 立即重同步断句；同时强制绕过静音门控 1 秒，
     # 避免自适应门控误判安静人声造成「采集有人声但桥永远不喂模型」。
     resync_requested = [False]
     force_feed_blocks = 0
+    endpoint_flushed = [False]
 
     def _on_sigusr1(signum, frame):  # noqa: ARG001
         resync_requested[0] = True
@@ -558,6 +680,12 @@ def main():
         if not text:
             return
         last_final_audio_ms = max(last_final_audio_ms, int(ev.audio_end_ms))
+        has_voice = args.backend == "qwen3"
+        # P1-3：事件时间协议 = 本 epoch 本地毫秒 + epoch_base_ms（全局音频时钟基准）；
+        # App 端用 global_* 或 epoch_base_ms + 本地区间还原，reset 后不会把延迟算成 epoch 归零的大数。
+        epoch_base_ms = int(round(epoch_base_samples / 16.0))
+        global_start_ms = epoch_base_ms + int(ev.audio_start_ms)
+        global_end_ms = epoch_base_ms + int(ev.audio_end_ms)
         base = {
             "text": text,
             "audio_t": _global_audio_t_for_ms(ev.audio_end_ms),
@@ -567,8 +695,18 @@ def main():
             "revision": int(ev.revision),
             "audio_start_ms": int(ev.audio_start_ms),
             "audio_end_ms": int(ev.audio_end_ms),
+            "epoch_base_ms": epoch_base_ms,
+            "global_audio_start_ms": global_start_ms,
+            "global_audio_end_ms": global_end_ms,
             "boundary_reason": ev.boundary_reason,
             "is_replay_candidate": bool(ev.is_replay_candidate or replay_candidate),
+            "decode_id": int(getattr(ev, "decode_id", 0) or 0),
+            "stable_text": ((getattr(ev, "stable_text", "") or last_stable_text)
+                            if args.backend == "qwen3" else ""),
+            "voiced_ms": int(getattr(ev, "voiced_ms", 0) or 0) if has_voice else -1,
+            "speech_probability": (round(float(getattr(ev, "speech_probability", 0.0) or 0.0), 3)
+                                   if has_voice else -1.0),
+            "tail_complete": bool(getattr(ev, "tail_complete", True)),
         }
         if ev.state == "provisional":
             sig = (stream_epoch, ev.seq, ev.revision, text, bool(ev.is_replay_candidate or replay_candidate))
@@ -622,18 +760,25 @@ def main():
         _send_event(ev, dt_ms)
 
     def _reset_stream_context():
-        nonlocal prev_text, last_full, stream_epoch, epoch_audio_samples
+        nonlocal prev_text, last_full, stream_epoch, epoch_audio_samples, epoch_voiced_ms
         nonlocal last_final_audio_ms, prev_epoch_full, replay_candidate, epoch_base_samples, prev_partial_sig
+        nonlocal last_decode_id, last_stable_text
         prev_epoch_full = last_full
         prev_text = ""
         last_full = ""
+        last_stable_text = ""
+        last_decode_id = 0
         replay_candidate = False
         prev_partial_sig = None
+        epoch_min_probability[0] = 1.0
         stream_epoch += 1
         epoch_base_samples = total
         epoch_audio_samples = 0
+        epoch_voiced_ms = 0
         last_final_audio_ms = 0
         preroll.clear()
+        if silero is not None:
+            silero.reset()
         if hasattr(backend, "reset_stream"):
             backend.reset_stream()
         if cutter is not None:
@@ -643,21 +788,53 @@ def main():
                          log=lambda m: emit({"type": "log", "message": "cutter: " + m}))
           if cutter is not None else None)
 
-    def process_qwen_block(b):
-        """HV-33：喂一块给 qwen3 → 句子槽状态机 feed（真实块时钟）→ 发 provisional / stable_final。"""
-        nonlocal prev_text, last_full, epoch_audio_samples, replay_candidate
-        block_start_ms = _epoch_audio_ms()
-        epoch_audio_samples += int(len(b))
+    def process_qwen_block(b, audio_ms=None, block_start_ms=None, voiced_ms=None, speech_probability=None,
+                           confirming=False):
+        """HV-34：喂一块给 qwen3 → 结构化解码更新 → 句子槽状态机（新解码才确认稳定 + 声学证据）。
+        confirming=True：静音端点补一次确认解码——不更新声学概率（避免把尾部静音的 0 概率写进槽），
+        只让同文跨第二个 decode_id 稳定，满足 P0-3「任何 final 至少两次解码确认」不变量。"""
+        nonlocal prev_text, last_full, last_stable_text, epoch_voiced_ms, replay_candidate, last_decode_id
+        now_ms = _epoch_audio_ms() if audio_ms is None else int(audio_ms)
+        if block_start_ms is None:
+            block_start_ms = max(0, now_ms - int(round(len(b) / 16.0)))
         d0 = time.monotonic()
-        full = backend.feed(b) or ""
-        last_full = full
+        upd = backend.feed(b)
+        if isinstance(upd, dict):
+            raw_text = upd.get("raw_text") or ""
+            stable_text = upd.get("stable_text")
+            decode_id = int(upd.get("decode_id", 0) or 0)
+            is_new_decode = bool(upd.get("is_new_decode", True))
+        else:
+            raw_text = upd or ""
+            stable_text = None
+            decode_id = None
+            is_new_decode = True
+        last_full = raw_text
+        if stable_text is not None:
+            last_stable_text = stable_text
+        if decode_id is not None and is_new_decode:
+            last_decode_id = decode_id
         # HV-32 B-4：静音 reset 后若新 epoch 几乎没有新音频推进却回填上一 epoch 旧全文 → 回放候选。
         replay_candidate = is_replay_candidate_full(
-            stream_epoch, prev_epoch_full, full, _epoch_audio_ms())
+            stream_epoch, prev_epoch_full, raw_text, now_ms)
         dt = (time.monotonic() - d0) * 1000.0
-        finals, prov = cutter.feed(full, audio_ms=_epoch_audio_ms(),
+        vms = epoch_voiced_ms if voiced_ms is None else int(voiced_ms)
+        if confirming:
+            sprob = None
+        elif epoch_voiced_ms > 0:
+            # 用 epoch 内有声块的最小语音概率，而非触发本次解码的当前块概率：
+            # 解码常由尾部静音块触发（当前块 prob=0），不能因此把有效语音槽判成噪声。
+            sprob = min(float(epoch_min_probability[0]), 1.0)
+        else:
+            sprob = 0.0 if speech_probability is None else float(speech_probability)
+        finals, prov = cutter.feed(raw_text, audio_ms=now_ms,
                                    block_start_ms=block_start_ms,
-                                   replay_candidate=replay_candidate)
+                                   replay_candidate=replay_candidate,
+                                   decode_id=decode_id,
+                                   is_new_decode=is_new_decode,
+                                   stable_text=stable_text,
+                                   voiced_ms=vms,
+                                   speech_probability=sprob)
         had_output = bool(finals or prov)
         for ev in finals:
             _send_event(ev, dt)
@@ -665,7 +842,88 @@ def main():
             _send_event(prov, dt)
         if wd is not None:
             # 句子槽状态机：看门狗只保留纯观测，不再做旧式 reconcile/重同步输出
-            wd.observe(full, had_output)
+            wd.observe(raw_text, had_output)
+
+    def flush_qwen_endpoint():
+        """静音端点用 finish_streaming 把 streaming 的滞后 stable_text 提升为整句并喂入断句器。
+        真实 Qwen3 流式 stable_text 只稳定到前缀（尾词要更多右侧上下文），静音时不会自己前进；
+        这里做一次收尾解码（不额外请求模型，只是 flush pending tail）并让断句器同文确认 ≥2 次后
+        仍走统一 _can_finalize（stable_ok + 同文确认 + 声学证据）。每个静音段只做一次。"""
+        nonlocal last_full, last_stable_text, last_decode_id
+        if args.backend != "qwen3" or not cutter.slots or endpoint_flushed[0]:
+            return
+        try:
+            # R2-4：收尾前补 0.4s 右上下文静音再解码，避免 Qwen3 流式尾词（如 kidding m）截断定稿。
+            try:
+                upd = backend.feed(__import__("numpy").zeros(6400, dtype=__import__("numpy").float32))
+                if isinstance(upd, dict) and upd.get("raw_text"):
+                    last_full = (upd.get("raw_text") or "").strip()
+            except Exception:  # noqa: BLE001
+                pass
+            upd = backend.finish()
+        except Exception as e:  # noqa: BLE001
+            emit({"type": "log", "message": "cutter: endpoint finish 异常：%s" % e})
+            endpoint_flushed[0] = True
+            return
+        full = (upd.get("raw_text") or "").strip() if isinstance(upd, dict) else str(upd or "").strip()
+        stable = (upd.get("stable_text") or full) if isinstance(upd, dict) else full
+        did = int(upd.get("decode_id", 0) or 0) if isinstance(upd, dict) else int(last_decode_id + 1)
+        endpoint_flushed[0] = True
+        if not full:
+            return
+        last_full = full
+        last_stable_text = stable
+        if did > last_decode_id:
+            last_decode_id = did
+        now_ms = _epoch_audio_ms()
+        try:
+            finals, prov = cutter.feed(full, audio_ms=now_ms,
+                                       block_start_ms=max(0, now_ms - int(round(len(full) / 16.0))),
+                                       replay_candidate=replay_candidate,
+                                       decode_id=did or (last_decode_id + 1),
+                                       is_new_decode=True, stable_text=stable,
+                                       voiced_ms=epoch_voiced_ms, speech_probability=None)
+            for ev in finals:
+                _send_event(ev, 0.0)
+        except Exception as e:  # noqa: BLE001
+            emit({"type": "log", "message": "cutter: endpoint feed 异常：%s" % e})
+        if args.debug_levels:
+            slinfo = [(getattr(sl, "text", "")[:30], getattr(sl, "stable_ok", None), getattr(sl, "stable_confirm_count", None),
+                       getattr(sl, "stable_since_decode", None), getattr(sl, "text_first_decode", None),
+                       getattr(sl, "same_text_count", None), getattr(sl, "complete", None),
+                       getattr(sl, "voiced_ms", None), getattr(sl, "speech_probability", None)) for sl in cutter.slots]
+            emit({"type": "log", "message": "endpoint-finish: full=%r stable=%r did=%d decidx=%s slots=%r" % (
+                full[:80], stable[:80], did, getattr(cutter, "decode_index", None), slinfo)})
+
+    def confirm_pending_on_silence():
+        """静音端点补一次确认解码（P0-3）：短句/停顿前往往只有 1 次 decode，直接 on_silence 会因
+        stable_confirm_count<2 无法定稿并在 2.5s reset 时丢句。这里只喂静音块推动一次新解码，
+        不改声学证据；若新解码已由 cutter 定稿则不再重复。"""
+        nonlocal force_feed_blocks
+        if args.backend != "qwen3" or not cutter.slots:
+            return
+        # 只在槽仍缺第二次确认时才补（已 2 次确认的直接交给 on_silence）
+        need = any(getattr(sl, "stable_confirm_count", 0) < 2 or getattr(sl, "stable_since_decode", -1) < 0
+                   for sl in cutter.slots)
+        if not need:
+            return
+        before = last_decode_id
+        block_ms = int(round(BLOCK / 16.0))
+        now_ms = _epoch_audio_ms()
+        start_ms = max(0, now_ms - block_ms)
+        silence = np.zeros(BLOCK, dtype=np.float32)
+        # 端点补确认最多 2 块（1 次新解码通常即推进 decode_id；原 5 块在静音端点会造成 ~1.5s 同步阻塞）。
+        max_blocks = 2
+        for k in range(max_blocks):
+            if not cutter.slots:
+                break
+            process_qwen_block(silence, audio_ms=now_ms, block_start_ms=start_ms,
+                               voiced_ms=epoch_voiced_ms, speech_probability=None, confirming=True)
+            if args.debug_levels:
+                emit({"type": "log", "message": "confirm-silence: block=%d before=%d now=%d slots=%d full=%r stable=%r" % (
+                    k + 1, before, last_decode_id, len(cutter.slots), (last_full or "")[:80], (last_stable_text or "")[:80])})
+            if last_decode_id > before:
+                break
 
     def handle_app_resync():
         """App 级看门狗（LocalASR SIGUSR1）：句子槽状态机不做文本重同步；仅绕过静音门控强制喂块。"""
@@ -685,9 +943,52 @@ def main():
         if wd is not None:
             wd.reset_streak(clear_failures=True)
 
-    need = BLOCK * 4
+    need = BLOCK_BYTES
     raw = b""
     fd = sys.stdin.fileno()
+    # 根因修复：stdin 读取与解码解耦。独立读线程持续吞吐 16k float32 块，避免主循环在端点
+    # confirm/flush 同步解码时阻塞管道写端（LocalASR writerQueue 背压→实时音频堆积）。
+    # 根因修复（RC-5）：输入缓冲必须有硬上限（50 块 ≈ 10s）；原 2048 块 ≈ 409.6s
+    # 在解码/端点慢时会让延迟和内存无限堆积。满时丢最旧块并计数在主循环限频告警，优先保最新语音。
+    audio_q = queue.Queue(maxsize=50)
+    reader_done = object()
+    audio_dropped = [0]
+
+    def _enqueue_audio(item):
+        if args.batch_input:
+            # 批量/离线输入必须完整保留：队列满时阻塞反压（写端受管道背压），不丢任何音频块。
+            audio_q.put(item)
+            return
+        while True:
+            try:
+                audio_q.put_nowait(item)
+                return
+            except queue.Full:
+                try:
+                    audio_q.get_nowait()
+                    audio_dropped[0] += 1
+                except queue.Empty:
+                    pass
+
+    def _stdin_reader():
+        pending = b""
+        try:
+            while True:
+                try:
+                    part = os.read(fd, max(1, need - len(pending)))
+                except OSError:
+                    break
+                if not part:
+                    break
+                pending += part
+                while len(pending) >= need:
+                    _enqueue_audio(pending[:need])
+                    pending = pending[need:]
+        finally:
+            _enqueue_audio(reader_done)
+
+    threading.Thread(target=_stdin_reader, daemon=True, name="asr-stdin-reader").start()
+    last_qlog_t = time.monotonic()
     while True:
         if resync_requested[0]:
             resync_requested[0] = False
@@ -695,17 +996,37 @@ def main():
                 handle_app_resync()
             except Exception as e:  # noqa: BLE001
                 emit({"type": "log", "message": "cutter: App resync 处理异常：%s" % e})
+        if args.backend == "qwen3" and args.debug_levels and time.monotonic() - last_qlog_t >= 1.0:
+            last_qlog_t = time.monotonic()
+            qs = audio_q.qsize()
+            if qs >= 5 or audio_dropped[0] > 0:
+                emit({"type": "log", "message": "queue: 音频积压 %.1fs（%d 块），已丢最旧 %d 块" % (
+                    qs * BLOCK_SEC, qs, audio_dropped[0])})
+                if audio_dropped[0] > 0:
+                    audio_dropped[0] = 0
         if len(raw) >= need:
             chunk_bytes, raw = raw[:need], raw[need:]
             block = np.frombuffer(chunk_bytes, dtype="<f4").astype(np.float32)
             total += block.size
-            if args.backend != "qwen3":
-                epoch_audio_samples += int(block.size)
+            # HV-34 RC-2：独立单调采集时钟：每一块（包括被门控跳过/静音块）都推进 epoch 音频时间。
+            epoch_audio_samples += int(block.size)
             try:
                 d0 = time.monotonic()
                 if args.backend == "qwen3":
+                    block_end_ms = _epoch_audio_ms()
+                    block_start_ms = max(0, block_end_ms - int(round(len(block) / 16.0)))
                     dbfs = block_dbfs(block)
-                    is_voice = vdet.observe(dbfs)
+                    if silero is not None:
+                        is_voice, speech_prob = silero.accept(block, dbfs)
+                    else:
+                        is_voice = vdet.observe(dbfs)
+                        speech_prob = soft_speech_probability(is_voice, dbfs)
+                    last_probability[0] = float(speech_prob)
+                    if is_voice:
+                        epoch_voiced_ms += int(round(len(block) / 16.0))
+                        if speech_prob > 0:
+                            epoch_min_probability[0] = min(epoch_min_probability[0], float(speech_prob))
+                        endpoint_flushed[0] = False
                     action = qgate.step(is_voice)
                     if force_feed_blocks > 0:
                         force_feed_blocks -= 1
@@ -717,28 +1038,34 @@ def main():
                     if args.debug_levels and (total / 16000.0 - debug_last_t) >= 1.0:
                         debug_last_t = total / 16000.0
                         emit({"type": "log",
-                              "message": "level: %.1f dBFS voice=%d action=%s silence=%.1fs" % (
-                                  dbfs, 1 if is_voice else 0, action, qgate.silence)})
+                              "message": "level: %.1f dBFS voice=%d prob=%.2f action=%s silence=%.1fs" % (
+                                  dbfs, 1 if is_voice else 0, speech_prob, action, qgate.silence)})
                     if action == SilenceGate.SKIP:
-                        preroll.append((block, dbfs))
-                        # HV-33 B-2：真实静音端点达到阈值 → 句子槽状态机以 silence 定稿（不用 App 墙钟/译文标点）
+                        preroll.append((block, dbfs, is_voice, block_start_ms, block_end_ms, speech_prob))
+                        # HV-33/34：真实静音端点达到阈值 → 句子槽状态机以 silence 定稿（声学证据不足的碎片丢弃）
                         if cutter is not None and cutter.slots and qgate.silence * 1000.0 >= cutter.endpoint_silence_ms:
+                            confirm_pending_on_silence()
+                            flush_qwen_endpoint()
                             evs = cutter.on_silence(int(qgate.silence * 1000.0), _epoch_audio_ms(),
                                                     replay_candidate=replay_candidate)
                             for ev in evs:
                                 _send_event(ev, 0.0)
+                            # 根因修复：短停顿定稿后保留流式上下文，只有 SilenceGate.RESET（2.5s 长静音）
+                            # 才重建上下文；避免每个句末重置解码器带来的冷启动误差与额外开销。
                         if wd is not None:
                             wd.reset_streak()
                         continue
                     if action == SilenceGate.RESET:
                         # reset 前先让未定稿槽以 silence 定稿，保证文本不丢；再重置模型上下文
                         if cutter is not None and cutter.slots:
+                            confirm_pending_on_silence()
+                            flush_qwen_endpoint()
                             evs = cutter.on_silence(max(cutter.endpoint_silence_ms, int(qgate.silence * 1000.0)),
                                                     _epoch_audio_ms(), replay_candidate=replay_candidate)
                             for ev in evs:
                                 _send_event(ev, 0.0)
                         preroll.clear()
-                        preroll.append((block, dbfs))
+                        preroll.append((block, dbfs, is_voice, block_start_ms, block_end_ms, speech_prob))
                         emit({"type": "log",
                               "message": "silence: 连续静音 %.1fs，重置 Qwen3 流式上下文" % qgate.silence})
                         _reset_stream_context()
@@ -746,17 +1073,15 @@ def main():
                             wd.reset_streak(clear_failures=True)
                         continue
                     if action == SilenceGate.RESUME:
-                        # 把预存的最近 1.0s + 当前有声块一起喂给新窗口，避免切掉字头。
-                        # 纯数字静音块（远低于人声兜底）不喂：否则 1s 纯静音会让模型先幻觉出 "I./Okay."。
-                        keep = [b for b, db in list(preroll) + [(block, dbfs)]
-                                if db > args.silence_dbfs - 5.0]
+                        # 0.3s 门限前的 0.2s 尾音已通过 FEED 喂过；恢复时只喂当前语音块，不把整段静音喂回模型。
                         preroll.clear()
                         if wd is not None:
                             wd.reset_streak()
-                        for b in (keep or [block]):
-                            process_qwen_block(b)
+                        process_qwen_block(block, audio_ms=block_end_ms, block_start_ms=block_start_ms,
+                                           voiced_ms=epoch_voiced_ms, speech_probability=speech_prob)
                         continue
-                    process_qwen_block(block)
+                    process_qwen_block(block, audio_ms=block_end_ms, block_start_ms=block_start_ms,
+                                       voiced_ms=epoch_voiced_ms, speech_probability=speech_prob)
                 elif args.backend == "sensevoice":
                     if args.debug_levels and (total / 16000.0 - debug_last_t) >= 1.0:
                         debug_last_t = total / 16000.0
@@ -775,30 +1100,38 @@ def main():
                 emit({"type": "error", "message": f"feed failed: {e}"})
                 return 1
             continue
-        # 不足 4 块：用 select 带 0.2s 超时读 stdin，保证 SIGUSR1 能被及时处理。
+        # 不足 1 块：从读线程队列取块（0.2s 超时保证 SIGUSR1 及时处理）。
         try:
-            r, _, _ = select.select([fd], [], [], 0.2)
-        except (OSError, ValueError):
-            r = [fd]
-        if not r:
+            item = audio_q.get(timeout=0.2)
+        except queue.Empty:
             continue
-        try:
-            part = os.read(fd, max(1, need - len(raw)))
-        except OSError:
+        if item is reader_done:
             break
-        if not part:
-            break
-        raw += part
+        raw += item
 
     # EOF：收尾
     try:
         if args.backend == "qwen3":
             t0 = time.monotonic()
-            full = backend.finish() or ""
+            upd = backend.finish()
+            if isinstance(upd, dict):
+                full = upd.get("raw_text") or ""
+                stable_text = upd.get("stable_text")
+                decode_id = int(upd.get("decode_id", 0) or 0)
+            else:
+                full = upd or ""
+                stable_text = None
+                decode_id = None
+            last_stable_text = stable_text or full
             dt = (time.monotonic() - t0) * 1000.0
-            # HV-33：EOF 由句子槽状态机统一把剩余槽以 eof 定稿，不拆句截尾、不丢文本
+            # HV-33/34：EOF 由句子槽状态机统一把剩余槽以 eof 定稿，不拆句截尾、不丢文本；
+            # 有解码证据时仍要求有效语音时长（无语音的纯静音/幻觉片段会被丢弃）。
             evs = cutter.finish(full=full, audio_ms=_epoch_audio_ms(),
-                                replay_candidate=replay_candidate)
+                                replay_candidate=replay_candidate,
+                                decode_id=decode_id, is_new_decode=True,
+                                stable_text=stable_text,
+                                voiced_ms=epoch_voiced_ms,
+                                speech_probability=last_probability[0])
             for ev in evs:
                 _send_event(ev, dt)
         elif args.backend == "sensevoice":

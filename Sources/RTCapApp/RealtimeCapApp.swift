@@ -16,10 +16,10 @@ struct RealtimeCapApp: App {
 
     var body: some Scene {
         Window("实时翻译", id: "live") {
-            AppWindowView(model: model)
-                .frame(minWidth: 760, minHeight: 570)
+            WorkbenchRootView(model: model)
+                .frame(minWidth: 1040, minHeight: 600)
         }
-        .defaultSize(width: 960, height: 720)
+        .defaultSize(width: 1080, height: 720)
         .defaultLaunchBehavior(.presented)
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -68,18 +68,19 @@ struct RealtimeCapApp: App {
         .defaultSize(width: 680, height: 720)
         .defaultLaunchBehavior(.suppressed)
 
-        MenuBarExtra("实时翻译", systemImage: "captions.bubble") {
-            Button(model.isRunning ? "停止翻译" : "开始翻译") {
-                model.isRunning ? model.stop(reason: "菜单栏图标") : model.start()
-            }
-            Divider()
-            Toggle("字幕浮层", isOn: $model.overlayOn)
-            Button("预览字幕样式") { model.previewOverlay() }
-            SpeechToggle(speech: model.speech)
-            Divider()
-            SettingsMenuButton()
-            Divider()
-            Button("退出") { NSApplication.shared.terminate(nil) }
+        // 首次启动页：仅首次启动且没有任何可用模型时由工作台自动 openWindow；已有模型不弹。
+        Window("开始使用", id: "onboarding") {
+            OnboardingView(model: model)
         }
+        .defaultSize(width: 760, height: 600)
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+
+        MenuBarExtra {
+            MenuBarPanelView(model: model)
+        } label: {
+            Label("实时翻译", systemImage: model.menuBarStatusSymbol)
+        }
+        .menuBarExtraStyle(.window)
     }
 }

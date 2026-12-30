@@ -1,0 +1,216 @@
+[11:20:58] remote: probe failed 在线翻译需先确认：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）
+[11:20:58] fallback: 兜底机翻通道未就绪（继续用 Transformer；触发兜底时译文会失败并报错）
+[11:20:58] mt: probe ok qwen3.5-0.8b 621ms
+[11:20:58] asr: prepare begin plan=transformer/qwen3-asr-0.6b locale=en-US
+[11:20:59] asr: 本地识别就绪 Qwen3-ASR 0.6B 加载 489ms
+[11:20:59] feedwav: 开始喂 /tmp/rtcap-stage1-verify/stage1_audio.wav [44100.0Hz 1ch → 48k 2ch 交错]
+[11:20:59] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[11:21:01] 渐进: 应用预览译文(7 字, 行 17 字)
+[11:21:01] 渐进: 同句 revision 更新,保留已有译文
+[11:21:01] translate: 取消被取代作业 #1 rev=1 < 2
+[11:21:02] 渐进: 应用预览译文(10 字, 行 20 字)
+[11:21:02] 渐进: 同句 revision 更新,保留已有译文
+[11:21:02] translate: 取消被取代作业 #1 rev=2 < 3
+[11:21:02] 渐进: 应用预览译文(14 字, 行 43 字)
+[11:21:03] 渐进: 同句 revision 更新,保留已有译文
+[11:21:03] translate: 取消被取代作业 #1 rev=3 < 4
+[11:21:04] 渐进: 应用预览译文(21 字, 行 49 字)
+[11:21:04] sentence-final: key=epoch0#seq1 rev=3 audio=[800,4200] boundary=punctuation_stable
+[11:21:04] queue: 入队 #1 len=49 pending=1
+[11:21:04] queue: #1 译文就绪 pending=1 state=verified degraded=0
+[11:21:04] lat: #1 定稿→上屏 34ms translated=1 pending=0 degraded=0
+[11:21:04] cue: 提交 src=[I can't ] raw=[我实在不敢相信你] dst=[我实在不敢相信你] suppressed=false prov=false
+[11:21:04] cue: I can't believe you forgot o => 我实在不敢相信你竟然又忘了我们的纪念日了。 | asr=829ms mt=992ms
+[11:21:04] history-mark: #1 原文=[I can't believe you forg] 来源=- 行=- 指纹=2467f111810b keySeq=1
+[11:21:04] cue: 历史行 #0 final=1 draft=0 mark=1
+[11:21:04] speech=: 定稿补念 21 字(整句 21,已念 0)
+[11:21:04] hold: 停留 4.22s mode=auto chars=21
+[11:21:04] 补翻: 993ms 49 字 → 21 字 state=verified status=translated
+[11:21:04] llm: llama-server 已拉起 port=8090 pid=22592 model=qwen3.5-4b-official
+[11:21:05] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[11:21:06] hold: 顶上去 prev=我实在不敢相信你竟然又忘了我们的纪念日了
+[11:21:07] 渐进: 应用预览译文(8 字, 行 19 字)
+[11:21:09] sentence-final: key=epoch1#seq2 rev=1 audio=[800,2100] boundary=punctuation_stable
+[11:21:09] queue: 入队 #2 len=19 pending=1
+[11:21:09] translate: 取消被取代作业 #2 rev=1 < 2
+[11:21:09] sentence-final: key=epoch1#seq3 rev=0 audio=[2100,3400] boundary=punctuation_stable
+[11:21:09] cue: 提交 src=[We were ] raw=[我们当时在车上。] dst=[我们当时在车上。] suppressed=false prov=true
+[11:21:09] cue: We were on a break. => 我们当时在车上。 | asr=2117ms mt=476ms
+[11:21:09] cue: 历史行 #1 final=0 draft=1 mark=-
+[11:21:09] hold: 顶上去 prev=我们当时在车上。
+[11:21:09] queue: 入队 #3 len=9 pending=2
+[11:21:10] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[11:21:11] queue: #2 队列等译文超时,先走兜底机翻(最多等 800ms)
+[11:21:11] queue: #2 兜底机翻上屏 312ms(等 Transformer 译文超时后,不再闪原文)
+[11:21:11] lat: #2 定稿→上屏 1920ms translated=1 pending=1 degraded=0
+[11:21:11] cue: 提交 src=[We were ] raw=[我们当时在休息。] dst=[我们当时在休息。] suppressed=false prov=false
+[11:21:11] cue: We were on a break. => 我们当时在休息。 | asr=838ms mt=476ms
+[11:21:11] history-mark: #2 原文=[We were on a break.] 来源=- 行=1 指纹=3ab5ab7d1a01 keySeq=2
+[11:21:11] cue: 历史行 #1 原位更新 final=1 draft=0 mark=2
+[11:21:11] speech=: 定稿补念 8 字(整句 8,已念 0)
+[11:21:11] hold: 停留 2.60s mode=auto chars=8
+[11:21:11] procverify: Transformer 复核 · 跳过 #3（句子已离开屏幕/历史或复核已过期 → 不发送）
+[11:21:11] queue: #3 译文就绪 pending=1 state=verified degraded=0
+[11:21:11] hold: 顶上去 prev=我们当时在休息。
+[11:21:11] lat: #3 定稿→上屏 1954ms translated=1 pending=0 degraded=0
+[11:21:11] cue: 提交 src=[Remember] raw=[记住。] dst=[记住。] suppressed=false prov=false
+[11:21:11] cue: Remember. => 记住。 | asr=838ms mt=476ms
+[11:21:11] history-mark: #3 原文=[Remember.] 来源=- 行=- 指纹=35379d9c009e keySeq=3
+[11:21:11] cue: 历史行 #2 final=1 draft=0 mark=3
+[11:21:11] speech=: 定稿补念 3 字(整句 3,已念 0)
+[11:21:11] hold: 停留 2.20s mode=auto chars=3
+[11:21:11] 补翻: 51ms 9 字 → 3 字 state=verified status=translated
+[11:21:11] cue: 按句号 #2 回填历史 → 我们当时在休息。
+[11:21:11] queue: #2 译文迟到,回填历史记录
+[11:21:11] 补翻: 41ms 19 字 → 8 字 state=verified status=translated
+[11:21:11] hold: 顶上去 prev=记住。
+[11:21:12] procverify: 双译一致性 · 存在分歧（双译相似度 0.43 < 0.55）→ 追加带对照译文的复核
+[11:21:12] 渐进: 应用预览译文(4 字, 行 17 字)
+[11:21:14] sentence-final: key=epoch2#seq4 rev=1 audio=[800,3000] boundary=punctuation_stable
+[11:21:14] queue: 入队 #4 len=17 pending=1
+[11:21:14] translate: 取消被取代作业 #4 rev=1 < 2
+[11:21:14] cue: 提交 src=[Morning ] raw=[早上好。] dst=[早上好。] suppressed=false prov=true
+[11:21:14] cue: Morning everyone. => 早上好。 | asr=754ms mt=954ms
+[11:21:14] cue: 历史行 #3 final=0 draft=1 mark=-
+[11:21:14] hold: 顶上去 prev=早上好。
+[11:21:15] queue: #4 译文就绪 pending=1 state=verified degraded=0
+[11:21:15] lat: #4 定稿→上屏 1024ms translated=1 pending=0 degraded=0
+[11:21:15] cue: 提交 src=[Morning ] raw=[早，各位。] dst=[早，各位。] suppressed=false prov=false
+[11:21:15] cue: Morning everyone. => 早，各位。 | asr=1178ms mt=954ms
+[11:21:15] history-mark: #4 原文=[Morning everyone.] 来源=- 行=3 指纹=7392ddc520c4 keySeq=4
+[11:21:15] cue: 历史行 #3 原位更新 final=1 draft=0 mark=4
+[11:21:15] speech=: 定稿补念 5 字(整句 5,已念 0)
+[11:21:15] hold: 停留 2.23s mode=auto chars=5
+[11:21:15] 补翻: 969ms 17 字 → 5 字 state=verified status=translated
+[11:21:15] translate: 预览译文先缓存(28 字)
+[11:21:17] sentence-final: key=epoch2#seq5 rev=3 audio=[3000,5000] boundary=punctuation_stable
+[11:21:17] hold: 顶上去 prev=早，各位。
+[11:21:17] queue: 入队 #6 len=41 pending=1
+[11:21:17] feedwav: 读完
+[11:21:17] procverify: Transformer 复核 · 通过 #1（7289ms）
+[11:21:18] queue: #6 队列等译文超时,先走兜底机翻(最多等 800ms)
+[11:21:18] queue: #6 译文就绪 pending=1 state=verified degraded=0
+[11:21:18] lat: #6 定稿→上屏 1626ms translated=1 pending=0 degraded=0
+[11:21:18] cue: 提交 src=[Let's re] raw=[我们要下季度预算] dst=[我们要下季度预算] suppressed=false prov=false
+[11:21:18] cue: Let's review the budget for  => 我们要下季度预算了。 | asr=1558ms mt=1587ms
+[11:21:18] history-mark: #5 原文=[Let's review the budget ] 来源=- 行=- 指纹=c514655532da keySeq=5
+[11:21:18] cue: 历史行 #4 final=1 draft=0 mark=5
+[11:21:18] speech=: 定稿补念 10 字(整句 10,已念 0)
+[11:21:18] hold: 停留 2.85s mode=auto chars=10
+[11:21:18] 补翻: 1588ms 41 字 → 10 字 state=verified status=translated
+[11:21:19] procverify: Transformer 复核 · 通过 #4（1938ms）
+[11:21:21] hold: 到期,清掉当前句
+[11:21:21] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（10→14 字）→ 已原位换字
+[11:21:21] procverify: Transformer 复核 · 已采纳修正 #6（10→14 字，2855ms）
+[11:21:25] stop: 停止采集(原因:主窗口按钮)
+[11:21:27] remote: probe failed 在线翻译需先确认：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）
+[11:21:27] fallback: 兜底机翻通道未就绪（继续用 Transformer；触发兜底时译文会失败并报错）
+[11:21:27] mt: probe ok qwen3.5-0.8b 0ms
+[11:21:27] asr: prepare begin plan=transformer/qwen3-asr-0.6b locale=en-US
+[11:21:28] asr: 本地识别就绪 Qwen3-ASR 0.6B 加载 488ms
+[11:21:28] feedwav: 开始喂 /tmp/rtcap-stage1-verify/stage1_audio.wav [44100.0Hz 1ch → 48k 2ch 交错]
+[11:21:28] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[11:21:30] 渐进: 应用预览译文(7 字, 行 17 字)
+[11:21:30] 渐进: 同句 revision 更新,保留已有译文
+[11:21:30] translate: 取消被取代作业 #7 rev=1 < 2
+[11:21:30] 渐进: 应用预览译文(10 字, 行 20 字)
+[11:21:30] 渐进: 同句 revision 更新,保留已有译文
+[11:21:30] translate: 取消被取代作业 #7 rev=2 < 3
+[11:21:30] 渐进: 应用预览译文(14 字, 行 43 字)
+[11:21:31] 渐进: 同句 revision 更新,保留已有译文
+[11:21:31] translate: 取消被取代作业 #7 rev=3 < 4
+[11:21:31] 渐进: 应用预览译文(21 字, 行 49 字)
+[11:21:33] sentence-final: key=epoch0#seq1 rev=3 audio=[800,4200] boundary=punctuation_stable
+[11:21:33] queue: 入队 #7 len=49 pending=1
+[11:21:34] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[11:21:34] queue: #7 译文就绪 pending=1 state=verified degraded=0
+[11:21:34] lat: #7 定稿→上屏 1171ms translated=1 pending=0 degraded=0
+[11:21:34] cue: 提交 src=[I can't ] raw=[我没想到又忘了我] dst=[我没想到又忘了我] suppressed=false prov=false
+[11:21:34] cue: I can't believe you forgot o => 我没想到又忘了我们的纪念日。 | asr=942ms mt=1125ms
+[11:21:34] history-mark: #6 原文=[I can't believe you forg] 来源=- 行=- 指纹=2467f111810b keySeq=1
+[11:21:34] cue: 历史行 #5 final=1 draft=0 mark=6
+[11:21:34] speech=: 定稿补念 14 字(整句 14,已念 0)
+[11:21:34] hold: 停留 3.35s mode=auto chars=14
+[11:21:34] 补翻: 1126ms 49 字 → 14 字 state=verified status=translated
+[11:21:35] hold: 顶上去 prev=我没想到又忘了我们的纪念日。
+[11:21:35] 渐进: 应用预览译文(8 字, 行 13 字)
+[11:21:36] 渐进: 同句 revision 更新,保留已有译文
+[11:21:36] translate: 取消被取代作业 #8 rev=1 < 2
+[11:21:36] 渐进: 应用预览译文(7 字, 行 19 字)
+[11:21:38] sentence-final: key=epoch1#seq2 rev=1 audio=[800,2100] boundary=punctuation_stable
+[11:21:38] queue: 入队 #8 len=19 pending=1
+[11:21:38] sentence-final: key=epoch1#seq3 rev=0 audio=[2100,3400] boundary=punctuation_stable
+[11:21:38] cue: 提交 src=[We were ] raw=[我们刚休息过。] dst=[我们刚休息过。] suppressed=false prov=true
+[11:21:38] cue: We were on a break. => 我们刚休息过。 | asr=2124ms mt=498ms
+[11:21:38] cue: 历史行 #6 final=0 draft=1 mark=-
+[11:21:38] hold: 顶上去 prev=我们刚休息过。
+[11:21:38] queue: 入队 #9 len=9 pending=2
+[11:21:38] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（14→17 字）→ 已原位换字
+[11:21:38] procverify: Transformer 复核 · 已采纳修正 #7（14→17 字，3851ms）
+[11:21:39] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[11:21:39] queue: #8 译文就绪 pending=2 state=verified degraded=0
+[11:21:39] lat: #8 定稿→上屏 1125ms translated=1 pending=1 degraded=0
+[11:21:39] cue: 提交 src=[We were ] raw=[我们休息了。] dst=[我们休息了。] suppressed=false prov=false
+[11:21:39] cue: We were on a break. => 我们休息了。 | asr=856ms mt=498ms
+[11:21:39] history-mark: #7 原文=[We were on a break.] 来源=- 行=6 指纹=3ab5ab7d1a01 keySeq=2
+[11:21:39] cue: 历史行 #6 原位更新 final=1 draft=0 mark=7
+[11:21:39] speech=: 定稿补念 6 字(整句 6,已念 0)
+[11:21:39] hold: 停留 2.35s mode=auto chars=6
+[11:21:39] 补翻: 1057ms 19 字 → 6 字 state=verified status=translated
+[11:21:40] queue: #9 队列等译文超时,先走兜底机翻(最多等 800ms)
+[11:21:40] procverify: Transformer 复核 · 跳过 #9（句子已离开屏幕/历史或复核已过期 → 不发送）
+[11:21:40] queue: #9 译文就绪 pending=1 state=verified degraded=0
+[11:21:40] hold: 顶上去 prev=我们休息了。
+[11:21:40] lat: #9 定稿→上屏 1523ms translated=1 pending=0 degraded=0
+[11:21:40] cue: 提交 src=[Remember] raw=[记住。] dst=[记住。] suppressed=false prov=false
+[11:21:40] cue: Remember. => 记住。 | asr=856ms mt=498ms
+[11:21:40] history-mark: #8 原文=[Remember.] 来源=- 行=- 指纹=35379d9c009e keySeq=3
+[11:21:40] cue: 历史行 #7 final=1 draft=0 mark=8
+[11:21:40] speech=: 定稿补念 3 字(整句 3,已念 0)
+[11:21:40] hold: 停留 2.20s mode=auto chars=3
+[11:21:40] 补翻: 1483ms 9 字 → 3 字 state=verified status=translated
+[11:21:40] procverify: 双译一致性 · 存在分歧（双译相似度 0.50 < 0.55）→ 追加带对照译文的复核
+[11:21:40] hold: 顶上去 prev=记住。
+[11:21:40] 渐进: 应用预览译文(4 字, 行 8 字)
+[11:21:40] 渐进: 同句 revision 更新,保留已有译文
+[11:21:40] translate: 取消被取代作业 #10 rev=1 < 2
+[11:21:41] 渐进: 应用预览译文(5 字, 行 17 字)
+[11:21:42] procverify: Transformer 复核 · 通过 #8（3132ms）
+[11:21:42] sentence-final: key=epoch2#seq4 rev=1 audio=[800,3000] boundary=punctuation_stable
+[11:21:42] queue: 入队 #10 len=17 pending=1
+[11:21:42] cue: 提交 src=[Morning ] raw=[早啊大家。] dst=[早啊大家。] suppressed=false prov=true
+[11:21:42] cue: Morning everyone. => 早啊大家。 | asr=556ms mt=858ms
+[11:21:42] cue: 历史行 #8 final=0 draft=1 mark=-
+[11:21:42] hold: 顶上去 prev=早啊大家。
+[11:21:42] 渐进: 应用预览译文(10 字, 行 28 字)
+[11:21:43] 渐进: 同句 revision 更新,保留已有译文
+[11:21:43] translate: 取消被取代作业 #11 rev=1 < 2
+[11:21:43] queue: #10 译文就绪 pending=1 state=verified degraded=0
+[11:21:43] lat: #10 定稿→上屏 858ms translated=1 pending=0 degraded=0
+[11:21:43] cue: 提交 src=[Morning ] raw=[早，各位。] dst=[早，各位。] suppressed=false prov=false
+[11:21:43] cue: Morning everyone. => 早，各位。 | asr=871ms mt=8ms
+[11:21:43] history-mark: #9 原文=[Morning everyone.] 来源=- 行=8 指纹=7392ddc520c4 keySeq=4
+[11:21:43] cue: 历史行 #8 原位更新 final=1 draft=0 mark=9
+[11:21:43] speech=: 定稿补念 5 字(整句 5,已念 0)
+[11:21:43] hold: 停留 2.23s mode=auto chars=5
+[11:21:43] 补翻: 836ms 17 字 → 5 字 state=verified status=translated
+[11:21:44] translate: 预览译文先缓存(41 字)
+[11:21:45] sentence-final: key=epoch2#seq5 rev=3 audio=[3000,5000] boundary=punctuation_stable
+[11:21:45] hold: 顶上去 prev=早，各位。
+[11:21:45] queue: 入队 #12 len=41 pending=1
+[11:21:45] feedwav: 读完
+[11:21:46] queue: #12 译文就绪 pending=1 state=verified degraded=0
+[11:21:46] lat: #12 定稿→上屏 1066ms translated=1 pending=0 degraded=0
+[11:21:46] cue: 提交 src=[Let's re] raw=[我们要下季度预算] dst=[我们要下季度预算] suppressed=false prov=false
+[11:21:46] cue: Let's review the budget for  => 我们要下季度预算。 | asr=1294ms mt=1045ms
+[11:21:46] history-mark: #10 原文=[Let's review the budget ] 来源=- 行=- 指纹=c514655532da keySeq=5
+[11:21:46] cue: 历史行 #9 final=1 draft=0 mark=10
+[11:21:46] speech=: 定稿补念 9 字(整句 9,已念 0)
+[11:21:46] hold: 停留 2.73s mode=auto chars=9
+[11:21:46] 补翻: 1045ms 41 字 → 9 字 state=verified status=translated
+[11:21:47] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（6→8 字）→ 已原位换字
+[11:21:47] procverify: Transformer 复核 · 已采纳修正 #8（6→8 字，4368ms）
+[11:21:49] hold: 到期,清掉当前句
+[11:21:49] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（9→14 字）→ 已原位换字
+[11:21:49] procverify: Transformer 复核 · 已采纳修正 #12（9→14 字，2273ms）
+[11:21:51] stop: 停止采集(原因:主窗口按钮)

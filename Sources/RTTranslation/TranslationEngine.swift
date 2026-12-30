@@ -94,6 +94,11 @@ public final class TranslationEngine: ObservableObject {
         }
     }
 
+    /// 当前翻译路由身份（运行模式 + 翻译模型 + 目标语言），作业/缓存按其隔离。
+    public var translationIdentity: String {
+        "\(runMode.rawValue)|\(mtModel.rawValue)|\(targetLocale)"
+    }
+
     public var mtPhase: AutoFallbackSwitch.Phase { mtSwitch.phase }
 
     private var remote: RemoteTranslator?
@@ -287,6 +292,36 @@ public final class TranslationEngine: ObservableObject {
         }
     }
 
+    /// 结构化翻译入口：上下文/优先级/token 预算随请求下发；旧 `translate(_:)` 保持不变。
+    public func translate(_ request: TranslationRequest) async throws -> (String, Double) {
+        switch runMode {
+        case .fallbackOnly:
+            lastTried = "machine"; lastRoute = "machine"
+            return try await translateMachine(request.text)
+        case .transformer:
+            lastTried = "transformer"; lastRoute = "transformer"
+            let r = try await translateTransformer(request, timeout: nil)
+            transformerLatencyMs = r.1 * 1000
+            return r
+        case .autoFallback:
+            if mtSwitch.phase == .fallback {
+                lastTried = "machine"; lastRoute = "machine"
+                return try await translateMachine(request.text)
+            }
+            lastTried = "transformer"
+            do {
+                let r = try await translateTransformer(request, timeout: policy.thresholdMs / 1000)
+                transformerLatencyMs = r.1 * 1000
+                lastRoute = "transformer"
+                refreshRouteText()
+                return r
+            } catch {
+                lastRoute = "machine"; refreshRouteText()
+                return try await translateMachine(request.text)
+            }
+        }
+    }
+
     /// 强制走端上通道(用于在线返回原文时的兜底)。
     public func translateOffline(_ text: String) async throws -> (String, Double) {
         guard session != nil else { throw EngineError.noSession }
@@ -337,6 +372,7 @@ public final class TranslationEngine: ObservableObject {
             llm = LocalLLMTranslator(model: model)
             llm.onTranslationStart = onTranslationStartHook
             llm.reviewChoiceProvider = oldProvider
+            applyStoredReviewPreference(to: llm)
             transformerWarmedUp = false
         }
         llm.targetLocale = targetLocale
@@ -361,6 +397,7 @@ public final class TranslationEngine: ObservableObject {
         llm = LocalLLMTranslator(model: m)
         llm.onTranslationStart = onTranslationStartHook
         llm.reviewChoiceProvider = oldProvider
+        applyStoredReviewPreference(to: llm)
         transformerWarmedUp = false
         llm.targetLocale = targetLocale
         trace("model: select_translate_model -> \(m.rawValue)")
@@ -393,13 +430,16 @@ public final class TranslationEngine: ObservableObject {
             transformerWarmedUp = true
             return r
         case .transformer:
-            let r = try? await translateTransformer("ok", timeout: nil)
+            if let (out, ms) = try? await llm.warmUp() {
+                transformerWarmedUp = true
+                return (out, ms / 1000)
+            }
             transformerWarmedUp = true
-            return r
+            return nil
         case .autoFallback:
             let llm = self.llm
             Task { @MainActor [weak self] in
-                if let (_, ms) = try? await llm.translate("ok") {
+                if let (_, ms) = try? await llm.warmUp() {
                     Self.writeLog(String(format: "engine: Transformer 预热 %.0fms", ms))
                 } else {
                     Self.writeLog("engine: Transformer 预热失败")
@@ -478,14 +518,48 @@ public final class TranslationEngine: ObservableObject {
         llm.onTranslationStart = h
     }
 
-    /// 复核用：优先调独立 4B 复核模型（没有 4B 文件时退回当前翻译模型 / 同一目标语言）。
-    /// 不走翻译缓存 / 单飞 / 并发闸门，不计延迟与 auto_fallback 统计。
-    public func reviewTranslation(source: String, translation: String) async throws -> (raw: String, ms: Double) {
-        try await llm.review(source: source, translation: translation)
+    /// 极短句双译一致性的第二译文（直译提示）：仅 Transformer 通道生效；失败/非通道返回 nil，不影响主译文。
+    public func translateSecondary(_ text: String) async throws -> (String, Double)? {
+        guard transformerRouteActive, LocalLLMTranslator.simulatedLatencyMs <= 0 else { return nil }
+        let out = try await llm.translateLiteral(text)
+        guard !out.0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return out
     }
 
+    /// 复核用：优先调独立 4B 复核模型（没有 4B 文件时退回当前翻译模型 / 同一目标语言）。
+    /// 不走翻译缓存 / 单飞 / 并发闸门，不计延迟与 auto_fallback 统计。
+    public func reviewTranslation(source: String, translation: String, context: String = "",
+                                  alternate: String = "") async throws -> (raw: String, ms: Double) {
+        try await llm.review(source: source, translation: translation, context: context, alternate: alternate)
+    }
+
+    private var storedReviewPreference: ReviewModelPreference?
+
+    private func applyStoredReviewPreference(to translator: LocalLLMTranslator) {
+        if let p = storedReviewPreference {
+            translator.reviewPreferenceProvider = { p }
+        }
+    }
+
+    /// 模型策略：设置 › 验证 的复核模型（官方/无审查独立选择）下发。
+    public func setReviewPreference(_ preference: ReviewModelPreference) {
+        storedReviewPreference = preference
+        llm.reviewPreferenceProvider = { [weak self] in self?.storedReviewPreference }
+    }
+
+    /// 当前复核实际解析到的模型（只读；不偷偷替换，缺失时 prefer 返回未安装但此处仍报告所选模型）。
+    public var activeReviewModel: TranslateTransformerModel { llm.reviewModel }
+
     /// 复核是否使用更大的 4B 模型（决定超时阈值：4B 给足时间）。
-    public var reviewerUsesBigModel: Bool { llm.reviewResolution.usesBigModel }
+    /// 低资源自动降为 0.8B 时仍按“大模型超时档”给预算：0.8B 服务可能需冷启动，不能被 1.5s 小模型超时掐死。
+    public var reviewerUsesBigModel: Bool {
+        let m = llm.reviewModel
+        let configured = llm.preferredReviewTarget().model
+        return m == .qwen3_4b || m == .qwen3_4b_official || configured == .qwen3_4b || configured == .qwen3_4b_official
+    }
+
+    /// 新策略下复核模型是否已安装（未安装时界面橙字提示、复核直接报错不静默替换）。
+    public var reviewTargetInstalled: Bool { llm.preferredReviewTarget().isInstalled }
 
     /// 设置 › 验证 › 复核模型选择变化时下发（LocalLLMTranslator 每次解析时读它）。
     public func setReviewModelChoice(_ choice: ProcessReviewModelChoice) {
@@ -536,6 +610,18 @@ public final class TranslationEngine: ObservableObject {
             return (out, Date().timeIntervalSince(t0))
         }
         let (out, ms) = try await llm.translate(text)
+        return (out, ms / 1000)
+    }
+
+    /// 结构化请求的 Transformer 路径（上下文/预算/优先级）。
+    private func translateTransformer(_ request: TranslationRequest, timeout: Double?) async throws -> (String, Double) {
+        let llm = self.llm
+        let t0 = Date()
+        if let timeout {
+            let out = try await Self.withTimeout(seconds: timeout) { try await llm.translate(request).0 }
+            return (out, Date().timeIntervalSince(t0))
+        }
+        let (out, ms) = try await llm.translate(request)
         return (out, ms / 1000)
     }
 

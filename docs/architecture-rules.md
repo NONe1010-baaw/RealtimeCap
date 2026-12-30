@@ -1,7 +1,7 @@
 # 低耦合模块化开发规范（架构红线）
 
 > 2026-12-28 解耦与模块化改造（阶段 0–5）完成后生效。**任何改代码的人（含 AI 助手）在动第一行代码前必须先读本文件。**
-> 来源方案：`docs/项目日志.md` 第 15 条（原《项目解耦-模块化改造方案》）；实施报告：`docs/refactor-phase0-baseline.md` ～ `docs/refactor-phase5-report.md`。
+> 来源方案：`docs/项目日志.md` 第 15 条（原《项目解耦-模块化改造方案》）；实施报告：`docs/archive/工程历史记录.md` 第 05～10 条（原阶段 0–5 报告，已合并归档）。
 > 权威版本文件是本文件（`docs/architecture-rules.md`）；`docs/项目日志.md` 第 19 条保留了合并前的同内容副本。
 
 ---
@@ -12,7 +12,7 @@
 
 ---
 
-## 1. 模块总览（11 个 target，自上而下只允许向下依赖）
+## 1. 模块总览（12 个 target，自上而下只允许向下依赖）
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -37,16 +37,17 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 | `RTCore` | 系统能力底层适配：采集/识别/翻译/朗读、`Log`、`RuntimePaths` | `SystemAudioTap` `StreamTranscriber` `LanguageTranslator` `RemoteTranslator` `AudioProcesses` `SpeechOutput` `Log` `RuntimePaths` | 无（仅系统框架） |
 | `RTModel` | 共享纯值类型 + 端口协议 | `Cue` `PendingSentence` `RoutingConfig` `Ports` `SettingsEnums` `AudioClockStart` `VerifySnapshot` | 无（仅 Foundation） |
 | `RTASR` | 本地识别后端 | `LocalASR` `ASRSentenceFusion` `ASRStreamingPolicy` | `RTModel`, `RTCore` |
-| `RTTranslation` | 翻译引擎与本地 Transformer 客户端 | `TranslationEngine` `LocalLLMTranslator` | `RTModel`, `RTCore` |
+| `RTTranslation` | 翻译引擎与本地 Transformer 客户端 + 提示词资源加载 | `TranslationEngine` `LocalLLMTranslator` `PromptLibrary` `TranslationPerforming` | `RTModel`, `RTCore` |
 | `RTStyle` | 字幕样式值类型 + 持久化 + 浮层端口 | `SubtitleStyle` `OverlayRendering` | `RTModel` |
 | `RTVerify` | 过程验证 / Transformer 复核 / 验证中心 | `ProcessVerifier` `ProcessReviewer` `VerifyCenter` | `RTModel`, `RTASR`, `RTTranslation`, `RTCore` |
-| `RTPipeline` | 数据流每一段一个对象 + 编排 | `PipelineCoordinator` `SettingsStore` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService` `ProcessGateAdapter` `SubtitleLog` | `RTModel`, `RTASR`, `RTTranslation`, `RTVerify`, `RTStyle`, `RTCore` |
-| `RTUI` | 主窗 / 设置页 / 浮层 / 验证页视图 + `AppFacade` 协议 | `Views/*` `SubtitleOverlay` `VerifyPaneView` `SettingsUIState` `AppFacade` | `RTModel`, `RTStyle`, `RTVerify`, `RTPipeline`, `RTTranslation`, `RTCore` |
-| `RTProbes` | 验收探针（只给验收用） | `ProbeRegistry` `ProbeHost` + 11 个 `*Probe` | 全部 8 个业务 target |
-| `RTCapApp` | `@main` + 装配根 + `AppModel` 门面 | `RealtimeCapApp` `AppDelegate` `AppModel` `AppModel+PipelineForwarding` `AppModel+VerifySnapshot` `AppModel+Conformances` | 全部 target |
+| `RTModels` | 模型清单/下载/校验/安装/导出/离线检查（模型资产边界） | `ModelPackCatalog` `ModelPackDownloader` `ModelPackExporter` `ModelPackInstaller` `ModelPackRegistry` `ModelPackStore` `LocalModelFiles` `OfflineModels` `ModelManager` | `RTModel`, `RTCore` |
+| `RTPipeline` | 数据流每一段一个对象 + 编排 | `PipelineCoordinator` `SettingsStore` `EndpointSplitter` `SentenceQueue` `TranslationDispatcher` `SubtitleStage` `CueRecorder` `SpeechController` `SessionController` `ModelAssetService`（模型资产适配层） `ProcessGateAdapter` `SubtitleLog` | `RTModel`, `RTModels`, `RTASR`, `RTTranslation`, `RTVerify`, `RTStyle`, `RTCore` |
+| `RTUI` | 主窗 / 设置页 / 浮层 / 验证页视图 + `AppFacade` 协议 | `Views/*` `SubtitleOverlay` `VerifyPaneView` `SettingsUIState` `AppFacade` | `RTModel`, `RTModels`, `RTStyle`, `RTVerify`, `RTPipeline`, `RTTranslation`, `RTCore` |
+| `RTProbes` | 验收探针（只给验收用） | `ProbeRegistry` `ProbeHost` + 11 个 `*Probe` | `RTModel`, `RTModels`, `RTASR`, `RTTranslation`, `RTStyle`, `RTVerify`, `RTPipeline`, `RTUI`, `RTCore` |
+| `RTCapApp` | `@main` + 装配根 + `AppModel` 门面 | `RealtimeCapApp` `AppDelegate` `AppModel` `AppModel+PipelineForwarding` `AppModel+VerifySnapshot` `AppModel+Conformances` | 全部业务 target + `RTModels`/`RTProbes` |
 | `rtcap` | 命令行延迟基准 | `main.swift` | `RTCore` |
 
-现有 82 个源文件 / 19883 行；`Tests/RealtimeCapTests` 48 个单测。
+现有 118 个 Swift 源文件；`Tests/RealtimeCapTests` 190+ 单测 + `Tests/Python` 40 项断句/静音/幻觉单测；`Resources/prompts/` 7 个模板 + `params-v1.json` 为提示词唯一来源。
 
 ---
 
@@ -63,10 +64,11 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 | `RTTranslation` | `RTModel` `RTCore` |
 | `RTStyle` | `RTModel` |
 | `RTVerify` | `RTModel` `RTASR` `RTTranslation` `RTCore` |
-| `RTPipeline` | `RTModel` `RTASR` `RTTranslation` `RTVerify` `RTStyle` `RTCore` |
-| `RTUI` | `RTModel` `RTStyle` `RTVerify` `RTPipeline` `RTTranslation` `RTCore` |
-| `RTProbes` | 以上全部 8 个业务 target（不含 `RTCapApp`） |
-| `RTCapApp` | 全部（唯一装配根） |
+| `RTModels` | `RTModel` `RTCore` |
+| `RTPipeline` | `RTModel` `RTModels` `RTASR` `RTTranslation` `RTVerify` `RTStyle` `RTCore` |
+| `RTUI` | `RTModel` `RTModels` `RTStyle` `RTVerify` `RTPipeline` `RTTranslation` `RTCore` |
+| `RTProbes` | `RTModel` `RTModels` `RTASR` `RTTranslation` `RTStyle` `RTVerify` `RTPipeline` `RTUI` `RTCore` |
+| `RTCapApp` | 全部业务 target + `RTModels`/`RTProbes`（唯一装配根） |
 | `rtcap` | `RTCore` |
 
 - 附加两条硬规则：
@@ -94,7 +96,8 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 | `AppFacade` | `RTUI/AppFacade.swift` | `AppModel+Conformances.swift`（装配层） |
 | `ProbeHost` | `RTProbes/ProbeHost.swift` | `AppModel+Conformances.swift`（装配层） |
 
-- 状态归属表（RTPipeline）：`SettingsStore` 设置唯一读写口 · `EndpointSplitter` 断句 · `SentenceQueue` 队列/版本号/判重 · `TranslationDispatcher` 节流/缓存/兜底 · `SubtitleStage` 上屏状态/停留计时 · `CueRecorder` 历史/落盘 · `SpeechController` 增量朗读 · `SessionController` 启停/采集/识别后端 · `ModelAssetService` 离线与模型文件 · `ProcessGateAdapter` 验证/复核接线 · `PipelineCoordinator` 只做编排（不持有业务状态）。
+- 状态归属表（RTPipeline）：`SettingsStore` 设置唯一读写口 · `EndpointSplitter` 断句 · `SentenceQueue` 队列/版本号/判重 · `TranslationDispatcher` 节流/缓存/兜底（P0-2 按 `sentenceID#revision` 单飞） · `SubtitleStage` 上屏状态/停留计时 · `CueRecorder` 历史/落盘 · `SpeechController` 增量朗读 · `SessionController` 启停/采集/识别后端 · `ModelAssetService` 离线检查与模型文件（协调层，资产实现归 `RTModels`） · `ProcessGateAdapter` 验证/复核接线（P1-2 风险调度/预算） · `PipelineCoordinator` 只做编排（不持有业务状态）。
+- 模型资产边界（2026-12-29）：清单/下载/校验/安装/导出/离线文件遍历归 `RTModels`；`RTPipeline` 的 `ModelAssetService` 只做与设置/翻译引擎的适配，不得把 `SettingsStore`/`TranslationEngine` 依赖带进 `RTModels`；`TranslateTransformerModel.relativeModelFile` 在 `RTModel/ModelFileMap.swift` 单一来源。
 
 ### 规则 4 · 设置只在 `SettingsStore`；`UserDefaults` 白名单只减不增
 - 用户配置的读写唯一入口：`Sources/RTPipeline/SettingsStore.swift`（`defaults` 注入可测）。**新代码不许自己 `UserDefaults.standard` 读配置**。
@@ -113,7 +116,7 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 
 ### 规则 7 · 文件大小与拆分惯例（防上帝类回流）
 - 单文件上限 **2000 行**（现状最大 `RTUI/SubtitleOverlay.swift` 1551 行）；单文件新增逻辑超过 ~200 行优先新建文件（一文件一主题）。
-- 新文件必须落在 `Sources/<Target>/` 目录下（`Sources/` 顶层不许有散落 `.swift`）。
+- 新文件必须落在 `Sources/<Target>/` 目录下（模型资产/提示词模板分别归 `RTModels`/`Resources/prompts`，不得散落在业务大文件里）（`Sources/` 顶层不许有散落 `.swift`）。
 - 新增类型先问「它属于哪个 target」，答案只能是 §1 的表里那 11 个之一；找不到 → 说明该加目录/提方案，不许塞进现有大文件凑合。
 
 ### 规则 8 · 零第三方依赖
@@ -198,7 +201,7 @@ RTStyle RTVerify RTTranslation / RTPipeline ◀──────┘
 |---|---|---|---|
 | 依赖方向（自动） | `scripts/check-imports.sh`（`preflight.sh` 开头自动跑） | 每个文件 `import` 的内部模块是否在允许表；只有 RTCapApp 能 import RTCapApp；只有 RTProbes/RTUI/RTCapApp 能 import RTProbes | PASS（82 文件） |
 | 单测（自动） | `swift test` | 纯逻辑对象 48 用例 | 48/48 |
-| 端到端验收（自动） | `verify-*.sh`（22 个，`--full` 跑 20 个） | 见 `docs/change-checklist.md` | 全绿 |
+| 端到端验收（自动） | `verify-*.sh`（22 个，`--full` 全部运行） | 见 `docs/change-checklist.md` | 全绿 |
 | 架构红线（人工/评审自查） | 按 §2 规则 2–9 逐条核对，见下表 | 见下 | — |
 
 **红线自查命令（改完代码在仓库根目录下跑，结果必须符合预期）**：

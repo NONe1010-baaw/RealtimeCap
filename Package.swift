@@ -38,18 +38,23 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
+            name: "RTModels",
+            dependencies: ["RTModel", "RTCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
             name: "RTPipeline",
-            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTVerify", "RTStyle", "RTCore"],
+            dependencies: ["RTModel", "RTModels", "RTASR", "RTTranslation", "RTVerify", "RTStyle", "RTCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
             name: "RTUI",
-            dependencies: ["RTModel", "RTStyle", "RTVerify", "RTPipeline", "RTTranslation", "RTCore"],
+            dependencies: ["RTModel", "RTModels", "RTStyle", "RTVerify", "RTPipeline", "RTTranslation", "RTCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
             name: "RTProbes",
-            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTCore"],
+            dependencies: ["RTModel", "RTModels", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(
@@ -59,12 +64,12 @@ let package = Package(
         ),
         .executableTarget(
             name: "RTCapApp",
-            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTProbes", "RTCore"],
+            dependencies: ["RTModel", "RTModels", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTProbes", "RTCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
             name: "RealtimeCapTests",
-            dependencies: ["RTModel", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTCore"],
+            dependencies: ["RTModel", "RTModels", "RTASR", "RTTranslation", "RTStyle", "RTVerify", "RTPipeline", "RTUI", "RTCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

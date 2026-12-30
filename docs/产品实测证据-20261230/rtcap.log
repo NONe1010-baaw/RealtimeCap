@@ -1,0 +1,485 @@
+[10:25:14] app launched
+[10:25:14] engine: routing: runMode=transformer mtModel=qwen3.5-0.8b thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15
+[10:25:14] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[10:25:15] menu: 应用菜单 = ["关于实时翻译", "---", "设置…", "---", "隐藏实时翻译", "隐藏其他", "全部显示", "---", "退出实时翻译"]
+[10:25:16] engine: 预热完成 861ms(out=好的，)
+[10:25:17] engine: watch: isReady -> ready
+[10:25:40] mt: probe ok qwen3.5-0.8b 498ms
+[10:25:40] asr: prepare begin plan=transformer/qwen3-asr-1.7b locale=en-US
+[10:25:41] asr: 本地识别就绪 Qwen3-ASR 1.7B 加载 1046ms
+[10:25:41] tap: 排除 1 个进程 [124]
+[10:27:11] tap: 系统音频已启动 48000Hz 2ch 8B/frame
+[10:27:11] capture: 源已启动 电脑内部=开 抗干扰=开
+[10:27:11] capture: 会话开始 采集=电脑内部 识别=合并成一路 会议=关 profile=separate
+[10:27:11] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[10:29:10] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:30:09] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:30:29] 渐进: 应用预览译文(2 字, 行 3 字)
+[10:30:33] sentence-final: key=epoch0#seq1 rev=0 audio=[82600,86400] boundary=punctuation_stable
+[10:30:33] queue: 入队 #1 len=3 pending=1
+[10:30:33] 回填: 句号 #1 尚无历史记录,暂不按文本猜测
+[10:30:33] queue: #1 译文就绪 pending=1 state=verified degraded=0
+[10:30:33] lat: #1 定稿→上屏 17ms translated=1 pending=0 degraded=0
+[10:30:33] cue: 提交 src=[Oh.] raw=[哦。] dst=[哦。] suppressed=false prov=false
+[10:30:33] cue: Oh. => 哦。 | asr=1514ms mt=317ms
+[10:30:33] history-mark: #1 原文=[Oh.] 来源=- 行=- 指纹=cf04119a706e keySeq=1
+[10:30:33] cue: 历史行 #0 final=1 draft=0 mark=1
+[10:30:33] speech=: 定稿补念 2 字(整句 2,已念 0)
+[10:30:33] hold: 停留 2.20s mode=auto chars=2
+[10:30:33] 补翻: 317ms 3 字 → 2 字 state=verified status=translated
+[10:30:33] llm: llama-server 已拉起 port=8090 pid=15746 model=qwen3.5-4b-official
+[10:30:35] hold: 到期,清掉当前句
+[10:30:36] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[10:30:37] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:30:39] watchdog: 识别恢复输出（监控告警结束）
+[10:30:40] 渐进: 应用预览译文(5 字, 行 18 字)
+[10:30:42] procverify: Transformer 复核 · 通过 #1（3433ms）
+[10:30:43] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:30:47] watchdog: 识别恢复输出（监控告警结束）
+[10:30:47] sentence-final: key=epoch1#seq2 rev=0 audio=[1800,10000] boundary=punctuation_stable
+[10:30:47] queue: 入队 #2 len=18 pending=1
+[10:30:47] cue: 提交 src=[I teach ] raw=[我教化学。] dst=[我教化学。] suppressed=false prov=true
+[10:30:47] cue: I teach chemistry. => 我教化学。 | asr=1261ms mt=1443ms
+[10:30:47] cue: 历史行 #1 final=0 draft=1 mark=-
+[10:30:47] hold: 顶上去 prev=我教化学。
+[10:30:48] cue: 按句号 #2 回填历史 → 我教化学。
+[10:30:48] history-mark: #2 原文=[I teach chemistry.] 来源=- 行=1 指纹=b638b6bf04b5 keySeq=2
+[10:30:48] cue: 草稿升终稿 #2 → 我教化学。 mark=2
+[10:30:48] queue: #2 译文就绪 pending=1 state=verified degraded=0
+[10:30:48] queue: #2 同实例已定稿提交过,跳过重复上屏
+[10:30:48] 补翻: 1351ms 18 字 → 5 字 state=verified status=translated
+[10:30:49] 渐进: 应用预览译文(18 字, 行 54 字)
+[10:30:50] procverify: 双译一致性 · 存在分歧（双译相似度 0.38 < 0.55）→ 追加带对照译文的复核
+[10:30:50] procverify: Transformer 复核 · 通过 #2（993ms）
+[10:30:51] procverify: Transformer 复核 · 通过 #2（1057ms）
+[10:30:52] sentence-final: key=epoch1#seq3 rev=3 audio=[10000,13000] boundary=punctuation_stable
+[10:30:52] queue: 入队 #3 len=54 pending=1
+[10:30:52] translate: 取消被取代作业 #3 rev=1 < 2
+[10:30:52] cue: 提交 src=[So more ] raw=[所以，这不仅仅是] dst=[所以，这不仅仅是] suppressed=false prov=true
+[10:30:52] cue: So more than just explosions => 所以，这不仅仅是爆炸，而是化学反应。 | asr=2996ms mt=1984ms
+[10:30:52] cue: 历史行 #2 final=0 draft=1 mark=-
+[10:30:52] hold: 顶上去 prev=所以，这不仅仅是爆炸，而是化学反应。
+[10:30:53] queue: #3 译文未回,先用原文上屏
+[10:30:53] lat: #3 定稿→上屏 1506ms translated=0 pending=0 degraded=0
+[10:30:53] cue: 提交 src=[So more ] raw=[] dst=[] suppressed=false prov=true
+[10:30:53] cue: So more than just explosions =>  | asr=3422ms mt=1984ms
+[10:30:53] cue: 历史行 #3 final=0 draft=1 mark=-
+[10:30:53] hold: 停留 2.20s mode=auto chars=0
+[10:30:53] cue: 按句号 #3 回填历史 → 所以，化学不仅仅是爆炸，它无处不在。
+[10:30:53] history-mark: #3 原文=[So more than just explos] 来源=- 行=3 指纹=7d1fc615648d keySeq=3
+[10:30:53] cue: 草稿升终稿 #3 → 所以，化学不仅仅是爆炸，它无处不在。 mark=3
+[10:30:53] hold: 停留 3.85s mode=auto chars=18
+[10:30:53] queue: #3 译文迟到,原地补上 state=verified
+[10:30:53] queue: #3 译文迟到,补到上一句
+[10:30:53] cue: 草稿升终稿 #3 → 所以，化学不仅仅是爆炸，它无处不在。 mark=3
+[10:30:53] queue: #3 译文迟到,回填历史记录
+[10:30:53] 补翻: 1618ms 54 字 → 18 字 state=verified status=translated
+[10:30:54] translate: 预览译文先缓存(45 字)
+[10:30:55] hold: 顶上去 prev=所以，化学不仅仅是爆炸，它无处不在。
+[10:30:57] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（18→17 字）→ 已原位换字
+[10:30:57] procverify: Transformer 复核 · 已采纳修正 #3（18→17 字，2683ms）
+[10:30:57] 渐进: 应用预览译文(44 字, 行 80 字)
+[10:30:57] 渐进: 同句 revision 更新,保留已有译文
+[10:30:57] translate: 取消被取代作业 #5 rev=1 < 2
+[10:30:58] 渐进: 应用预览译文(29 字, 行 89 字)
+[10:31:02] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:31:02] watchdog: 识别恢复输出（监控告警结束）
+[10:31:02] sentence-final: key=epoch1#seq5 rev=4 audio=[13000,19400] boundary=punctuation_stable
+[10:31:02] queue: 入队 #5 len=89 pending=1
+[10:31:02] cue: 提交 src=[Have you] raw=[你有没有过这种经] dst=[你有没有过这种经] suppressed=false prov=true
+[10:31:02] cue: Have you ever found yourself => 你有没有过这种经历：在餐厅里，一边一边地重复着同样的动作 | asr=6715ms mt=1085ms
+[10:31:02] cue: 历史行 #4 final=0 draft=1 mark=-
+[10:31:02] hold: 顶上去 prev=你有没有过这种经历：在餐厅里，一边一边地
+[10:31:03] queue: #5 译文未回,先用原文上屏
+[10:31:03] lat: #5 定稿→上屏 1532ms translated=0 pending=0 degraded=0
+[10:31:03] cue: 提交 src=[Have you] raw=[] dst=[] suppressed=false prov=true
+[10:31:03] cue: Have you ever found yourself =>  | asr=6730ms mt=1085ms
+[10:31:03] cue: 历史行 #5 final=0 draft=1 mark=-
+[10:31:03] hold: 停留 2.20s mode=auto chars=0
+[10:31:03] cue: 按句号 #5 回填历史 → 你有没有过那种感觉，在餐厅里来回踱步，只是重复着
+[10:31:03] history-mark: #4 原文=[Have you ever found your] 来源=- 行=5 指纹=f979aa7e6a37 keySeq=5
+[10:31:03] cue: 草稿升终稿 #5 → 你有没有过那种感觉，在餐厅里来回踱步，只是重复着 mark=4
+[10:31:03] hold: 停留 5.35s mode=auto chars=30
+[10:31:03] queue: #5 译文迟到,原地补上 state=verified
+[10:31:03] queue: #5 译文迟到,补到上一句
+[10:31:03] cue: 草稿升终稿 #5 → 你有没有过那种感觉，在餐厅里来回踱步，只是重复着 mark=4
+[10:31:03] queue: #5 译文迟到,回填历史记录
+[10:31:03] 补翻: 1681ms 89 字 → 30 字 state=verified status=translated
+[10:31:03] sentence-final: key=epoch1#seq6 rev=0 audio=[19400,20400] boundary=punctuation_stable
+[10:31:03] hold: 顶上去 prev=你有没有过那种感觉，在餐厅里来回踱步，只
+[10:31:03] queue: 入队 #7 len=24 pending=1
+[10:31:03] cue: 提交 src=[Some peo] raw=[] dst=[] suppressed=false prov=true
+[10:31:03] cue: Some people nodding yes. =>  | asr=7479ms mt=1680ms
+[10:31:03] cue: 历史行 #6 final=0 draft=1 mark=-
+[10:31:03] hold: 顶上去 prev=
+[10:31:04] translate: 预览译文先缓存(24 字)
+[10:31:05] queue: #7 译文未回,先用原文上屏
+[10:31:05] lat: #7 定稿→上屏 1539ms translated=0 pending=0 degraded=0
+[10:31:05] cue: 提交 src=[Some peo] raw=[] dst=[] suppressed=false prov=true
+[10:31:05] cue: Some people nodding yes. =>  | asr=7480ms mt=1680ms
+[10:31:05] cue: 历史行 #7 final=0 draft=1 mark=-
+[10:31:05] hold: 停留 2.20s mode=auto chars=0
+[10:31:06] cue: 提交 src=[Some peo] raw=[] dst=[] suppressed=false prov=true
+[10:31:06] cue: Some people nodding yes. =>  | asr=7480ms mt=1680ms
+[10:31:06] cue: 历史行 #8 final=0 draft=1 mark=-
+[10:31:06] hold: 顶上去 prev=
+[10:31:06] cue: 按句号 #7 回填历史 → 有些人点头。
+[10:31:06] history-mark: #5 原文=[Some people nodding yes.] 来源=- 行=8 指纹=0724dde5e77b keySeq=6
+[10:31:06] cue: 草稿升终稿 #7 → 有些人点头。 mark=5
+[10:31:06] queue: #7 译文迟到,补到上一句
+[10:31:06] cue: 草稿升终稿 #7 → 有些人点头。 mark=5
+[10:31:06] queue: #7 译文迟到,回填历史记录
+[10:31:06] 补翻: 2827ms 24 字 → 6 字 state=verified status=translated
+[10:31:07] 渐进: 应用预览译文(14 字, 行 46 字)
+[10:31:08] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（30→31 字）→ 已原位换字
+[10:31:08] procverify: Transformer 复核 · 已采纳修正 #5（30→31 字，3846ms）
+[10:31:09] 渐进: 同句 revision 更新,保留已有译文
+[10:31:09] latency-anomaly: asr=10856ms epoch=1 seq=7 rangeEnd=112.80
+[10:31:09] translate: 取消被取代作业 #9 rev=1 < 2
+[10:31:10] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（6→10 字）→ 已原位换字
+[10:31:10] procverify: Transformer 复核 · 已采纳修正 #7（6→10 字，2308ms）
+[10:31:10] 渐进: 应用预览译文(34 字, 行 65 字)
+[10:31:11] 渐进: 同句 revision 更新,保留已有译文
+[10:31:11] latency-anomaly: asr=11734ms epoch=1 seq=7 rangeEnd=113.80
+[10:31:11] translate: 取消被取代作业 #9 rev=2 < 3
+[10:31:11] 渐进: 应用预览译文(26 字, 行 69 字)
+[10:31:12] 渐进: 同句 revision 更新,保留已有译文
+[10:31:12] latency-anomaly: asr=11741ms epoch=1 seq=7 rangeEnd=115.20
+[10:31:12] translate: 取消被取代作业 #9 rev=3 < 4
+[10:31:13] 渐进: 应用预览译文(24 字, 行 79 字)
+[10:31:14] 渐进: 同句 revision 更新,保留已有译文
+[10:31:14] latency-anomaly: asr=12200ms epoch=1 seq=7 rangeEnd=116.20
+[10:31:14] translate: 取消被取代作业 #9 rev=4 < 5
+[10:31:14] 渐进: 应用预览译文(29 字, 行 102 字)
+[10:31:15] 渐进: 同句 revision 更新,保留已有译文
+[10:31:15] latency-anomaly: asr=13076ms epoch=1 seq=7 rangeEnd=117.20
+[10:31:15] translate: 取消被取代作业 #9 rev=5 < 6
+[10:31:16] 渐进: 应用预览译文(35 字, 行 119 字)
+[10:31:18] sentence-final: key=epoch1#seq7 rev=7 audio=[20400,28800] boundary=punctuation_stable
+[10:31:18] latency-anomaly: asr=14152ms epoch=1 seq=7 rangeEnd=119.20
+[10:31:18] queue: 入队 #9 len=119 pending=1
+[10:31:19] cue: 提交 src=[Recently] raw=[最近，我把这展示] dst=[最近，我把这展示] suppressed=false prov=true
+[10:31:19] cue: Recently, I showed this to m => 最近，我把这展示给我的学生们，并让他们问出了那些令人着迷 | asr=14152ms mt=904ms
+[10:31:19] cue: 历史行 #9 final=0 draft=1 mark=-
+[10:31:19] hold: 顶上去 prev=最近，我把这展示给我的学生们，并让他们问
+[10:31:19] latency-anomaly: asr=14170ms epoch=1 seq=8 rangeEnd=119.20
+[10:31:20] queue: #9 译文未回,先用原文上屏
+[10:31:20] lat: #9 定稿→上屏 1578ms translated=0 pending=0 degraded=0
+[10:31:20] cue: 提交 src=[Recently] raw=[] dst=[] suppressed=false prov=true
+[10:31:20] cue: Recently, I showed this to m =>  | asr=14170ms mt=904ms
+[10:31:20] cue: 历史行 #10 final=0 draft=1 mark=-
+[10:31:20] hold: 停留 2.20s mode=auto chars=0
+[10:31:20] cue: 提交 src=[Recently] raw=[] dst=[] suppressed=false prov=true
+[10:31:20] cue: Recently, I showed this to m =>  | asr=14170ms mt=904ms
+[10:31:20] cue: 历史行 #11 final=0 draft=1 mark=-
+[10:31:20] hold: 顶上去 prev=
+[10:31:20] latency-anomaly: asr=15003ms epoch=1 seq=8 rangeEnd=120.20
+[10:31:20] cue: 按句号 #9 回填历史 → 最近，我把这展示给我的学生们，并让他们问我那些令
+[10:31:20] history-mark: #6 原文=[Recently, I showed this ] 来源=- 行=11 指纹=754eeaec3cd5 keySeq=7
+[10:31:20] cue: 草稿升终稿 #9 → 最近，我把这展示给我的学生们，并让他们问我那些令 mark=6
+[10:31:20] queue: #9 译文迟到,补到上一句
+[10:31:20] cue: 草稿升终稿 #9 → 最近，我把这展示给我的学生们，并让他们问我那些令 mark=6
+[10:31:20] queue: #9 译文迟到,回填历史记录
+[10:31:20] 补翻: 1878ms 119 字 → 34 字 state=verified status=translated
+[10:31:21] translate: 预览译文先缓存(42 字)
+[10:31:24] sentence-final: key=epoch1#seq8 rev=2 audio=[28800,31200] boundary=punctuation_stable
+[10:31:24] latency-anomaly: asr=17439ms epoch=1 seq=8 rangeEnd=121.60
+[10:31:24] queue: 入队 #11 len=69 pending=1
+[10:31:24] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[10:31:25] cue: 提交 src=[Check ou] raw=[] dst=[] suppressed=false prov=true
+[10:31:25] cue: Check out this video from my =>  | asr=17438ms mt=904ms
+[10:31:25] cue: 历史行 #12 final=0 draft=1 mark=-
+[10:31:25] hold: 顶上去 prev=
+[10:31:26] queue: #11 译文未回,先用原文上屏
+[10:31:26] lat: #11 定稿→上屏 1528ms translated=0 pending=0 degraded=0
+[10:31:26] cue: 提交 src=[Check ou] raw=[] dst=[] suppressed=false prov=true
+[10:31:26] cue: Check out this video from my =>  | asr=9395ms mt=904ms
+[10:31:26] cue: 历史行 #13 final=0 draft=1 mark=-
+[10:31:26] hold: 停留 2.20s mode=auto chars=0
+[10:31:26] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（34→34 字）→ 已原位换字
+[10:31:26] procverify: Transformer 复核 · 已采纳修正 #9（34→34 字，4871ms）
+[10:31:26] cue: 提交 src=[Check ou] raw=[] dst=[] suppressed=false prov=true
+[10:31:26] cue: Check out this video from my =>  | asr=9395ms mt=904ms
+[10:31:26] cue: 历史行 #14 final=0 draft=1 mark=-
+[10:31:26] hold: 顶上去 prev=
+[10:31:27] cue: 按句号 #11 回填历史 → 看了我周三课上发的这个视频。
+[10:31:27] history-mark: #7 原文=[Check out this video fro] 来源=- 行=14 指纹=e66caa4544de keySeq=8
+[10:31:27] cue: 草稿升终稿 #11 → 看了我周三课上发的这个视频。 mark=7
+[10:31:27] queue: #11 译文迟到,补到上一句
+[10:31:27] cue: 草稿升终稿 #11 → 看了我周三课上发的这个视频。 mark=7
+[10:31:27] queue: #11 译文迟到,回填历史记录
+[10:31:27] 补翻: 2413ms 69 字 → 14 字 state=verified status=translated
+[10:31:28] translate: 预览译文先缓存(3 字)
+[10:31:29] latency-anomaly: asr=10098ms epoch=2 seq=9 rangeEnd=133.40
+[10:31:30] 渐进: 应用预览译文(14 字, 行 46 字)
+[10:31:31] procverify: Transformer 复核 · 通过 #11（2861ms）
+[10:31:31] 渐进: 同句 revision 更新,保留已有译文
+[10:31:31] latency-anomaly: asr=11236ms epoch=2 seq=9 rangeEnd=134.40
+[10:31:31] translate: 取消被取代作业 #13 rev=3 < 4
+[10:31:32] 渐进: 应用预览译文(24 字, 行 54 字)
+[10:31:32] 渐进: 同句 revision 更新,保留已有译文
+[10:31:32] latency-anomaly: asr=11646ms epoch=2 seq=9 rangeEnd=135.40
+[10:31:32] translate: 取消被取代作业 #13 rev=4 < 5
+[10:31:33] 渐进: 应用预览译文(23 字, 行 59 字)
+[10:31:34] sentence-final: key=epoch2#seq9 rev=5 audio=[7000,13600] boundary=punctuation_stable
+[10:31:34] latency-anomaly: asr=12405ms epoch=2 seq=9 rangeEnd=136.80
+[10:31:34] queue: 入队 #13 len=59 pending=1
+[10:31:34] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[10:31:36] 回填: 句号 #13 尚无历史记录,暂不按文本猜测
+[10:31:36] queue: #13 译文就绪 pending=1 state=verified degraded=0
+[10:31:36] lat: #13 定稿→上屏 1346ms translated=1 pending=0 degraded=0
+[10:31:36] cue: 提交 src=[Now, obv] raw=[当然，当然，作为] dst=[当然，当然，作为] suppressed=false prov=false
+[10:31:36] cue: Now, obviously, as Maddie's  => 当然，当然，作为迈迪的化学老师，我非常喜欢。 | asr=12405ms mt=1312ms
+[10:31:36] history-mark: #8 原文=[Now, obviously, as Maddi] 来源=- 行=- 指纹=7d7b2a5ce414 keySeq=9
+[10:31:36] cue: 历史行 #15 final=1 draft=0 mark=8
+[10:31:36] speech=: 定稿补念 22 字(整句 22,已念 0)
+[10:31:36] hold: 停留 4.35s mode=auto chars=22
+[10:31:36] 补翻: 1312ms 59 字 → 22 字 state=verified status=translated
+[10:31:40] hold: 到期,清掉当前句
+[10:31:42] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（22→19 字）→ 已原位换字
+[10:31:42] procverify: Transformer 复核 · 已采纳修正 #13（22→19 字，6197ms）
+[10:34:36] llm: 停止 4B 复核服务 port=8090 pid=15746（复核空闲 180s，停 4B 服务释放内存）
+[10:34:38] pause: 暂停 采集源已停
+[10:34:38] pause: 暂停（原因：主窗口按钮）
+[10:34:45] tap: 排除 1 个进程 [124]
+[10:34:45] tap: 系统音频已启动 48000Hz 2ch 8B/frame
+[10:34:45] capture: 源已启动 电脑内部=开 抗干扰=开
+[10:34:45] pause: 继续 采集=电脑内部 识别=合并成一路 会议=关
+[10:34:45] pause: 继续（采集：电脑内部；识别：合并；会议：关）
+[10:34:54] stop: 停止采集(原因:主窗口按钮)
+[10:35:50] mt: probe ok qwen3.5-0.8b 580ms
+[10:35:50] asr: prepare begin plan=transformer/qwen3-asr-1.7b locale=en-US
+[10:35:51] asr: 本地识别就绪 Qwen3-ASR 1.7B 加载 811ms
+[10:35:51] tap: 排除 1 个进程 [124]
+[10:35:51] tap: 系统音频已启动 48000Hz 2ch 8B/frame
+[10:35:51] capture: 源已启动 电脑内部=开 抗干扰=开
+[10:35:51] capture: 会话开始 采集=电脑内部 识别=合并成一路 会议=关 profile=separate
+[10:35:51] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[10:36:04] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[10:36:05] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:36:06] watchdog: 识别恢复输出（监控告警结束）
+[10:36:06] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [I teach chemistry.] #2
+[10:36:06] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[I teach chemistry.] key=epoch1#seq2
+[10:36:07] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Teach chemistry.]
+[10:36:07] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Teach chemistry.] key=epoch1#seq2
+[10:36:09] sentence-final: key=epoch1#seq2 rev=1 audio=[1000,3800] boundary=punctuation_stable
+[10:36:09] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Teach chemistry.]
+[10:36:09] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Teach chemistry.] key=epoch1#seq2
+[10:36:12] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [So more.]
+[10:36:12] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[So more.] key=epoch1#seq3
+[10:36:13] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [So more than just explaining.]
+[10:36:13] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[So more than just explai] key=epoch1#seq3
+[10:36:15] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [So more than just explosions, ] #3
+[10:36:15] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[So more than just explos] key=epoch1#seq3
+[10:36:16] sentence-final: key=epoch1#seq3 rev=3 audio=[7000,11200] boundary=punctuation_stable
+[10:36:16] 渐进: 应用预览译文(9 字, 行 25 字)
+[10:36:17] 渐进: 同句 revision 更新,保留已有译文
+[10:36:17] translate: 取消被取代作业 #14 rev=1 < 2
+[10:36:18] 渐进: 应用预览译文(11 字, 行 45 字)
+[10:36:18] 渐进: 同句 revision 更新,保留已有译文
+[10:36:18] translate: 取消被取代作业 #14 rev=2 < 3
+[10:36:19] 渐进: 同句 revision 更新,保留已有译文
+[10:36:19] 渐进: 应用预览译文(23 字, 行 80 字)
+[10:36:20] 渐进: 同句 revision 更新,保留已有译文
+[10:36:20] translate: 取消被取代作业 #14 rev=3 < 5
+[10:36:21] 渐进: 应用预览译文(29 字, 行 89 字)
+[10:36:22] sentence-final: key=epoch1#seq4 rev=4 audio=[11200,17200] boundary=punctuation_stable
+[10:36:22] history-gate: 拒收 [ProcessGateAdapter.processSegGate] reason=replaySameInterval [Have you ever found yourself a] #4
+[10:36:22] admission: 拒收 [ProcessGateAdapter.processSegGate] reason=replaySameInterval text=[Have you ever found your] key=epoch1#seq4
+[10:36:22] queue: 整段丢弃(保留句均为历史旧句)
+[10:36:22] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [See some people nodding?]
+[10:36:22] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[See some people nodding?] key=epoch1#seq5
+[10:36:24] sentence-final: key=epoch1#seq5 rev=2 audio=[17200,18200] boundary=punctuation_stable
+[10:36:24] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [See some people nodding.]
+[10:36:24] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[See some people nodding.] key=epoch1#seq5
+[10:36:24] sentence-final: key=epoch1#seq6 rev=0 audio=[18200,19200] boundary=punctuation_stable
+[10:36:24] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Yes.]
+[10:36:24] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Yes.] key=epoch1#seq6
+[10:36:24] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Recently, I showed this to.]
+[10:36:24] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Recently, I showed this ] key=epoch1#seq7
+[10:36:26] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Recently, I showed this to my ]
+[10:36:26] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Recently, I showed this ] key=epoch1#seq7
+[10:36:27] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Recently, I showed this to my ]
+[10:36:27] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Recently, I showed this ] key=epoch1#seq7
+[10:36:28] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Recently, I showed this to my ]
+[10:36:28] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Recently, I showed this ] key=epoch1#seq7
+[10:36:30] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Recently, I showed this to my ]
+[10:36:30] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Recently, I showed this ] key=epoch1#seq7
+[10:36:34] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:36:35] watchdog: 识别恢复输出（监控告警结束）
+[10:36:35] sentence-final: key=epoch1#seq7 rev=6 audio=[19200,27200] boundary=punctuation_stable
+[10:36:35] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [Recently, I showed this to my ]
+[10:36:35] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[Recently, I showed this ] key=epoch1#seq7
+[10:36:35] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [The questions and conversation]
+[10:36:35] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[The questions and conver] key=epoch1#seq8
+[10:36:37] sentence-final: key=epoch1#seq8 rev=3 audio=[27200,29200] boundary=punctuation_stable
+[10:36:37] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance [The questions and conversation]
+[10:36:37] admission: 拒收 [PipelineCoordinator.handleMain] reason=markedInstance text=[The questions and conver] key=epoch1#seq8
+[10:36:37] cue: 提交 src=[Have you] raw=[你有没有过这种经] dst=[你有没有过这种经] suppressed=false prov=true
+[10:36:37] cue: Have you ever found yourself => 你有没有过这种经历：在餐厅里，一边一边地重复着同样的动作 | asr=1002ms mt=1050ms
+[10:36:37] cue: 历史行 #16 final=0 draft=1 mark=-
+[10:36:37] hold: 顶上去 prev=你有没有过这种经历：在餐厅里，一边一边地
+[10:36:38] 渐进: 应用预览译文(8 字, 行 25 字)
+[10:36:38] 渐进: 同句 revision 更新,保留已有译文
+[10:36:38] translate: 取消被取代作业 #15 rev=1 < 2
+[10:36:40] 渐进: 同句 revision 更新,保留已有译文
+[10:36:40] cue: 按句号 #14 回填历史 → 你有没有过在餐厅里摆弄过，反复重复这种动作？
+[10:36:40] history-mark: #9 原文=[Have you ever found your] 来源=- 行=16 指纹=f979aa7e6a37 keySeq=4
+[10:36:40] cue: 草稿升终稿 #14 → 你有没有过在餐厅里摆弄过，反复重复这种动作？ mark=9
+[10:36:40] queue: #14 译文迟到,补到上一句
+[10:36:40] cue: 草稿升终稿 #14 → 你有没有过在餐厅里摆弄过，反复重复这种动作？ mark=9
+[10:36:40] queue: #14 译文迟到,回填历史记录
+[10:36:40] 补翻: 2861ms 89 字 → 22 字 state=verified status=translated
+[10:36:42] 渐进: 应用预览译文(15 字, 行 58 字)
+[10:36:42] llm: llama-server 已拉起 port=8090 pid=16055 model=qwen3.5-4b-official
+[10:36:42] 渐进: 同句 revision 更新,保留已有译文
+[10:36:42] translate: 取消被取代作业 #15 rev=2 < 4
+[10:36:43] 渐进: 同句 revision 更新,保留已有译文
+[10:36:43] 渐进: 应用预览译文(23 字, 行 91 字)
+[10:36:46] sentence-final: key=epoch1#seq9 rev=4 audio=[29200,36200] boundary=punctuation_stable
+[10:36:46] queue: 入队 #15 len=91 pending=1
+[10:36:46] translate: 取消被取代作业 #15 rev=4 < 5
+[10:36:46] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[10:36:48] queue: #15 译文未回,先用原文上屏
+[10:36:48] lat: #15 定稿→上屏 1507ms translated=0 pending=0 degraded=0
+[10:36:48] cue: 提交 src=[You know] raw=[] dst=[] suppressed=false prov=true
+[10:36:48] cue: You know, check out this vid =>  | asr=5668ms mt=937ms
+[10:36:48] cue: 历史行 #17 final=0 draft=1 mark=-
+[10:36:48] hold: 停留 2.20s mode=auto chars=0
+[10:36:48] cue: 按句号 #15 回填历史 → 当然，您看看迈迪老师从我的第三周期班级发来的这个
+[10:36:48] history-mark: #10 原文=[You know, check out this] 来源=- 行=17 指纹=8b4b8c89faf7 keySeq=9
+[10:36:48] cue: 草稿升终稿 #15 → 当然，您看看迈迪老师从我的第三周期班级发来的这个 mark=10
+[10:36:48] hold: 停留 4.97s mode=auto chars=27
+[10:36:48] queue: #15 译文迟到,原地补上 state=verified
+[10:36:48] cue: 草稿升终稿 #15 → 当然，您看看迈迪老师从我的第三周期班级发来的这个 mark=10
+[10:36:48] queue: #15 译文迟到,回填历史记录
+[10:36:48] 补翻: 2085ms 91 字 → 27 字 state=verified status=translated
+[10:36:51] hold: 顶上去 prev=当然，您看看迈迪老师从我的第三周期班级发
+[10:36:52] 渐进: 应用预览译文(3 字, 行 4 字)
+[10:36:53] 渐进: 同句 revision 更新,保留已有译文
+[10:36:53] translate: 取消被取代作业 #16 rev=1 < 3
+[10:36:54] 渐进: 应用预览译文(8 字, 行 18 字)
+[10:36:54] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（22→23 字）→ 已原位换字
+[10:36:54] procverify: Transformer 复核 · 已采纳修正 #14（22→23 字，7761ms）
+[10:36:55] 渐进: 同句 revision 更新,保留已有译文
+[10:36:55] translate: 取消被取代作业 #16 rev=3 < 4
+[10:36:56] 渐进: 同句 revision 更新,保留已有译文
+[10:36:56] 渐进: 应用预览译文(16 字, 行 54 字)
+[10:36:58] 渐进: 同句 revision 更新,保留已有译文
+[10:36:58] translate: 取消被取代作业 #16 rev=4 < 6
+[10:36:59] 渐进: 同句 revision 更新,保留已有译文
+[10:36:59] 渐进: 应用预览译文(27 字, 行 91 字)
+[10:37:00] 渐进: 同句 revision 更新,保留已有译文
+[10:37:00] translate: 取消被取代作业 #16 rev=6 < 8
+[10:37:01] 渐进: 同句 revision 更新,保留已有译文
+[10:37:02] 渐进: 同句 revision 更新,保留已有译文
+[10:37:02] 渐进: 应用预览译文(33 字, 行 149 字)
+[10:37:03] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（27→25 字）→ 已原位换字
+[10:37:03] procverify: Transformer 复核 · 已采纳修正 #15（27→25 字，8214ms）
+[10:37:03] 渐进: 同句 revision 更新,保留已有译文
+[10:37:03] translate: 取消被取代作业 #16 rev=8 < 11
+[10:37:05] 渐进: 应用预览译文(45 字, 行 165 字)
+[10:37:06] sentence-final: key=epoch2#seq10 rev=10 audio=[8400,20600] boundary=punctuation_stable
+[10:37:06] queue: 入队 #16 len=165 pending=1
+[10:37:06] cue: 提交 src=[Now, obv] raw=[现在，显然，作为] dst=[现在，显然，作为] suppressed=false prov=true
+[10:37:06] cue: Now, obviously, as Maddie's  => 现在，显然，作为迈迪的化学老师，我特别喜欢她回家继续钻研 | asr=2974ms mt=1677ms
+[10:37:06] cue: 历史行 #18 final=0 draft=1 mark=-
+[10:37:06] hold: 顶上去 prev=现在，显然，作为迈迪的化学老师，我特别喜
+[10:37:07] queue: #16 译文未回,先用原文上屏
+[10:37:07] lat: #16 定稿→上屏 1597ms translated=0 pending=0 degraded=0
+[10:37:07] cue: 提交 src=[Now, obv] raw=[] dst=[] suppressed=false prov=true
+[10:37:07] cue: Now, obviously, as Maddie's  =>  | asr=3009ms mt=1677ms
+[10:37:07] cue: 历史行 #19 final=0 draft=1 mark=-
+[10:37:07] hold: 停留 2.20s mode=auto chars=0
+[10:37:07] cue: 提交 src=[Now, obv] raw=[] dst=[] suppressed=false prov=true
+[10:37:07] cue: Now, obviously, as Maddie's  =>  | asr=3009ms mt=1677ms
+[10:37:07] cue: 历史行 #20 final=0 draft=1 mark=-
+[10:37:07] hold: 顶上去 prev=
+[10:37:09] cue: 按句号 #16 回填历史 → 当然，既然迈迪老师是我的化学老师，我就很喜欢她回
+[10:37:09] history-mark: #11 原文=[Now, obviously, as Maddi] 来源=- 行=20 指纹=bf524e6b45a9 keySeq=10
+[10:37:09] cue: 草稿升终稿 #16 → 当然，既然迈迪老师是我的化学老师，我就很喜欢她回 mark=11
+[10:37:09] queue: #16 译文迟到,补到上一句
+[10:37:09] cue: 草稿升终稿 #16 → 当然，既然迈迪老师是我的化学老师，我就很喜欢她回 mark=11
+[10:37:09] queue: #16 译文迟到,回填历史记录
+[10:37:09] 补翻: 2907ms 165 字 → 45 字 state=verified status=translated
+[10:37:09] translate: 预览译文先缓存(31 字)
+[10:37:11] 渐进: 应用预览译文(27 字, 行 79 字)
+[10:37:13] sentence-final: key=epoch2#seq11 rev=4 audio=[20600,25600] boundary=punctuation_stable
+[10:37:13] queue: 入队 #18 len=79 pending=1
+[10:37:13] cue: 提交 src=[But what] raw=[但更让我着迷的，] dst=[但更让我着迷的，] suppressed=false prov=true
+[10:37:13] cue: But what fascinated me more  => 但更让我着迷的，是迈迪的求知欲让她达到了一个新的高度。 | asr=5045ms mt=1562ms
+[10:37:13] cue: 历史行 #21 final=0 draft=1 mark=-
+[10:37:13] hold: 顶上去 prev=但更让我着迷的，是迈迪的求知欲让她达到了
+[10:37:14] queue: #18 译文未回,先用原文上屏
+[10:37:14] lat: #18 定稿→上屏 1569ms translated=0 pending=0 degraded=0
+[10:37:14] cue: 提交 src=[But what] raw=[] dst=[] suppressed=false prov=true
+[10:37:14] cue: But what fascinated me more  =>  | asr=5343ms mt=1562ms
+[10:37:14] cue: 历史行 #22 final=0 draft=1 mark=-
+[10:37:14] hold: 停留 2.20s mode=auto chars=0
+[10:37:15] cue: 提交 src=[But what] raw=[] dst=[] suppressed=false prov=true
+[10:37:15] cue: But what fascinated me more  =>  | asr=5343ms mt=1562ms
+[10:37:15] cue: 历史行 #23 final=0 draft=1 mark=-
+[10:37:15] hold: 顶上去 prev=
+[10:37:16] cue: 按句号 #18 回填历史 → 但更让我着迷的，是迈迪老师的好奇心让她达到了一个
+[10:37:16] history-mark: #12 原文=[But what fascinated me m] 来源=- 行=23 指纹=71f8031b9abd keySeq=11
+[10:37:16] cue: 草稿升终稿 #18 → 但更让我着迷的，是迈迪老师的好奇心让她达到了一个 mark=12
+[10:37:16] queue: #18 译文迟到,补到上一句
+[10:37:16] cue: 草稿升终稿 #18 → 但更让我着迷的，是迈迪老师的好奇心让她达到了一个 mark=12
+[10:37:16] queue: #18 译文迟到,回填历史记录
+[10:37:16] 补翻: 3600ms 79 字 → 29 字 state=verified status=translated
+[10:37:18] sentence-final: key=epoch2#seq12 rev=3 audio=[25600,29600] boundary=punctuation_stable
+[10:37:18] queue: 入队 #20 len=55 pending=1
+[10:37:18] cue: 提交 src=[If you l] raw=[] dst=[] suppressed=false prov=true
+[10:37:18] cue: If you look inside that beak =>  | asr=5999ms mt=1562ms
+[10:37:18] cue: 历史行 #24 final=0 draft=1 mark=-
+[10:37:18] hold: 顶上去 prev=
+[10:37:19] translate: 预览译文先缓存(31 字)
+[10:37:19] queue: #20 译文未回,先用原文上屏
+[10:37:19] lat: #20 定稿→上屏 1589ms translated=0 pending=0 degraded=0
+[10:37:19] cue: 提交 src=[If you l] raw=[] dst=[] suppressed=false prov=true
+[10:37:19] cue: If you look inside that beak =>  | asr=6124ms mt=1562ms
+[10:37:19] cue: 历史行 #25 final=0 draft=1 mark=-
+[10:37:19] hold: 停留 2.20s mode=auto chars=0
+[10:37:20] cue: 提交 src=[If you l] raw=[] dst=[] suppressed=false prov=true
+[10:37:20] cue: If you look inside that beak =>  | asr=6124ms mt=1562ms
+[10:37:20] cue: 历史行 #26 final=0 draft=1 mark=-
+[10:37:20] hold: 顶上去 prev=
+[10:37:21] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（45→41 字）→ 已原位换字
+[10:37:21] procverify: Transformer 复核 · 已采纳修正 #16（45→41 字，12035ms）
+[10:37:22] cue: 按句号 #20 回填历史 → 如果在显微镜下观察那个烧杯，你可能会发现一支蜡烛
+[10:37:22] history-mark: #13 原文=[If you look inside that ] 来源=- 行=26 指纹=ff81643cf95c keySeq=12
+[10:37:22] cue: 草稿升终稿 #20 → 如果在显微镜下观察那个烧杯，你可能会发现一支蜡烛 mark=13
+[10:37:22] queue: #20 译文迟到,补到上一句
+[10:37:22] cue: 草稿升终稿 #20 → 如果在显微镜下观察那个烧杯，你可能会发现一支蜡烛 mark=13
+[10:37:22] queue: #20 译文迟到,回填历史记录
+[10:37:22] 补翻: 4595ms 55 字 → 25 字 state=verified status=translated
+[10:37:24] 渐进: 应用预览译文(20 字, 行 70 字)
+[10:37:24] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[10:37:26] watchdog: 识别恢复输出（监控告警结束）
+[10:37:26] sentence-final: key=epoch2#seq13 rev=4 audio=[29600,35800] boundary=punctuation_stable
+[10:37:26] queue: 入队 #22 len=70 pending=1
+[10:37:26] cue: 提交 src=[Maddie's] raw=[马迪正在用温度来] dst=[马迪正在用温度来] suppressed=false prov=true
+[10:37:26] cue: Maddie's using temperature t => 马迪正在用温度来扩展这一现象到新的场景。 | asr=7787ms mt=3482ms
+[10:37:26] cue: 历史行 #27 final=0 draft=1 mark=-
+[10:37:26] hold: 顶上去 prev=马迪正在用温度来扩展这一现象到新的场景。
+[10:37:27] queue: #22 译文未回,先用原文上屏
+[10:37:27] lat: #22 定稿→上屏 1561ms translated=0 pending=0 degraded=0
+[10:37:27] cue: 提交 src=[Maddie's] raw=[] dst=[] suppressed=false prov=true
+[10:37:27] cue: Maddie's using temperature t =>  | asr=7807ms mt=3482ms
+[10:37:27] cue: 历史行 #28 final=0 draft=1 mark=-
+[10:37:27] hold: 停留 2.20s mode=auto chars=0
+[10:37:27] stop: 停止采集(原因:主窗口按钮)
+[10:37:27] cue: 提交 src=[Maddie's] raw=[] dst=[] suppressed=false prov=true
+[10:37:27] cue: Maddie's using temperature t =>  | asr=7807ms mt=3482ms
+[10:37:27] cue: 历史行 #29 final=0 draft=1 mark=-
+[10:37:27] cue: 提交 src=[Maddie's] raw=[] dst=[] suppressed=false prov=true
+[10:37:27] cue: Maddie's using temperature t =>  | asr=7807ms mt=3482ms
+[10:37:27] cue: 历史行 #30 final=0 draft=1 mark=-
+[10:37:27] hold: 顶上去 prev=
+[10:37:27] cue: 按句号 #22 回填历史 → 迈迪老师利用温度来扩展这一现象到新的场景。
+[10:37:27] history-mark: #14 原文=[Maddie's using temperatu] 来源=- 行=30 指纹=d57bdbb46cb4 keySeq=13
+[10:37:27] cue: 草稿升终稿 #22 → 迈迪老师利用温度来扩展这一现象到新的场景。 mark=14
+[10:37:27] cue: 草稿升终稿 #22 → 迈迪老师利用温度来扩展这一现象到新的场景。 mark=14
+[10:37:27] queue: #22 译文迟到,回填历史记录
+[10:37:27] 补翻: 1816ms 70 字 → 21 字 state=verified status=translated
+[10:37:28] translate: 预览译文先缓存(39 字)

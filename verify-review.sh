@@ -91,8 +91,10 @@ chk('复核模型选择持久化 processReviewModel 并可恢复（日志出现 
 
 # ① 触发规则（纯静态）
 l = line('reviewprobe: rules ')
-chk('触发规则：普通句不送 / 第 5 句抽样送 / 规则标记送 / 含数字送 / 长句送 / 专名送 / I\'m 缩写不算专名',
-    'plain=0 sample5=1 flagged=1 digit=1 long=1 proper=1 contraction=0' in l, l)
+# R2-4 新契约：极短句（≤6 词或 ≤24 字符）一律触发独立复核，包括普通问候/专名/缩写短句；
+# 只有长且无风险的句子不送复核。旧断言“短句不送复核”正是 R2-4 的漏洞，已按新合同改为正向断言。
+chk('R2-4 风险触发：极短句（问候/第5句/专名/缩写/数字）必须送复核 / 长无风险句不送 / 规则标记送',
+    'plain=1 sample5=1 flagged=1 digit=1 long=0 proper=1 contraction=1' in l, l)
 
 # ② 回复解析（纯静态）
 l = line('reviewprobe: parse ')
@@ -129,7 +131,7 @@ chk('最近修正记一条「未通过校验（…）→ 已忽略，不改屏�
 
 # ④ 翻译忙（空档不足）
 l = line('reviewprobe: busy ')
-chk('翻译忙：等 0.5s 空档放弃，不调模型、统计不变（skipped=1 calls=0 reviewedUnchanged=1）',
+chk('翻译忙：等待复核槽位超时放弃，不调模型、统计不变（skipped=1 calls=0 reviewedUnchanged=1）',
     'skipped=1' in l and 'calls=0' in l and 'reviewedUnchanged=1' in l, l)
 
 # ⑤ 慢复核被新句取消

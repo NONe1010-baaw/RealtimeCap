@@ -50,6 +50,10 @@ final class RepeatUtteranceTests: XCTestCase {
                                  isReplayCandidate: false)
         coordinator.handle(result(text, meta: meta, rangeStart: Double(start) / 1000.0,
                                         rangeEnd: Double(end) / 1000.0))
+        // 让队列走真实终稿译文路径（原文占位只写草稿历史、不注册 HistoryMark）
+        if let p = coordinator.queue.pending.first {
+            coordinator.queue.completePending(id: p.id, target: "译文", revision: p.sourceRevision, state: .translated)
+        }
         settleQueue(coordinator)
     }
 

@@ -8,6 +8,7 @@ import RTStyle
 import RTVerify
 import RTPipeline
 import RTTranslation
+import RTModels
 
 public extension AppFacade {
     /// 默认预览 8 秒（与原 AppModel.previewOverlay(seconds: 8) 默认值一致）
@@ -28,6 +29,8 @@ public protocol AppFacade: ObservableObject {
     var overlay: SubtitleOverlayController { get }
     var speech: SpeechOutput { get }
     var settingsUI: SettingsUIState { get }
+    var workbenchUI: WorkbenchUIState { get }
+    var modelPackStore: ModelPackStore { get }
     var verify: VerifyCenter { get }
     var models: LocalModelManager { get }
     var processVerification: ProcessVerificationLog { get }
@@ -57,6 +60,9 @@ public protocol AppFacade: ObservableObject {
     var errorText: String? { get }
     var asrIssue: String? { get }
     var permissionHint: Bool { get }
+    var inputSilentWarning: String? { get }
+    var inputLevel: Float { get }
+    var awaitingAuthorization: Bool { get }
     var asrDNSBroken: Bool { get }
     var routingStatusText: String { get }
     var routingPolicy: FallbackPolicy { get }
@@ -65,12 +71,18 @@ public protocol AppFacade: ObservableObject {
     var cues: [Cue] { get }
     var currentSource: String { get }
     var currentTarget: String { get }
+    var currentTargetState: TargetState { get }
+    var displayState: StageDisplayState { get }
     var currentAsrMs: Double { get }
     var currentMtMs: Double { get }
+    var lastFinalAsrMs: Double { get }
+    var lastFinalMtMs: Double { get }
     var displaySource: String { get }
     var displayTarget: String { get }
     var canSwapLanguages: Bool { get }
     var latencySummary: String { get }
+    var sessionStartedAt: Date { get }
+    var menuBarStatusSymbol: String { get }
 
     // 命令
     func start()
@@ -89,4 +101,7 @@ public protocol AppFacade: ObservableObject {
     func refreshOfflineInfo()
     func refreshLocalModelFiles()
     func checkOfflineModels() async
+    func revealModelPath(_ path: String)
+    func openModelStorageFolder()
+    func shouldPresentOnboarding() -> Bool
 }

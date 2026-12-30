@@ -1,0 +1,50 @@
+[15:00:01] app launched
+[15:00:01] engine: routing: runMode=transformer mtModel=qwen3.5-0.8b thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15
+[15:00:02] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[15:00:02] modelfiles: 扫描完成 8/8 存在
+[15:00:03] menu: 应用菜单 = ["关于实时翻译", "---", "设置…", "---", "隐藏实时翻译", "隐藏其他", "全部显示", "---", "退出实时翻译"]
+[15:00:03] engine: watch: isReady -> ready
+[15:00:03] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[15:00:03] offline check: asr=true mt=installed
+[15:00:03] engine: 预热完成 99ms(out=好的，)
+[15:00:03] mt: probe ok qwen3.5-0.8b 119ms
+[15:00:03] asr: prepare begin plan=transformer/qwen3-asr-1.7b locale=en-US
+[15:00:05] asr: 本地识别就绪 Qwen3-ASR 1.7B 加载 930ms
+[15:00:05] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[15:00:05] meeting: 新建会议目录 /tmp/rtcap-0210/meetings-noreview/2026-12-30_15-00-05
+[15:00:05] meeting: 记录开始 dir=/tmp/rtcap-0210/meetings-noreview/2026-12-30_15-00-05 采集=电脑内部 识别=合并成一路
+[15:00:05] tap: 排除 1 个进程 [126]
+[15:00:05] tap: 系统音频已启动 48000Hz 2ch 8B/frame
+[15:00:05] capture: 源已启动 电脑内部=开 抗干扰=开 会议=开
+[15:00:05] capture: 会话开始 采集=电脑内部 识别=合并成一路 会议=开 profile=separate
+[15:00:13] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[15:00:19] watchdog: 检测到输入恢复 → 清除未检测到声音提示
+[15:00:19] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[15:00:28] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[15:01:04] watchdog: 检测到输入恢复 → 清除未检测到声音提示
+[15:01:05] 渐进: 应用预览译文(9 字, 行 11 字)
+[15:01:06] 渐进: 同句 revision 更新,保留已有译文
+[15:01:07] 渐进: 应用预览译文(33 字, 行 39 字)
+[15:01:08] 渐进: 同句 revision 更新,保留已有译文
+[15:01:09] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[15:01:11] llm: 译文达到 token 上限（172）→ 加大预算重试 1 次
+[15:01:14] translate error: 翻译服务输出达到 token 上限被截断
+[15:01:16] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[15:02:18] watchdog: 检测到输入恢复 → 清除未检测到声音提示
+[15:02:19] cue: provisional 换句丢弃，不入历史 [Oh, oh, oh, oh, ]
+[15:02:19] hold: 顶上去 prev=哎呀，哎呀，哎呀，哎呀，哎呀，哎呀，哎呀
+[15:02:19] 渐进: 应用预览译文(3 字, 行 5 字)
+[15:02:20] sentence-final: key=epoch1000001#seq2 rev=0 audio=[70200,71400] boundary=punctuation_stable
+[15:02:20] queue: 入队 #2 len=5 pending=1
+[15:02:20] queue: #2 译文就绪 pending=1 state=translated degraded=0
+[15:02:20] lat: #2 定稿→上屏 27ms translated=1 pending=0 degraded=0
+[15:02:20] cue: 提交 src=[Okay.] raw=[好的。] dst=[好的。] suppressed=false prov=false
+[15:02:20] cue: Okay. => 好的。 | asr=241ms mt=112ms
+[15:02:20] history-mark: #1 原文=[Okay.] 来源=- 行=- 指纹=6a581ee90118 keySeq=2
+[15:02:20] cue: 历史行 #0 final=1 draft=0 mark=1
+[15:02:20] speech=: 定稿补念 3 字(整句 3,已念 0)
+[15:02:20] hold: 停留 2.20s mode=auto chars=3
+[15:02:20] 补翻: 112ms 5 字 → 3 字 state=translated status=translated
+[15:02:22] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[15:02:22] hold: 到期,清掉当前句
+[15:02:28] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示

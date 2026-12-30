@@ -285,6 +285,13 @@ public final class SettingsStore: ObservableObject {
         return c
     }
 
+    /// 应用场景预设：只改识别/翻译模型选择（复核偏好与预算由 AppModel 同步）。
+    /// 不静默安装模型；预设对应模型缺失时界面仍按现有缺失提示。
+    public func applyScenePreset(_ preset: ModelScenePreset) {
+        asrTransformerModel = preset.asrTransformer
+        mtTransformerModel = preset.mtTransformer
+    }
+
     /// 落盘（保留 defaults write 改过的 failStreak / recoverStreak / trialIntervalSec）
     public func persistRoutingConfig() {
         let c = currentRoutingConfig()

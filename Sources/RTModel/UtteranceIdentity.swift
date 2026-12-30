@@ -16,11 +16,26 @@ public struct UtteranceMeta: Equatable, Sendable {
     public let revision: Int
     public let sentenceState: SentenceState?
     public let boundaryReason: String
+    /// HV-34：解码器契约与声学语音证据（旧后端/旧夹具未知时为 -1 / 0）。
+    public let decodeId: Int
+    public let stableText: String?
+    public let voicedMs: Int
+    public let speechProbability: Double
+    /// P1-3：事件所在 epoch 的全局音频基准（毫秒）；旧事件缺省为 0。
+    public let epochBaseMs: Int
+    /// R2-4：ASR 终态词尾完整性合同（旧后端缺省 true 兼容）。
+    public let tailComplete: Bool
+    /// P1-5：桥端这一次解码/事件耗时（毫秒；旧探针缺省 0）。用于 latency-anomaly 日志区分
+    /// “桥端分块/解码慢”与“App 时基错误”。
+    public let decodeMs: Double
 
     public init(streamEpoch: Int = 0, seq: Int = 0, audioStartMs: Int = 0,
                 audioEndMs: Int = 0, isReplayCandidate: Bool = false,
                 revision: Int = 0, sentenceState: SentenceState? = nil,
-                boundaryReason: String = "") {
+                boundaryReason: String = "", decodeId: Int = 0,
+                stableText: String? = nil, voicedMs: Int = -1,
+                speechProbability: Double = -1.0, epochBaseMs: Int = 0,
+                tailComplete: Bool = true, decodeMs: Double = 0) {
         self.streamEpoch = streamEpoch
         self.seq = seq
         self.audioStartMs = audioStartMs
@@ -29,7 +44,29 @@ public struct UtteranceMeta: Equatable, Sendable {
         self.revision = revision
         self.sentenceState = sentenceState
         self.boundaryReason = boundaryReason
+        self.decodeId = decodeId
+        self.stableText = stableText
+        self.voicedMs = voicedMs
+        self.speechProbability = speechProbability
+        self.epochBaseMs = max(0, epochBaseMs)
+        self.tailComplete = tailComplete
+        self.decodeMs = max(0, decodeMs)
     }
+
+    /// 把桥进程内的本地 epoch 映射到 App 级命名空间：每个 LocalASRBackend 实例分配唯一 base，
+    /// 防止识别后端中途切换/重启后新进程从 epoch0 重新计数，与旧进程的 UtteranceKey 碰撞被误判为重复。
+    public func addingStreamEpochBase(_ base: Int) -> UtteranceMeta {
+        UtteranceMeta(streamEpoch: base + streamEpoch, seq: seq,
+                      audioStartMs: audioStartMs, audioEndMs: audioEndMs,
+                      isReplayCandidate: isReplayCandidate, revision: revision,
+                      sentenceState: sentenceState, boundaryReason: boundaryReason,
+                      decodeId: decodeId, stableText: stableText, voicedMs: voicedMs,
+                      speechProbability: speechProbability, epochBaseMs: epochBaseMs,
+                      tailComplete: tailComplete, decodeMs: decodeMs)
+    }
+
+    public var globalAudioStartMs: Int { LatencyClock.globalRangeMs(epochBaseMs: epochBaseMs, audioStartMs: audioStartMs, audioEndMs: audioEndMs).start }
+    public var globalAudioEndMs: Int { LatencyClock.globalRangeMs(epochBaseMs: epochBaseMs, audioStartMs: audioStartMs, audioEndMs: audioEndMs).end }
 
     public var isProvisional: Bool { sentenceState == .provisional }
     public var isStableFinal: Bool { sentenceState == .stableFinal }
@@ -40,7 +77,9 @@ public struct UtteranceMeta: Equatable, Sendable {
                       revision: revision,
                       state: sentenceState ?? .provisional,
                       text: text, audioStartMs: audioStartMs, audioEndMs: audioEndMs,
-                      boundaryReason: boundaryReason, isReplayCandidate: isReplayCandidate)
+                      boundaryReason: boundaryReason, isReplayCandidate: isReplayCandidate,
+                      decodeId: decodeId, stableText: stableText,
+                      voicedMs: voicedMs, speechProbability: speechProbability)
     }
 }
 

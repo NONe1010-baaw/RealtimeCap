@@ -355,9 +355,11 @@ public final class CaptureSession {
     }
 
     /// App 级识别存活看门狗（P0-3）：读取采集缓冲计数与最近一次高于人声下限的能量时间（systemUptime 基准）。
-    public func audioActivitySnapshot() -> (systemBuffers: Int, micBuffers: Int, lastVoiceUptime: TimeInterval) {
+    public func audioActivitySnapshot() -> (systemBuffers: Int, micBuffers: Int, lastVoiceUptime: TimeInterval, inputLevel: Float) {
         let st = stats.snapshot()
-        return (st.systemBuffers, st.micBuffers, st.lastVoiceUptime)
+        let now = ProcessInfo.processInfo.systemUptime
+        let level: Float = (st.lastLevelUptime > 0 && now - st.lastLevelUptime <= 0.5) ? st.inputLevel : 0
+        return (st.systemBuffers, st.micBuffers, st.lastVoiceUptime, level)
     }
 
     /// App 级看门狗兜底：整条采集源重启（停源 flush 尾帧 → 重建 tap/麦克风/混音；会议录音保持打开）。
@@ -475,8 +477,9 @@ private final class CaptureRuntime: @unchecked Sendable {
     func handleSystem(_ buffer: AVAudioPCMBuffer) {
         clockMark?()
         stats.bumpSystem()
-        if let db = Self.bufferDbfs(buffer), db > Self.watchdogVoiceFloorDbfs {
-            stats.noteVoice()
+        if let db = Self.bufferDbfs(buffer) {
+            stats.noteLevel(db)
+            if db > Self.watchdogVoiceFloorDbfs { stats.noteVoice() }
         }
         if both {
             mixer?.ingest(buffer, source: .system)
@@ -498,8 +501,9 @@ private final class CaptureRuntime: @unchecked Sendable {
         let frames = Int(buffer.frameLength)
         let samples = micConv.convertToSamples(buffer)
         guard !samples.isEmpty else { return }
-        if let db = Self.samplesDbfs(samples), db > Self.watchdogVoiceFloorDbfs {
-            stats.noteVoice()
+        if let db = Self.samplesDbfs(samples) {
+            stats.noteLevel(db)
+            if db > Self.watchdogVoiceFloorDbfs { stats.noteVoice() }
         }
         recordDebug(frames: frames, samples: samples.count)
         var out: [Float] = []
@@ -582,10 +586,14 @@ final class CaptureStats: @unchecked Sendable {
         var mixFrames: Int
         var echoSuppressed: Bool
         var lastVoiceUptime: TimeInterval
+        var inputLevel: Float
+        var lastLevelUptime: TimeInterval
     }
     private let lock = NSLock()
     private var sys = 0, mic = 0, mix = 0, echo = false
     private var lastVoice: TimeInterval = -1
+    private var inputLevel: Float = 0
+    private var lastLevelUptime: TimeInterval = -1
     var onEchoChange: ((Bool) -> Void)?
 
     func bumpSystem() { lock.lock(); sys += 1; lock.unlock() }
@@ -596,7 +604,19 @@ final class CaptureStats: @unchecked Sendable {
         if uptime > lastVoice { lastVoice = uptime }
         lock.unlock()
     }
-    func reset() { lock.lock(); sys = 0; mic = 0; mix = 0; echo = false; lastVoice = -1; lock.unlock() }
+    /// P2-6：输入电平条用；dBFS -60…0 归一化到 0…1（低于 -60 记 0），0.5s 无新回调由快照归零。
+    func noteLevel(_ db: Double, at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let clamped = max(0.0, min(1.0, (db + 60.0) / 60.0))
+        lock.lock()
+        inputLevel = Float(clamped)
+        if uptime > lastLevelUptime { lastLevelUptime = uptime }
+        lock.unlock()
+    }
+    func reset() {
+        lock.lock()
+        sys = 0; mic = 0; mix = 0; echo = false; lastVoice = -1; inputLevel = 0; lastLevelUptime = -1
+        lock.unlock()
+    }
 
     func setEchoSuppressed(_ value: Bool) {
         lock.lock()
@@ -610,7 +630,7 @@ final class CaptureStats: @unchecked Sendable {
     func snapshot() -> Snapshot {
         lock.lock(); defer { lock.unlock() }
         return Snapshot(systemBuffers: sys, micBuffers: mic, mixFrames: mix, echoSuppressed: echo,
-                        lastVoiceUptime: lastVoice)
+                        lastVoiceUptime: lastVoice, inputLevel: inputLevel, lastLevelUptime: lastLevelUptime)
     }
 }
 

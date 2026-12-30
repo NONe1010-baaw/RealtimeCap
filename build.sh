@@ -22,6 +22,12 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/asr_bridge.py "$APP/Contents/Resources/asr_bridge.py"
 # 断句模块(2026-12-27): 从 asr_bridge.py 拆出的独立文件, 桥会 import 它
 cp Resources/asr_sentence_cutter.py "$APP/Contents/Resources/asr_sentence_cutter.py"
+# 提示词与调用参数（总纲 §5：版本化资源，不写死在代码字符串里）
+rm -rf "$APP/Contents/Resources/prompts"
+cp -R Resources/prompts "$APP/Contents/Resources/prompts"
+# 模型下载链接配置（不把链接写死在程序里）
+cp Resources/models_link.json "$APP/Contents/Resources/models_link.json"
+
 # 设置页预览照片(如已生成/提供)
 if [ -f Resources/preview-landscape.jpeg ]; then
   cp Resources/preview-landscape.jpeg "$APP/Contents/Resources/preview-landscape.jpeg"

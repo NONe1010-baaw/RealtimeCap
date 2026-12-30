@@ -1,0 +1,137 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1",
+        "图2",
+        "图3",
+        "图4",
+        "图5"
+      ],
+      "index": 0,
+      "name": "证据摘要图显示 Swift 单测 272 tests / 0 failures、Python 49 tests OK、模块依赖检查 PASS 128 个 Swift 文件、模型锁 PASS 5 个模型包 / 13 条记录",
+      "reason": "图1显示测试通过，图2、3、4、5截图清晰展示设置、验证、字幕浮层等界面，符合README描述",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 1,
+      "name": "证据摘要图显示 build.sh 退出码 0、版本 0.2.10 (build 39)、DMG 的 SHA-256 与 .sha256 文件一致、rtcap --help 输出 5 个参数",
+      "reason": "图1显示build.sh退出码0、版本0.2.10，rtcap --help输出5个参数，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 2,
+      "name": "设置›模型截图是真实的 macOS 设置界面，能看到运行模式、识别与翻译模型、兜底机翻等设置项",
+      "reason": "图2清晰显示设置界面，含运行模式、模型选择等项",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2",
+        "图3"
+      ],
+      "index": 3,
+      "name": "设置›验证截图显示 Transformer 复核开关/模型选择与资源卡片（复核模型内存、端口、系统资源等）",
+      "reason": "图2显示模型页含Transformer开关，图3显示验证页含复核开关及内存端口信息，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图4"
+      ],
+      "index": 4,
+      "name": "overlay.png 是双语字幕浮层截图，包含大号中文译文主行与下方英文原文",
+      "reason": "图4显示字幕浮层含中文主行与英文原文",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图5"
+      ],
+      "index": 5,
+      "name": "主窗口历史截图显示实时中英对照字幕历史条目与底部延迟/状态栏",
+      "reason": "图5显示历史记录区有中英对照条目，底部状态栏显示延迟数据",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-30T07:42:45Z",
+  "durationSec": 1103.904676333,
+  "evidence": [
+    {
+      "detail": "1037x1400",
+      "id": "32fa70bf1ae676d68fed4208345253c1",
+      "kind": "image",
+      "label": "图1（readme_verify_summary.png）",
+      "path": "/tmp/rtcap-readme-verify/readme_verify_summary.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1299x1400",
+      "id": "36bc87ad60d969cb8582f44aa39ee826",
+      "kind": "image",
+      "label": "图2（settings-model.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/images/settings-model.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1291x1400",
+      "id": "4677be559cc0d1438919425843e7c7c5",
+      "kind": "image",
+      "label": "图3（verify.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/images/verify.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1100x132",
+      "id": "7a3f0fff79e7b2215ed5b81d8b8f08e2",
+      "kind": "image",
+      "label": "图4（overlay.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/images/overlay.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x987",
+      "id": "6fa951826d60549045e65b77b5f545c5",
+      "kind": "image",
+      "label": "图5（compact_03_main_history.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/阶段四验证-build39/compact_03_main_history.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（6/6 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/71c3f4b0942279f332764ec798017c09/report.md",
+  "runId": "71c3f4b0942279f332764ec798017c09",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 6,
+    "total": 6,
+    "uncertain": 0
+  },
+  "title": "RealtimeCap 0.2.10 README与最小验证验收",
+  "verdict": "pass"
+}

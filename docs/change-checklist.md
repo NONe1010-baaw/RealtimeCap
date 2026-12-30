@@ -72,11 +72,11 @@ swift test                  # 48 个纯逻辑单测（约 6 秒）
 
 | 脚本 | 原因 | 现状 |
 |---|---|---|
-| `verify-loop` | 依赖"跨句 8 秒近似合并",该合并会误杀相邻真句子,已停用 | 由 `verify-repeat`(同段音频)覆盖 |
+| `verify-loop` | 依赖"跨句 8 秒近似合并",该合并会误杀相邻真句子,已停用 | 2026-12-29 已删除（git `091a801` 可查）；由 `verify-repeat`(同段音频)覆盖 |
 | `verify-near` | 同上;近似合并只在 `rangeEnd` 未前进时生效 | 同上 |
 | `verify-transition` | 2026-12-28 按恢复后的「老句上移」实现重写(日志逐帧 + screencapture 逐帧 ≥10 帧/秒;49 项),重新计入 `preflight --full` 门禁 | 已恢复门禁 |
 
-`verify-loop` / `verify-near` 保留在仓库里,但不计入 `preflight` 门禁。
+`verify-loop` / `verify-near` 已从仓库删除；现行 22 个 `verify-*.sh` 全部计入 `preflight.sh --full`。
 
 ## 三、判定规则
 
@@ -221,3 +221,21 @@ swift test                  # 48 个纯逻辑单测（约 6 秒）
 - **安装**：`0.1.2` build 20 安装到 `/Applications/实时翻译.app`（旧 build 19 备份 `/tmp/rtcap-backup-20261228-233200.app`，codesign 通过，后台进程存活）。
 
 > 版本更新（2026-12-28）：应用版本号升级为 `0.2.0`（build 21），已重新编译并安装到 `/Applications/实时翻译.app`；旧 build 20 备份 `/tmp/rtcap-backup-20261228-233341.app`。
+
+---
+
+## 0.2.3 新增检查项（2026-12-29 根因修复 + 总纲工程项）
+
+改到以下区域时按对应条目核对并跑门禁四连（`swift test` → `scripts/check-imports.sh` → `preflight.sh` → `preflight.sh --full`）：
+
+| 改动区域 | 必须跑的检查 | 关键断言/不变量 |
+|---|---|---|
+| 翻译结果契约（`TranslationOutcome` / `PendingSentence` / `ProcessVerifier`） | `Tests/RealtimeCapTests/TranslationContractTests` + `verify-process`/`verify-hold` | 合法短译文不被长度比拒绝；空/同原文/请求失败不渲染为定稿；`degraded/sourcePlaceholder` 有标记 |
+| 翻译调度（`TranslationDispatcher` / `TranslationJob` / `SentenceQueue`） | `TranslationSingleFlightTests` + `verify-queue`/`verify-dup` | 同 `sentenceID#revision` 单飞（1 基础 + 最多 1 修复重译）；旧 revision 不覆盖新结果；失败缓存不无限重试 |
+| ASR 断句/静音端点（`Resources/asr_sentence_cutter.py` / `asr_bridge.py`） | Python 40 项 + `eval/run.sh` 相关场景 | 所有 final 出口走 `_can_finalize`（stable_ok + 同文确认 ≥2 次 + 声学证据）；不稳定尾部标点不定稿；短答 `Okay.` 两次确认可 final |
+| 复核调度（`ProcessReviewer` / `ProcessGateAdapter`） | `ProcessReviewSchedulingTests` + `verify-review` | 默认不无条件抽样；仅风险触发且受预算限制；过期/翻页请求不得采纳 |
+| 延迟时基（`LatencyClock` / `UtteranceMeta` / `PipelineCoordinator`） | `LatencyClockTests` + `verify-latency` | ASR 全局音频时基换算；>10s 写 `latency-anomaly` |
+| 模型路由/扫描预设（`RoutingConfig` / `ModelPackCatalog` / `SettingsStore`） | `ModelPolicyAndPackTests` + `verify-models`/`verify-settings` | 标准包默认 0.8B 官方；高精度包默认 4B 官方；无审查版独立卡片/手动选择不被覆盖 |
+| 提示词或调用参数（`Resources/prompts/`） | `PromptLibraryTests` + L3 `eval/run.sh` | `PromptLibrary.version` 与 `params-<v>.json`、模板 `<v>` 一致；换版本需跑 L3 并存档对比 |
+| 模型包/发布锁（`RTModels`、`releases/models.lock.json`） | `scripts/verify-model-lock.py`（发布时 `--no-local` 外加本机实算） | 5 个包 / 13 条模型记录；sha256、manifestChecksum、bundleSizeBytes 与已安装模型一致 |
+| 发布构建 | `./build.sh` → `./package.sh` | DMG 不含模型/大体积载荷/非系统库；`releases/README.md` 登记 SHA-256；`Resources/prompts` 已拷入 App `Contents/Resources/prompts` |

@@ -44,8 +44,49 @@ public final class PipelineCoordinator {
     /// 电脑车道最近提交的句子（L3 现场文本去重 ±3s 用）
     public var recentSystemTexts: [(source: String, at: Double)] = []
     /// HV-32：话语实例身份装配（会话 + 来源 + 桥 epoch/seq/音频区间；无桥元数据的系统识别按到达序号生成新实例）。
-    private let utteranceSessionID = UUID().uuidString
+    /// 每次开始监听都换新 sessionID：识别桥每轮从 epoch=1/seq=1/audio=0 重新计数，
+    /// 若跨监听复用同一 sessionID，第二轮 key 会与第一轮完全相同而被准入层当成旧句拒收。
+    private var utteranceSessionID = UUID().uuidString
     private var noMetaUtteranceSeq = 0
+    /// P1-5：最近一次 partial 的音频结束点（秒，与 rangeEnd 同口径），用于 latency-anomaly 解释桥端滞后。
+    private var lastPartialAudioEnd: Double = 0
+
+    /// P1-5：长句渐进预览合并阈值（2026-12-30 交接文档阶段二）。
+    public static let partialGrowThreshold = 8
+    public static let partialWaitThreshold = 1.2
+    public static let shortImmediateMaxChars = 16
+
+    /// 纯决策：是否值得为一个新的 partial revision 发起预览翻译。
+    /// 首稿立即；短句（≤16 字）立即；否则要新增 ≥8 字或距上次请求 ≥1.2s，避免每个 partial 都取消重排。
+    public static func shouldRequestPartialPreview(text: String, lastTranslated: String,
+                                                   waited: Double, isFirstPreview: Bool) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != lastTranslated.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+        if isFirstPreview { return true }
+        if trimmed.count <= shortImmediateMaxChars { return true }
+        if trimmed.count - lastTranslated.trimmingCharacters(in: .whitespacesAndNewlines).count >= partialGrowThreshold { return true }
+        return waited >= partialWaitThreshold
+    }
+
+    /// 开始一次新的监听会话：换新的话语会话身份，并清空准入层本轮的到访/回放窗口，
+    /// 保留历史账本与已落盘流水；同轮内 partial→final 继续复用同一 key。
+    public func beginNewListeningSession() {
+        utteranceSessionID = UUID().uuidString
+        noMetaUtteranceSeq = 0
+        admission.beginSession()
+        queue.recentCommits.removeAll()
+        queue.recentCommitUtteranceKeys.removeAll()
+        queue.lastCommittedSource = ""
+        queue.lastCommittedAt = 0
+        queue.lastSettledText = ""
+        queue.lastSettledRangeEnd = .infinity
+        queue.lastSettledUtteranceKey = nil
+        lastPartialAudioEnd = 0
+        stage.resetLatencyMetrics()
+    }
+
+    /// 兼容旧命名；等价于 beginNewListeningSession()。
+    public func beginListeningSession() { beginNewListeningSession() }
 
     func makeUtteranceKey(origin: CaptureSourceTag?, meta: UtteranceMeta?,
                           rangeStart: Double, rangeEnd: Double, isSettled: Bool,
@@ -87,6 +128,7 @@ public final class PipelineCoordinator {
         session = SessionController(settings: settings, engine: engine, modelAsset: modelAsset, speechLight: speechOutput.activity)
 
         // B-2：同一准入服务注入所有组件（历史标记账本为其内部组件）
+        recorder.settings = settings
         recorder.admission = admission
         queue.admission = admission
         gate.admission = admission
@@ -118,6 +160,7 @@ public final class PipelineCoordinator {
         gate.recorder = recorder
         gate.coordinator = self
         engine.setReviewModelChoice(gate.processVerification.reviewModelChoice)
+        engine.setReviewPreference(gate.processVerification.reviewPreference)
         engine.onMachineFallback = { [weak gate] in
             gate?.processVerification.recordMachineFallback()
         }
@@ -147,6 +190,7 @@ public final class PipelineCoordinator {
         // HV-32：recordCue 旧路径也不按文本指纹吞重复（新实例逐条写历史、各拿新 mark）。
         recorder.checkRecent = { _ in false }
         recorder.noteCommit = { [weak q] s in q?.noteCommitted(s) }
+        recorder.noteCommitWithKey = { [weak q] source, key in q?.noteCommitted(source, utteranceKey: key) }
 
         splitter.onTick = { [weak self] in self?.tickEndpoint() }
     }
@@ -199,13 +243,21 @@ public final class PipelineCoordinator {
         return "\(asr) → \(mt) · 未启动"
     }
 
+    /// 目标语言切换：通知引擎并立刻失效旧语种作业/预览缓存。
+    public func applyTargetLocaleChange(_ locale: String) {
+        engine.targetLocale = locale
+        dispatcher.syncRouteIfNeeded()
+    }
+
     /// 设置变更：下发给翻译引擎；正在运行时识别侧也按新配置重建后端。
     public func applyRoutingConfig() {
         let c = settings.currentRoutingConfig()
         session.asrSwitch.policy = c.policy
         engine.configure(runMode: c.runMode, model: c.mtTransformer, policy: c.policy)
         engine.setReviewModelChoice(gate.processVerification.reviewModelChoice)
+        engine.setReviewPreference(gate.processVerification.reviewPreference)
         engine.targetLocale = settings.targetLocale
+        dispatcher.syncRouteIfNeeded()
         // P2-3：切到非 Transformer 通道时立即释放 4B 复核服务端
         if !engine.transformerRouteActive {
             LocalLLMTranslator.shutdownReviewServer(reason: "翻译路由不使用 Transformer")
@@ -298,20 +350,31 @@ public final class PipelineCoordinator {
     /// 把正在显示的这句推到上一行（HV-33：同 sentenceKey 原位更新，不同 key 才顶行）。
     public func pushCurrentUp() {
         let shownFor = stage.fullShownAt > 0 ? max(0, RuntimeClock.now() - stage.fullShownAt) : 0
+        let finishedFullShownAt = stage.fullShownAt
         overlay.beginReplaceBlock(shownFor: shownFor)
         let finished = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
         let finishedID = queue.currentSentenceID
         let finishedSourceRevision = queue.currentSourceRevision
         let finishedTargetRevision = queue.currentTargetRevision
+        let finishedTranslationState = queue.currentTranslationState
         let finishedWasProvisional = stage.targetIsProvisional
         if !finished.isEmpty {
-            let wasCommittedFinal = stage.currentCommitted && !stage.targetIsProvisional
-                && !stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && CueText.normalizedForCompare(stage.currentTarget) != CueText.normalizedForCompare(finished)
-            commitCurrent(final: false, performScreenTransition: false)
-            // HV-33：队列已定稿上屏的整句无需再补翻（旧路径重翻会把刚拿到的译文覆盖成原文/机翻）。
-            if !wasCommittedFinal {
-                dispatcher.finishTranslate(finished, sentenceID: finishedID, revision: finishedSourceRevision)
+            if stage.currentSentenceState == .provisional {
+                // HV-34：provisional 只是实时显示，换句时直接丢弃；不写历史、不注册 HistoryMark、不补翻/补念。
+                RuntimeClock.trace("cue: provisional 换句丢弃，不入历史 [\(String(finished.prefix(16)))]")
+            } else {
+                let wasCommittedFinal = stage.currentCommitted && !stage.targetIsProvisional
+                    && TranslationText.isUsableTranslation(source: finished, target: stage.currentTarget, targetLocale: settings.targetLocale)
+                // 根因修复（HV-35）：已定稿上屏的句子已经写过终稿历史/已注册 HistoryMark。
+                // pushCurrentUp 只负责“离开当前显示并顶到上一行”，不得再以 final:false 调 commitCurrent
+                // 追加一条草稿历史行与重复 cue（否则每句换行都会多出一条草稿行、破坏队列/历史顺序）。
+                if !wasCommittedFinal {
+                    commitCurrent(final: false, performScreenTransition: false)
+                }
+                // HV-33：队列已定稿上屏的整句无需再补翻（旧路径重翻会把刚拿到的译文覆盖成原文/机翻）。
+                if !wasCommittedFinal {
+                    dispatcher.finishTranslate(finished, sentenceID: finishedID, revision: finishedSourceRevision)
+                }
             }
         }
         let prevMark = stage.currentHistoryMark
@@ -324,70 +387,95 @@ public final class PipelineCoordinator {
         let t = stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
         let s = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        // 先离开停留态再清字段：避免 currentTarget.didSet 在清屏过程中重排一个空句的停留计时。
+        stage.currentCommitted = false
         stage.currentSource = ""
         stage.currentTarget = ""
         stage.targetIsProvisional = false
         stage.fullShownAt = 0
-        stage.currentCommitted = false
         stage.currentHistoryMark = nil
         stage.currentUtteranceKey = nil
+        stage.currentSentenceState = nil
+        stage.currentSourceFinal = false
+        stage.currentVoicedMs = -1
+        stage.currentSpeechProbability = -1.0
         queue.currentSentenceID = nil
         queue.shownSentenceID = nil
         queue.currentSourceRevision = 0
         queue.currentTargetRevision = 0
+        queue.currentTranslationState = .pending
 
         guard !t.isEmpty || !s.isEmpty else { return }
         guard styleStore.style.hold.keepPrevious else {
             stage.previousSource = ""
             stage.previousTarget = ""
             stage.previousTargetIsProvisional = false
+            stage.previousFullShownAt = 0
             stage.previousHistoryMark = nil
             stage.previousUtteranceKey = nil
             queue.previousSentenceID = nil
             queue.previousSourceRevision = 0
             queue.previousTargetRevision = 0
+            queue.previousTranslationState = .pending
             return
         }
         stage.previousSource = s
         stage.previousTarget = t
         stage.previousTargetIsProvisional = finishedWasProvisional
+        stage.previousFullShownAt = finishedWasProvisional ? 0 : finishedFullShownAt
         stage.previousHistoryMark = prevMark
         stage.previousUtteranceKey = prevKey
         queue.previousSentenceID = finishedID
         queue.previousSourceRevision = finishedSourceRevision
         queue.previousTargetRevision = finishedTargetRevision
+        queue.previousTranslationState = finishedTranslationState
         RuntimeClock.trace("hold: 顶上去 prev=\(t.prefix(20))")
     }
 
     public func commitCurrent(final: Bool, announce: Bool = true, leaveOnScreen: Bool = false,
                        recordHistory: Bool = true,
                        performScreenTransition: Bool = true) {
+        // HV-34：provisional 只允许显示；即使调用方要求写历史/补念，也在终态层降级拦截。
+        // leaveOnScreen=true 仅保留旧探针/旧调用显式展示兼容（现有 132 项测试口径）；
+        // 生产换句 pushCurrentUp 已直接跳过 provisional；default/自动提交遇 provisional 一律拦截历史/补念。
+        let isProvisionalCommit = stage.currentSentenceState == .provisional && !leaveOnScreen
+        let targetWasProvisional0 = stage.targetIsProvisional
+        // 根因修复（RC-1/RC-2）：源终态与译文终态分开判定。
+        // 真实 ASR 路径里，源句已 stable_final 但译文仍为占位/草稿/失败时，只写“草稿历史行”：
+        // 不注册 HistoryMark、不记最近已提交、isFinal=false，终稿到达时由 finalizeHistory 原子升级。
+        // 旧探针没有 currentSentenceState/currentSourceFinal，保留 legacy 参数语义。
+        let srcForDraftCheck = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawForDraftCheck = stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usableForDraftCheck = !rawForDraftCheck.isEmpty
+            && TranslationText.isUsableTranslation(source: srcForDraftCheck, target: rawForDraftCheck, targetLocale: settings.targetLocale)
+        let isPipelineSourceFinal = stage.currentSourceFinal || stage.currentSentenceState == .stableFinal
+        let isDraftTargetCommit: Bool = {
+            if stage.currentSentenceState == .provisional && !leaveOnScreen { return false }
+            if isPipelineSourceFinal {
+                return stage.targetIsProvisional || !final || !usableForDraftCheck
+            }
+            return !final && targetWasProvisional0 && !leaveOnScreen
+        }()
+        let shouldRecordHistory = recordHistory && !isProvisionalCommit
+        let shouldRegisterHistoryMark = shouldRecordHistory && !isDraftTargetCommit
+        let shouldAnnounce = announce && !isProvisionalCommit && !isDraftTargetCommit
+        if isProvisionalCommit && (recordHistory || announce) {
+            RuntimeClock.trace("cue: provisional 提交拦截历史/补念，仅保留屏显")
+        }
         let showIDSnapshot = queue.currentSentenceID ?? queue.shownSentenceID
         let targetWasProvisional = stage.targetIsProvisional
         let src = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
-        var raw = stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
-        var translatedSuppressed = false
-        let looksTruncated = !raw.isEmpty && src.count >= 12
-            && Double(raw.count) < Double(src.count) * 0.25
-        var keptScreenTranslation = false
-        if looksTruncated {
-            raw = ""
-            translatedSuppressed = true
-            if targetWasProvisional || stage.currentTarget.isEmpty {
-                stage.currentTarget = src
-            } else {
-                keptScreenTranslation = true
-            }
-            RuntimeClock.trace("cue: 译文疑似截断(\(raw.count)/\(stage.currentTarget.count)),等补翻")
-        }
+        let raw = stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+        // P0-1：删除「译文长度比例 < 25% 判截断」启发式；任何非空译文都按契约状态上屏，长度异常只做复核标记。
+        let translatedSuppressed = false
         var dst = raw.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }) ? raw : ""
         if !dst.isEmpty,
-           CueText.normalizedForCompare(dst) == CueText.normalizedForCompare(src) {
+           !TranslationText.isUsableTranslation(source: src, target: dst, targetLocale: settings.targetLocale) {
             dst = ""
         }
         guard !src.isEmpty else { return }
         let currentKey = stage.currentUtteranceKey
-        if recordHistory, let ownMark = stage.currentHistoryMark {
+        if shouldRecordHistory, !isDraftTargetCommit, let ownMark = stage.currentHistoryMark {
             let sameSource = ownMark.source == src
                 || ownMark.fingerprint == HistoryMark.fingerprint(src)
             // HV-33：有 sentenceKey 时同 key = 同句（revision 可改写原位更新）；
@@ -401,36 +489,50 @@ public final class PipelineCoordinator {
             if sameOccurrence {
                 if let idx = recorder.cues.lastIndex(where: { $0.historyMark?.id == ownMark.id || $0.logRow == ownMark.row }) {
                     if sameSource {
-                        // 同句同文重复定稿：不新增行；若此时才有更好译文则补到同一行。
-                        if !dst.isEmpty,
-                           recorder.cues[idx].target == recorder.cues[idx].source
-                            || dst.count > recorder.cues[idx].target.count {
-                            recorder.updateCueTarget(idx, dst)
-                            if stage.currentSource == src { stage.currentTarget = dst }
-                            RuntimeClock.trace("cue: 同句重复定稿补译文(\(dst.count) 字)，原位更新")
+                        // 同句同文重复定稿：不新增行；非空可用译文按版本/终稿位替换同一行（不再用长度比较）。
+                        if !dst.isEmpty {
+                            let old = recorder.cues[idx]
+                            let shouldReplace = !old.isFinal || !old.targetState.isDisplayable || old.target.isEmpty
+                                || final || queue.currentSourceRevision >= old.revision
+                            if shouldReplace {
+                                recorder.updateCueTarget(idx, dst)
+                                recorder.cues[idx].isFinal = old.isFinal || !isDraftTargetCommit
+                                if let row = old.logRow {
+                                    recorder.subLog.updateTarget(row: row, target: dst)
+                                }
+                                if stage.currentSource == src { stage.currentTarget = dst }
+                                RuntimeClock.trace("cue: 同句重复定稿原位更新(\(dst.count) 字)")
+                            }
                         } else {
                             RuntimeClock.trace("admission: 当前实例已入历史 #\(ownMark.id)，跳过重复定稿")
                         }
+                        if leaveOnScreen { stage.currentCommitted = true; stage.scheduleHold() }
                         return
                     }
                     // HV-33：同一 sentenceKey/revision 的改写 → 原位替换屏上行、历史同一行/同一 mark。
                     let old = recorder.cues[idx]
                     let newTarget: String
                     if dst.isEmpty {
-                        newTarget = src
-                    } else if stage.targetIsProvisional && old.target != old.source && !final {
+                        // 译文缺失时保留旧的合法译文（若有），绝不退回原文。
+                        newTarget = old.targetState.displayableText ?? ""
+                    } else if stage.targetIsProvisional && old.targetState.isDisplayable && !final {
                         newTarget = old.target
                     } else {
                         newTarget = dst
                     }
+                    let newState: TargetState = newTarget.isEmpty
+                        ? (stage.currentTargetState.isFailed ? .failed(stage.currentTargetState.failureReason ?? "译文不可用") : .pending)
+                        : (final && !stage.targetIsProvisional ? .final(newTarget, verified: stage.currentTargetState.verified)
+                                                               : .provisional(newTarget))
                     recorder.cues[idx].source = src
                     recorder.cues[idx].target = newTarget
+                    recorder.cues[idx].targetState = newState
                     recorder.cues[idx].isFinal = final
                     recorder.cues[idx].revision = queue.currentSourceRevision
                     recorder.cues[idx].utteranceKey = currentKey ?? old.utteranceKey
                     recorder.cues[idx].historyMark = ownMark
                     if let row = old.logRow {
-                        SubtitleLog.shared.replaceRow(row: row, source: src, target: newTarget)
+                        recorder.subLog.replaceRow(row: row, source: src, target: newTarget)
                     }
                     admission.historyStore.updateSource(id: ownMark.id, source: src, row: old.logRow)
                     if let updated = admission.historyStore.mark(id: ownMark.id) {
@@ -441,54 +543,124 @@ public final class PipelineCoordinator {
                         stage.currentHistoryMark = updated
                     }
                     stage.targetIsProvisional = dst.isEmpty || targetWasProvisional || !final
+                    if leaveOnScreen { stage.currentCommitted = true; stage.scheduleHold() }
                     RuntimeClock.trace("cue: 同句 revision 原位更新历史行 [\(old.source.prefix(12))] → [\(src.prefix(16))]")
                     return
                 }
             }
         }
-        if recordHistory, queue.isRecentCommitted(src, utteranceKey: currentKey) {
+        if shouldRecordHistory, queue.isRecentCommitted(src, utteranceKey: currentKey) {
             RuntimeClock.trace("cue: 跳过同 sentenceKey 重复定稿(\(src.count) 字)")
+            if leaveOnScreen { stage.currentCommitted = true; stage.scheduleHold() }
             return
         }
         stage.targetIsProvisional = dst.isEmpty || targetWasProvisional || !final
-        if keptScreenTranslation && final { stage.targetIsProvisional = false }
         if !stage.targetIsProvisional { stage.fullShownAt = RuntimeClock.now() }
         RuntimeClock.trace("cue: 提交 src=[\(String(src.prefix(8)))] raw=[\(String(raw.prefix(8)))] dst=[\(String(dst.prefix(8)))] suppressed=\(translatedSuppressed) prov=\(stage.targetIsProvisional)")
-        let shown = dst.isEmpty ? src : dst
-        if dst.isEmpty && !raw.isEmpty { RuntimeClock.trace("cue: 译文无内容(\(raw)),退回原文") }
+        // R2-2/R2-3：译文不可用时 displayed target 只能为空（pending/failed），原文绝不写进译文列。
+        let shown = dst
+        if dst.isEmpty && !raw.isEmpty { RuntimeClock.trace("cue: 译文无内容(\(raw)),保持待翻译/失败状态") }
         RuntimeClock.trace("cue: \(src.prefix(28)) => \(shown.prefix(28)) | asr=\(Int(stage.currentAsrMs))ms mt=\(Int(stage.currentMtMs))ms")
-        var committedHistoryMark: HistoryMark? = stage.currentHistoryMark
-        if recordHistory {
+        var committedHistoryMark: HistoryMark? = shouldRegisterHistoryMark ? stage.currentHistoryMark : nil
+        if shouldRecordHistory {
             let origin = stage.currentOrigin
-            let mark0 = admission.registerHistory(text: src, origin: origin, row: nil, utteranceKey: currentKey)
-            let row = SubtitleLog.shared.append(source: src, target: shown, origin: origin, markID: mark0?.id)
-            var mark = mark0
-            if let id = mark0?.id {
-                admission.setHistoryRow(id: id, row: row)
-                mark?.row = row
+            let newIsFinal = final && !isDraftTargetCommit
+            // 历史行身份 = UtteranceKey（无 key 的旧探针/旧调用退回 sentenceID）。
+            // 草稿、队列回放同一句的草稿、终稿都原位更新同一条记录，不再追加重复行。
+            if let idx = recorder.historyIndex(for: currentKey, sentenceID: showIDSnapshot) {
+                let old = recorder.cues[idx]
+                let keepOldFinal = old.isFinal
+                let newTarget: String
+                if keepOldFinal && !newIsFinal {
+                    newTarget = old.target
+                } else if shown.isEmpty {
+                    newTarget = keepOldFinal ? old.target : (old.targetState.isDisplayable ? old.target : "")
+                } else {
+                    newTarget = shown
+                }
+                let cueTargetState: TargetState = newTarget.isEmpty
+                    ? (old.targetState.isFailed
+                        ? old.targetState
+                        : (stage.currentTargetState.isFailed
+                            ? .failed(stage.currentTargetState.failureReason ?? "译文不可用")
+                            : .pending))
+                    : ((keepOldFinal || newIsFinal)
+                        ? .final(newTarget, verified: stage.currentTargetState.verified)
+                        : .provisional(newTarget))
+                var mark = old.historyMark
+                if shouldRegisterHistoryMark {
+                    let registered = admission.registerHistory(
+                        text: src, origin: origin, row: old.logRow,
+                        utteranceKey: currentKey ?? old.utteranceKey)
+                    if let registered {
+                        mark = registered
+                        if let row = old.logRow {
+                            admission.setHistoryRow(id: registered.id, row: row)
+                        }
+                    }
+                }
+                recorder.cues[idx].source = src
+                recorder.cues[idx].target = newTarget
+                recorder.cues[idx].targetState = cueTargetState
+                recorder.cues[idx].isFinal = keepOldFinal || newIsFinal
+                recorder.cues[idx].revision = max(old.revision, queue.currentSourceRevision)
+                recorder.cues[idx].sentenceID = showIDSnapshot ?? old.sentenceID
+                recorder.cues[idx].utteranceKey = currentKey ?? old.utteranceKey
+                recorder.cues[idx].historyMark = mark
+                recorder.cues[idx].asrMs = stage.currentAsrMs
+                recorder.cues[idx].mtMs = stage.currentMtMs
+                if let row = old.logRow {
+                    recorder.subLog.replaceRow(row: row, source: src, target: newTarget)
+                    if let mark {
+                        recorder.subLog.setMarkID(row: row, markID: mark.id)
+                        admission.historyStore.updateSource(id: mark.id, source: src, row: row)
+                    }
+                }
+                committedHistoryMark = mark
+                RuntimeClock.trace("cue: 历史行 #\(old.logRow ?? -1) 原位更新 final=\(keepOldFinal || newIsFinal ? 1 : 0) draft=\(isDraftTargetCommit ? 1 : 0) mark=\((mark?.id).map(String.init) ?? "-")")
+            } else {
+                let mark0: HistoryMark? = shouldRegisterHistoryMark
+                    ? admission.registerHistory(text: src, origin: origin, row: nil, utteranceKey: currentKey)
+                    : nil
+                let row = recorder.subLog.append(source: src, target: shown, origin: origin, markID: mark0?.id)
+                var mark = mark0
+                if let id = mark0?.id {
+                    admission.setHistoryRow(id: id, row: row)
+                    mark?.row = row
+                }
+                committedHistoryMark = mark
+                let cueTargetState: TargetState = shown.isEmpty
+                    ? (stage.currentTargetState.isFailed
+                        ? .failed(stage.currentTargetState.failureReason ?? "译文不可用")
+                        : .pending)
+                    : (final && !stage.targetIsProvisional
+                        ? .final(shown, verified: stage.currentTargetState.verified)
+                        : .provisional(shown))
+                recorder.cues.append(Cue(
+                    source: src,
+                    target: shown,
+                    targetState: cueTargetState,
+                    isFinal: newIsFinal,
+                    asrMs: stage.currentAsrMs,
+                    mtMs: stage.currentMtMs,
+                    sentenceID: showIDSnapshot,
+                    revision: queue.currentSourceRevision,
+                    logRow: row,
+                    origin: origin,
+                    spokenAt: Date(),
+                    degraded: stage.currentDegraded,
+                    historyMark: mark,
+                    utteranceKey: currentKey))
+                RuntimeClock.trace("cue: 历史行 #\(row) final=\(newIsFinal ? 1 : 0) draft=\(isDraftTargetCommit ? 1 : 0) mark=\((mark?.id).map(String.init) ?? "-")")
             }
-            committedHistoryMark = mark
-            recorder.cues.append(Cue(
-                source: src,
-                target: shown,
-                isFinal: final,
-                asrMs: stage.currentAsrMs,
-                mtMs: stage.currentMtMs,
-                sentenceID: showIDSnapshot,
-                revision: queue.currentSourceRevision,
-                logRow: row,
-                origin: origin,
-                spokenAt: Date(),
-                degraded: stage.currentDegraded,
-                historyMark: mark,
-                utteranceKey: currentKey))
         }
-        if recordHistory { stage.currentHistoryMark = committedHistoryMark }
-        queue.noteCommitted(src, utteranceKey: currentKey)
+        if shouldRecordHistory { stage.currentHistoryMark = committedHistoryMark }
+        // 根因修复：草稿历史行不计入“最近已提交终稿”，否则真正终稿会被同实例去重跳过。
+        if shouldRegisterHistoryMark { queue.noteCommitted(src, utteranceKey: currentKey) }
         if recorder.cues.count > CueRecorder.maxCuesInMemory {
             recorder.cues.removeFirst(recorder.cues.count - CueRecorder.maxCuesInMemory)
         }
-        if announce, !dst.isEmpty {
+        if shouldAnnounce, !dst.isEmpty {
             let tail = speech.unspokenTail(of: dst)
             if !tail.isEmpty {
                 speechOutput.append(tail, targetLocale: settings.targetLocale)
@@ -538,17 +710,38 @@ public final class PipelineCoordinator {
             guard !rawText.isEmpty else { return }
             splitter.lastResultAt = RuntimeClock.now()
             gate.processVerification.recordRawASR()
-            guard let verifiedRecognition = gate.applyProcessRecognition(rawText) else { return }
+            // HV-34：终态/声学证据先于识别准入；provisional 只做较低声学门槛，stable_final 需稳定解码证据。
+            let meta = t.utterance
+            let metaState = meta?.sentenceState
+            let isFinalEvent = metaState == .stableFinal || (metaState == nil && t.isSettled)
+            let isProvisionalEvent = metaState == .provisional
+            let voicedMs = meta?.voicedMs ?? -1
+            let speechProb = meta?.speechProbability ?? -1.0
+            let stableEvidence: Bool? = isFinalEvent
+                ? (metaState == .stableFinal ? true : nil) : nil
+            guard let verifiedRecognition = gate.applyProcessRecognition(
+                rawText,
+                voicedMs: voicedMs >= 0 ? voicedMs : nil,
+                stableDecodeEvidence: stableEvidence,
+                speechProbability: speechProb >= 0 ? speechProb : nil,
+                allowProvisional: isProvisionalEvent) else { return }
             gate.processVerification.recordKeptASR()
+            if isProvisionalEvent {
+                gate.processVerification.recordProvisional()
+            } else if isFinalEvent {
+                gate.processVerification.recordStableFinal()
+            }
+            if voicedMs >= 0 {
+                gate.processVerification.recordVoiceEvidence(voicedMs: voicedMs,
+                                                             speechProbability: speechProb)
+            }
 
             var text = verifiedRecognition
             // HV-33：句子状态由桥端句子槽状态机给出；App 不按文本相似度/译文标点/墙钟猜边界。
-            let metaState = t.utterance?.sentenceState
-            let isFinalEvent = metaState == .stableFinal || (metaState == nil && t.isSettled)
-            let utteranceKey = makeUtteranceKey(origin: nil, meta: t.utterance,
+            let utteranceKey = makeUtteranceKey(origin: nil, meta: meta,
                                                 rangeStart: t.rangeStart, rangeEnd: t.rangeEnd,
                                                 isSettled: isFinalEvent, currentKey: stage.currentUtteranceKey)
-            let replayCandidate = t.utterance?.isReplayCandidate ?? false
+            let replayCandidate = meta?.isReplayCandidate ?? false
             if isFinalEvent {
                 // 验收日志：每条 final 带 sentenceKey/revision/真实音频区间/定稿原因（HV-33）
                 let ep = t.utterance?.streamEpoch ?? utteranceKey.streamEpoch
@@ -584,7 +777,11 @@ public final class PipelineCoordinator {
                                                 streamEpoch: utteranceKey.streamEpoch,
                                                 audioStartMs: startMs, audioEndMs: endMs,
                                                 seq: utteranceKey.seq * 1000 + idx + 1)
-                    queue.enqueueSettled(piece, historyFiltered: false, utteranceKey: pieceKey)
+                    queue.enqueueSettled(piece, historyFiltered: false, utteranceKey: pieceKey,
+                                         voicedMs: voicedMs >= 0 ? voicedMs : nil,
+                                         stableDecodeEvidence: stableEvidence,
+                                         speechProbability: speechProb >= 0 ? speechProb : nil,
+                                         sentenceState: .stableFinal)
                 }
                 RuntimeClock.trace("seg: 超长 final（\(count) 句 / \(text.count) 字）→ 逐句保留，不截尾丢句")
                 return
@@ -621,6 +818,10 @@ public final class PipelineCoordinator {
             if stage.currentSource.isEmpty {
                 stage.currentHistoryMark = nil
                 stage.currentUtteranceKey = utteranceKey
+                stage.currentSentenceState = metaState
+                stage.currentSourceFinal = isFinalEvent
+                stage.currentVoicedMs = voicedMs
+                stage.currentSpeechProbability = speechProb
                 queue.currentUtteranceKey = utteranceKey
                 stage.cueStartedAt = RuntimeClock.now()
                 stage.fullShownAt = 0
@@ -637,55 +838,91 @@ public final class PipelineCoordinator {
                 dispatcher.completionTries = 0
             }
             if text != stage.currentSource {
+                let oldSource = stage.currentSource
                 queue.currentSourceRevision += 1
                 if sameUtterance, stage.currentCommitted {
                     // 同句 revision 改写：上一版已定稿过，但新 revision 尚未定稿 → 允许再次入队原位更新同一行。
                     stage.currentCommitted = false
                 }
-                let sameLine = sameUtterance || stage.currentSource.isEmpty
+                let sameLine = sameUtterance || oldSource.isEmpty
+                // 先更新原文：Stage 的 currentSource didSet 会重新校验已有译文，不合格的自动清空。
+                stage.currentSource = text
                 if sameLine, !stage.currentTarget.isEmpty {
-                    if stage.targetIsProvisional,
-                       CueText.normalizedForCompare(stage.currentTarget)
-                            == CueText.normalizedForCompare(stage.currentSource) {
-                        stage.currentTarget = text
-                        RuntimeClock.trace("渐进: 更新翻译等待占位原文")
-                    } else {
-                        RuntimeClock.trace("渐进: 同句 revision 更新,保留已有译文")
-                    }
+                    // 同句 revision 更新且已有合法译文：保留译文；若 targetIsProvisional 且与新原文冲突，didSet 已清空。
+                    RuntimeClock.trace("渐进: 同句 revision 更新,保留已有译文")
                 } else if let cached = dispatcher.cachedTranslation(for: text) {
-                    stage.currentTarget = cached
-                    stage.targetIsProvisional = true
-                    if !stage.progressiveRecorded {
-                        stage.progressiveRecorded = true
-                        stage.progressiveLatencyMs = max(0, RuntimeClock.now() - stage.cueStartedAt) * 1000
+                    // P1-5：缓存回填同样受“每句最多 3 次预览换屏”约束；超限时只保留历史/缓存，不换屏。
+                    if dispatcher.noteProgressiveUpdate(sentenceID: queue.currentSentenceID,
+                                                        from: stage.currentTarget, to: cached) {
+                        stage.currentTarget = cached
+                        stage.targetIsProvisional = true
+                        if !stage.progressiveRecorded {
+                            stage.progressiveRecorded = true
+                            stage.progressiveLatencyMs = max(0, RuntimeClock.now() - stage.cueStartedAt) * 1000
+                        }
+                    } else {
+                        RuntimeClock.trace("渐进: 每句最多 \(TranslationDispatcher.maxProgressivePreviewUpdates) 次预览更新，缓存回填不换屏")
                     }
-                    recorder.backfillHistory(text: text, target: cached, sentenceID: queue.currentSentenceID,
-                                             revision: queue.currentSourceRevision)
+                    // P0-2：预览缓存回填只更新已存在的历史行；final 刚改写原文、历史草稿尚未提交时
+                    // 由后续 commitCurrent 一次写入，不在这里产生“尚无历史记录”的无效回填。
+                    if let sid = queue.currentSentenceID, recorder.hasHistoryCue(sentenceID: sid) {
+                        recorder.backfillHistory(text: text, target: cached, sentenceID: sid,
+                                                 revision: queue.currentSourceRevision)
+                    }
                 } else {
-                    stage.currentTarget = text
+                    // R2-2/R2-3：没有可用译文时保持待翻译态，绝不把原文写进译文位。
+                    stage.clearTargetPending()
                     stage.targetIsProvisional = true
                 }
             }
-            stage.currentSource = text
             stage.currentUtteranceKey = utteranceKey
-            stage.currentAsrMs = max(0, RuntimeClock.now() - session.audioOffset - t.rangeEnd) * 1000
+            stage.currentSentenceState = metaState
+            stage.currentSourceFinal = isFinalEvent
+            stage.currentVoicedMs = voicedMs
+            stage.currentSpeechProbability = speechProb
+            let asrLatencyMs = LatencyClock.asrLatencyMs(now: RuntimeClock.now(),
+                                                         audioOffset: session.audioOffset,
+                                                         rangeEnd: t.rangeEnd)
+            stage.currentAsrMs = asrLatencyMs
+            if !isFinalEvent { lastPartialAudioEnd = t.rangeEnd }
+            if LatencyClock.isAnomalous(asrLatencyMs) {
+                // P1-5：补 lastPartialAt（最近 partial 的音频结束点）与 audioNow（当前采集音频时刻），
+                // 两者差值 = 桥端分块/解码滞后；decodeMs 来自桥端事件，用于区分 ASR 慢还是 App 时基错。
+                let audioNow = RuntimeClock.now() - session.audioOffset
+                RuntimeClock.trace(String(format: "latency-anomaly: asr=%.0fms epoch=%d seq=%d rangeEnd=%.2f lastPartialAt=%.2f audioNow=%.2f decodeMs=%.0f",
+                                          asrLatencyMs, t.utterance?.streamEpoch ?? 0,
+                                          t.utterance?.seq ?? 0, t.rangeEnd,
+                                          lastPartialAudioEnd, audioNow, t.utterance?.decodeMs ?? 0))
+            }
 
             if isFinalEvent {
+                stage.lastFinalAsrMs = asrLatencyMs
                 queue.lastSettledText = text
                 queue.lastSettledRangeEnd = t.rangeEnd
                 queue.lastSettledUtteranceKey = utteranceKey
-                queue.enqueueSettled(text, utteranceKey: utteranceKey)
+                queue.enqueueSettled(text, utteranceKey: utteranceKey,
+                                     voicedMs: voicedMs >= 0 ? voicedMs : nil,
+                                     stableDecodeEvidence: stableEvidence,
+                                     speechProbability: speechProb >= 0 ? speechProb : nil,
+                                     sentenceState: metaState)
             } else {
                 let arrival = RuntimeClock.now()
-                let grew = text.count - dispatcher.lastTranslated.count >= 4
-                let waited = RuntimeClock.now() - dispatcher.lastFire >= 0.55
-                let isShort = text.count <= 24
-                if !dispatcher.busy && text != dispatcher.lastTranslated && (grew || waited || isShort) {
+                let sid = queue.currentSentenceID
+                let waited = arrival - dispatcher.lastFire
+                let isFirst = !dispatcher.hasRequestedPreview(sentenceID: sid)
+                let underBudget = dispatcher.progressiveUpdateCount(sentenceID: sid)
+                    < TranslationDispatcher.maxProgressivePreviewUpdates
+                // P1-5：不再用 !dispatcher.busy 把并发全挡在门外——dispatcher 内部保持 1 在途 + 1 排队；
+                // 只有额度用完（已换屏 3 次）时停止请求预览，等 final 定稿。
+                if underBudget && Self.shouldRequestPartialPreview(
+                    text: text, lastTranslated: dispatcher.lastTranslated,
+                    waited: waited, isFirstPreview: isFirst) {
                     requestTranslation(text, arrival: arrival, audioEnd: t.rangeEnd,
-                                       final: false, sentenceID: queue.currentSentenceID,
+                                       final: false, sentenceID: sid,
                                        revision: queue.currentSourceRevision)
                 }
-                dispatcher.maybeCompleteOnScreen()
+                // 根因修复（RC-1）：provisional 阶段绝不触发定稿补翻；只有源句 final 入队后
+                // 才能请求 final（由 SentenceQueue.enqueueSettled / advanceQueue 负责）。
             }
         }
     }

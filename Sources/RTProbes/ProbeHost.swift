@@ -11,6 +11,7 @@ import RTStyle
 import RTVerify
 import RTPipeline
 import RTUI
+import RTModels
 
 // MARK: - 探针宿主协议（阶段 4 拆 target：RTProbes 不认识 RTCapApp/AppModel）
 //
@@ -184,6 +185,7 @@ public protocol ProbeHost: AnyObject, VerifySnapshotProviding {
     var processReviewer: ProcessReviewer { get }
     var reviewScheduledKeys: Set<String> { get set }
     var reviewIndexCounter: Int { get set }
+    func resetReviewBudgetForProbe()
     var procProgRejectLogged: Set<String> { get set }
     func applyProcessRecognition(_ text: String) -> String?
     func processSegGate(_ text: String) -> ProcSegGate

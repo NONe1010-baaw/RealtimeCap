@@ -282,20 +282,23 @@ extension ProbeHost {
     /// 这里直接按最坏情况喂 10 次同一句的定稿,观察 `cues` 是否每条都记一次 ——
     /// 记一次就说明 App 侧没有"同一句只提交一次"的保护,靠识别器自觉。
     public func runDuplicateProbe() {
-        let sentence = "我们原本以为这件事已经彻底过去了,直到那天晚上她把那份旧文件重新放回桌上。"
+        // 源文用英文、译文用中文：R2-2/R2-3 起译文位执行语言合同（照抄原文/同语言会被拒成空译文），
+        // 探针夹具必须按真实 en-US → zh-Hans 场景构造，否则测到的是合同拒绝而不是判重。
+        let sentence = "We thought this was all over, until she put the old file back on the table that night."
+        let translation = "我们原本以为这件事已经彻底过去了,直到那天晚上她把那份旧文件重新放回桌上。"
         trace("dupprobe: 开始 cues=\(cues.count)")
         Task { @MainActor in
             for round in 1...10 {
                 self.currentSource = sentence
-                self.currentTarget = sentence
+                self.currentTarget = translation
                 self.commitCurrent(final: true, leaveOnScreen: true)
                 self.trace("dupprobe: round \(round) cues=\(self.cues.count) "
                            + "prev=\(self.previousTarget.isEmpty ? 0 : 1) cur=\(self.currentTarget.isEmpty ? 0 : 1)")
                 try? await Task.sleep(nanoseconds: 150_000_000)
             }
             // 判重不能误杀真正的下一句:紧接着提交一句不同的,必须能落地
-            self.currentSource = "这是完全不同的一句,用来确认判重没有把正常换句也挡掉。"
-            self.currentTarget = self.currentSource
+            self.currentSource = "This is a completely different sentence, to confirm dedupe does not block a real next line."
+            self.currentTarget = "这是完全不同的一句,用来确认判重没有把正常换句也挡掉。"
             self.commitCurrent(final: true, leaveOnScreen: true)
             self.trace("dupprobe: 换句后 cues=\(self.cues.count)")
             self.trace("dupprobe: done cues=\(self.cues.count)")
@@ -380,7 +383,18 @@ extension ProbeHost {
             currentTarget = "停留探针 A:固定两秒,到点自动清屏。"
             trace("holdprobe: A commit")
             commitCurrent(final: true, announce: false, leaveOnScreen: true)
-            try? await Task.sleep(nanoseconds: 3_400_000_000)
+            // 直接轮询屏上译文位何时被清空，给出可独立取证的实际清屏耗时。
+            let holdStart = Date()
+            var clearedAt: Double? = nil
+            for _ in 0..<68 {
+                if currentTarget.isEmpty { clearedAt = Date().timeIntervalSince(holdStart); break }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            if let t = clearedAt {
+                trace(String(format: "holdprobe: A cleared at %.2fs", t))
+            } else {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
             trace("holdprobe: A after3.4s target=\(currentTarget.isEmpty ? 0 : 1)")
 
             // B 自动:长句按字数估算,应当明显长于 A 的两秒

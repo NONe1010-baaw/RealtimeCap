@@ -23,7 +23,13 @@ import RTStyle
 /// 碎句被改写合并时用 `replaceRow(row:source:target:)` 整行替换。行号不变、顺序不乱。
 public final class SubtitleLog {
 
-    public static let shared = SubtitleLog()
+    /// 隔离验收可用 `RTCAP_HISTORY_PATH` 指向临时文件；生产未设置时路径与旧版一致。
+    public static let shared: SubtitleLog = {
+        if let p = ProcessInfo.processInfo.environment["RTCAP_HISTORY_PATH"], !p.isEmpty {
+            return SubtitleLog(url: URL(fileURLWithPath: p))
+        }
+        return SubtitleLog()
+    }()
 
     /// 流水的一行（验收页「历史与落盘」逐行比对用）。
     public struct Row: Equatable {
@@ -136,6 +142,18 @@ public final class SubtitleLog {
             let old = self.rows[row]
             // C：回填/替换译文保留原历史标记 id
             self.rows[row] = Row(stamp: old.stamp, source: old.source, target: target, origin: old.origin, markID: old.markID)
+            self.rewriteOnQueue()
+        }
+    }
+
+    /// 草稿历史行升终稿时补写历史标记 id（行号/原文/译文/来源不变，仅追加 #mark=）。
+    public func setMarkID(row: Int, markID: Int64) {
+        queue.async { [weak self] in
+            guard let self, self.rows.indices.contains(row) else { return }
+            let old = self.rows[row]
+            guard old.markID != markID else { return }
+            self.rows[row] = Row(stamp: old.stamp, source: old.source, target: old.target,
+                                 origin: old.origin, markID: markID)
             self.rewriteOnQueue()
         }
     }

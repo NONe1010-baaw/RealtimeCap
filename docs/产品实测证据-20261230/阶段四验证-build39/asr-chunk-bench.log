@@ -1,0 +1,21 @@
+0.5 friends-01 acc=68.4 t=13.3s hyp=Push that man's chair. Push that man's chair. Come on, Daddy! Listen to me. It's like all of my life, everyone has alway
+0.5 friends-02 acc=84.5 t=6.8s hyp=My life. Life. Maybe I'll just stay here with Monica. Well, I guess we've established you staying here with Monica. Well
+0.5 friends-03 acc=46.9 t=5.1s hyp=Baby. Breathe. That's it. Just try to think of nice, calm things. Raindrops on roses and. Floor bells and sleigh bells a
+0.5 friends-04 acc=41.3 t=9.5s hyp=Thing with mittens, la la la. Something with strings. I'm all better now. Look, this is probably for the best, you know.
+0.5 friends-05 acc=87.4 t=8.0s hyp=He's away a lot. Stop hitting on her. It's her wedding day. What? Like there's a rule or something? Please don't do that
+0.5 friends-06 acc=97.2 t=11.0s hyp=Maybe. Wait a minute! You're not a real date tonight—is with Paul the wine guy? He finally asked you out. Yes. Oh, this 
+== chunk=0.5 overall=71.1% total_t=53.9s
+1.0 friends-01 acc=73.8 t=7.9s hyp=Push down the stairs. Push down the stairs. Come on, Daddy! Listen to me. It's like all of my life, everyone has always 
+1.0 friends-02 acc=84.5 t=4.3s hyp=My life. Life. Maybe I'll just stay here with Monica. Well, I guess we've established you staying here with Monica. Well
+1.0 friends-03 acc=46.9 t=3.0s hyp=Baby. Breathe. That's it. Just try to think of nice, calm things. Raindrops on roses and. Floor bells and sleigh bells a
+1.0 friends-04 acc=44.5 t=5.5s hyp=Thing with mittens, something with strings. I'm all better now. Look, this is probably for the best, you know—independen
+1.0 friends-05 acc=89.5 t=4.9s hyp=He's away a lot. Stop hitting on her! It's her wedding day. What? Like there's a rule or something? Please don't do that
+1.0 friends-06 acc=97.2 t=6.4s hyp=Maybe. Wait a minute! You're not a real date tonight—is with Paul the wine guy? He finally asked you out. Yes. Oh, this 
+== chunk=1.0 overall=73.3% total_t=32.2s
+2.0 friends-01 acc=68.1 t=5.3s hyp=Push down the stairs. Come on, Daddy! Listen to me. It's like all of my life, everyone has always told me you're a shoe,
+2.0 friends-02 acc=86.0 t=2.8s hyp=Life. Well, maybe I'll just stay here with Monica. Well, I guess we've established you staying here with Monica. Well, m
+2.0 friends-03 acc=32.6 t=2.2s hyp=Baby. Breathe. That's it. Just try to think of nice, calm things. Raindrops on roses and.
+2.0 friends-04 acc=38.7 t=3.6s hyp=Something with mittens. La la la, something with strings. I'm all better now. Look, this is probably for the best, you k
+2.0 friends-05 acc=89.5 t=3.2s hyp=He's away a lot. Stop hitting on her! It's her wedding day. What? Like there's a rule or something? Please don't do that
+2.0 friends-06 acc=97.2 t=4.4s hyp=Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this
+== chunk=2.0 overall=68.9% total_t=21.8s

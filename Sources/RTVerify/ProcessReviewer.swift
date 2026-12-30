@@ -20,7 +20,9 @@ import RTTranslation
 //   · 只写当前句 / 上一句 / 双车道字幕 / cues / SubtitleLog，不碰识别、翻译、切句、hold 计时。
 //
 // 数值口径（方案 §14 默认值；要调整只改这里的 static let，并同步方案文档）：
-//   · 疑点句触发规则：规则曾不通过/被修过；含数字；长句（≥32 字符或 ≥12 词）；含专名；每 5 句抽 1 句。
+//   · 疑点句触发规则（P1-2 风险触发，2026-12-29）：语言不对、数字/时间缺失、长度异常、
+//     重复/异常句式、低置信/规则 flagged；普通清晰短句（即使含专名或较长）不无条件送复核。
+//   · 预算：默认每 4 句最多 1 条（≤25%，高精度模式可提高）；请求带 TTL，句子离开屏幕/历史或过期后不再发送/采纳。
 //   · 空档等待 ≤0.5s（50ms 轮询）；复核超时：0.8B 1.5s / 4B 25s（首次拉起服务端 35s）；同时在途 ≤1 + 最多 1 条待复核排队。
 //   · 修正采纳校验：非空、≠原译文、非解释、长度比 0.5–2.0、ProcessVerifier.verifyFinalTranslation == .ok。
 
@@ -43,10 +45,13 @@ public final class ProcessReviewer {
     public static let timeoutBigFirst = 35.0
     public static let adoptMinRatio = 0.5
     public static let adoptMaxRatio = 2.0
+    /// P1-2：复核请求有效期（默认 8s；过期未发/未回的结果一律丢弃）。
+    public static let requestTTL: Double = 8.0
 
     // MARK: 数据
 
-    /// 一条待复核的定稿译文。index 从 1 起（定稿句序号，抽样用：index % 5 == 0）。
+    /// 一条待复核的定稿译文。index 从 1 起（定稿句序号）。
+    /// P1-2：带目标语言、低置信标记、创建时间与截止时间；句子离开屏幕/历史或超时一律丢弃。
     public struct Request: Sendable {
         public let source: String
         public let translation: String
@@ -54,11 +59,87 @@ public final class ProcessReviewer {
         public let revision: Int?
         public let ruleFlagged: Bool
         public let index: Int
+        public let targetLocale: String
+        public let lowConfidence: Bool
+        public let createdAt: Double
+        public let deadline: Double?
+        /// 翻译时的最近对话上下文（仅参考，用于消解代词/专名；不得出现在输出中）。
+        public let context: String
+        /// 极短句双译一致性的第二译文（直译提示；仅作对照证据，不直接上屏）。
+        public let alternate: String?
+        /// 两份译文差异超阈值或第二译文违反语言合同时为 true（复核优先裁决）。
+        public let alternateConflict: Bool
 
-        public init(source: String, translation: String, sentenceID: Int?, revision: Int?, ruleFlagged: Bool, index: Int) {
+        public init(source: String, translation: String, sentenceID: Int?, revision: Int?, ruleFlagged: Bool, index: Int,
+                    targetLocale: String = "zh-Hans", lowConfidence: Bool = false,
+                    createdAt: Double = 0, deadline: Double? = nil, context: String = "",
+                    alternate: String? = nil, alternateConflict: Bool = false) {
             self.source = source; self.translation = translation; self.sentenceID = sentenceID
             self.revision = revision; self.ruleFlagged = ruleFlagged; self.index = index
+            self.targetLocale = targetLocale; self.lowConfidence = lowConfidence
+            self.createdAt = createdAt; self.deadline = deadline; self.context = context
+            self.alternate = alternate; self.alternateConflict = alternateConflict
         }
+
+        /// 生成带创建时间/截止时间的副本（调用方未显式给 deadline 时按 TTL 计算）。
+        public func stamped(now: Double, ttl: Double) -> Request {
+            Request(source: source, translation: translation, sentenceID: sentenceID, revision: revision,
+                    ruleFlagged: ruleFlagged, index: index, targetLocale: targetLocale,
+                    lowConfidence: lowConfidence, createdAt: now, deadline: deadline ?? (now + ttl),
+                    context: context, alternate: alternate, alternateConflict: alternateConflict)
+        }
+
+        /// 复核真正开始执行后的有效截止时间（4B 冷启动/排队不能用 TTL 把执行本身掐断）。
+        public func withDeadline(_ newDeadline: Double) -> Request {
+            Request(source: source, translation: translation, sentenceID: sentenceID, revision: revision,
+                    ruleFlagged: ruleFlagged, index: index, targetLocale: targetLocale,
+                    lowConfidence: lowConfidence, createdAt: createdAt, deadline: newDeadline,
+                    context: context, alternate: alternate, alternateConflict: alternateConflict)
+        }
+    }
+
+    /// 风险类型（确定性列表；任何一类命中才送复核）。
+    public enum RiskKind: String, CaseIterable, Sendable {
+        case ruleFlagged = "rule-flagged"
+        case lowConfidence = "low-confidence"
+        case numberMissing = "number-missing"
+        case languageMismatch = "language-mismatch"
+        case abnormalLength = "abnormal-length"
+        case repeatedPattern = "repeated-pattern"
+        /// 短问句/口语问答的语义风险（例如 "Do I?" → "是的。" 表面字数/语言都合法但答错）。
+        case dialogueMismatch = "dialogue-mismatch"
+        /// 短句/口语短句：模型最容易在习语、否定、反问上出错（如 "No way." → "这真是一句。"）。
+        case shortUtterance = "short-utterance"
+        /// 极短句双译（口语意译 vs 忠实直译）差异超阈值或第二译文语言合同失败。
+        case doubleTranslationMismatch = "double-translation-mismatch"
+    }
+
+    /// 固定窗口复核预算：每 windowSize 句最多 floor(windowSize * maxRatio) 条；
+    /// 默认 0.25 → 每 4 句最多 1 条（≤25%），高精度模式可传 0.5/1.0。
+    public struct ReviewBudget: Equatable, Sendable {
+        public let maxRatio: Double
+        public let windowSize: Int
+        private var decisions: [Bool] = []
+
+        public init(maxRatio: Double = 0.25, windowSize: Int = 4) {
+            self.maxRatio = max(0, min(1, maxRatio))
+            self.windowSize = max(1, windowSize)
+        }
+
+        public var maxReviewsPerWindow: Int {
+            max(1, Int((Double(windowSize) * maxRatio).rounded(.down)))
+        }
+
+        /// 记录本句是否送复核；返回是否放行。
+        public mutating func record(isRisk: Bool) -> Bool {
+            let recent = decisions.suffix(max(0, windowSize - 1)).filter { $0 }.count
+            let allow = isRisk && recent < maxReviewsPerWindow
+            decisions.append(allow)
+            if decisions.count > windowSize { decisions.removeFirst(decisions.count - windowSize) }
+            return allow
+        }
+
+        public mutating func reset() { decisions.removeAll() }
     }
 
     /// 模型回复的解析结果。
@@ -81,12 +162,23 @@ public final class ProcessReviewer {
     public var canRun: () -> Bool = { false }
     public var isTranslatorBusy: () -> Bool = { false }
     public var modelIsSmall: () -> Bool = { true }
+    /// 根因修复：ASR 正在解码时复核让路（最低优先级，不抢统一内存/GPU）。
+    public var isASRBusy: () -> Bool = { false }
     public var currentTargetLocale: () -> String = { "zh-Hans" }
-    public var invoke: @Sendable (String, String) async throws -> (raw: String, ms: Double) = { _, _ in ("OK", 0) }
+    /// 复核调用：传入 source/translation/context（context 只作参考，不得进输出）。
+    public var invoke: @Sendable (String, String, String) async throws -> (raw: String, ms: Double) = { _, _, _ in ("OK", 0) }
+    /// 带第二译文（直译）的复核调用；未注入时回退 `invoke`，并把对照译文附在 context 末尾（兼容旧单测/探针）。
+    public var invokeAlternate: (@Sendable (String, String, String, String) async throws -> (raw: String, ms: Double))?
     public var onPass: (Request, Double) -> Void = { _, _ in }
     public var onAdopt: (Request, String, Double) -> Void = { _, _, _ in }
     public var onReject: (Request, String) -> Void = { _, _ in }
     public var onGiveUp: (Request, String) -> Void = { _, _ in }
+    /// 句子是否仍在屏幕/历史（由 ProcessGateAdapter 注入；默认 true 兼容单测）。
+    public var isStillRelevant: (Request) -> Bool = { _ in true }
+    /// 当前时间（秒；单测可注入）。
+    public var now: () -> Double = { Date().timeIntervalSince1970 }
+    /// 排队等翻译空闲的最长时间（默认到请求 TTL；不再等 0.5s 就丢，避免连续对白时复核被饿死）。
+    public var busyWaitLimit: Double = ProcessReviewer.requestTTL
 
     // MARK: 状态
 
@@ -97,8 +189,18 @@ public final class ProcessReviewer {
     /// F1：复核慢于新句时不再取消在途复核，只把最新一条候选排队（最多 1 条），当前这条完成后接着复核。
     private var pendingRequest: Request?
 
+    /// P1-2 观测：过期/失效丢弃计数（采纳率、复核率由 ProcessVerificationLog 统计）。
+    public private(set) var expiredCount = 0
+    public private(set) var staleDroppedCount = 0
+    public private(set) var scheduledCount = 0
+
     /// 是否有在途复核（探针等待用）。
     public var isBusy: Bool { activeTask != nil }
+
+    private func requestIsCurrent(_ req: Request) -> Bool {
+        if let d = req.deadline, now() > d { return false }
+        return isStillRelevant(req)
+    }
 
     private func isActive(_ id: UUID) -> Bool { activeID == id }
 
@@ -137,18 +239,137 @@ public final class ProcessReviewer {
         return false
     }
 
-    /// 这一句要不要送复核（任一命中即送；空 / 原文占位不送）。
-    public static func shouldReview(source: String, translation: String, ruleFlagged: Bool, index: Int) -> Bool {
+    /// 目标语言是否在译文中有对应文字，且不夹杂原文语言（统一走 TranslationText 契约）。
+    public static func hasLanguageMismatch(source: String, translation: String, targetLocale: String) -> Bool {
+        TranslationText.languageViolation(source: source, target: translation, targetLocale: targetLocale) != nil
+    }
+
+    /// 数字/时间缺失：中文目标复用 LocalLLMTranslator.numberMismatch；其他目标只查数字 token 是否保留。
+    public static func isNumberOrTimeMissing(source: String, translation: String, targetLocale: String) -> Bool {
+        let low = targetLocale.lowercased()
+        if low.hasPrefix("zh") {
+            if let _ = LocalLLMTranslator.numberMismatch(source: source, translation: translation) { return true }
+        } else if containsDigit(source) {
+            let ns = source as NSString
+            guard let re = try? NSRegularExpression(pattern: #"\d+(?:\.\d+)?"#) else { return false }
+            for m in re.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
+                let token = ns.substring(with: m.range)
+                if !translation.contains(token) { return true }
+            }
+        }
+        // 英文数字词（one..twenty/thousand）译成中文时，译文至少应出现数字或中文数字。
+        let numberWords = ["one","two","three","four","five","six","seven","eight","nine","ten",
+                           "eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen",
+                           "eighteen","nineteen","twenty","thirty","forty","fifty","sixty","seventy",
+                           "eighty","ninety","hundred","thousand","million"]
+        let tokens = source.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        if tokens.contains(where: { numberWords.contains($0) }) {
+            let hasNumber = translation.unicodeScalars.contains {
+                CharacterSet.decimalDigits.contains($0) || "零一二三四五六七八九十百千万亿两".unicodeScalars.contains($0)
+            }
+            if !hasNumber { return true }
+        }
+        return false
+    }
+
+    /// 长度异常：明显过短（跨语言按中文/西文字符密度放宽，避免把正常中文字幕误报）或异常膨胀。
+    public static func hasAbnormalLength(source: String, translation: String) -> Bool {
         let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let t = translation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty, !t.isEmpty else { return false }
-        if ProcessVerifier.normalized(t) == ProcessVerifier.normalized(s) { return false }
-        if ruleFlagged { return true }
-        if containsDigit(s) || containsDigit(t) { return true }
-        if isLongSentence(s) { return true }
-        if hasProperNoun(s) { return true }
-        if index > 0, index % sampleEvery == 0 { return true }
+        let sCJK = s.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        let tCJK = t.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        if s.count >= 10 {
+            let ratio = Double(t.count) / Double(s.count)
+            let lower = (sCJK != tCJK) ? 0.15 : 0.3
+            if ratio < lower { return true }
+        }
+        if s.count >= 8, Double(t.count) > Double(s.count) * 3.0 + 8 { return true }
         return false
+    }
+
+    /// 短问句语义风险：源句是问句而目标译文没有问句/疑问词形态（"Do I?" → "是的。" 类错译）。
+    public static func hasShortQuestionMismatch(source: String, translation: String, targetLocale: String) -> Bool {
+        let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard s.contains("?") || s.contains("？") else { return false }
+        guard s.count <= 32 else { return false }
+        let low = targetLocale.lowercased()
+        if low.hasPrefix("zh") {
+            let questionMarkers = ["？", "?", "吗", "呢", "怎么", "为什么", "为何", "谁", "哪", "何时", "是否", "有没有", "几", "多少"]
+            return !questionMarkers.contains(where: { t.contains($0) })
+        }
+        if low.hasPrefix("ja") {
+            return !(t.contains("？") || t.contains("?") || t.contains("か") || t.contains("の"))
+        }
+        if low.hasPrefix("en") || low.hasPrefix("fr") || low.hasPrefix("de") || low.hasPrefix("es") || low.hasPrefix("it") {
+            return !t.contains("?")
+        }
+        return false
+    }
+
+    /// 重复/异常句式：连续重复词/短语/字符，或异常标点堆叠。
+    public static func hasRepeatedOrAbnormalPattern(_ s: String) -> Bool {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return false }
+        let ns = t as NSString
+        let patterns = [
+            #"([^\s\p{P}]{1,6})\1{2,}"#,
+            #"(?i)\b([\p{L}]+)(?:\s+\1){2,}\b"#,
+            #"\.{4,}|\?{4,}|!{4,}|？{4,}|！{4,}"#,
+        ]
+        for p in patterns {
+            if let re = try? NSRegularExpression(pattern: p),
+               re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) != nil {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// 短句/口语短句（≤6 词或 ≤24 字符）：必须送独立复核，不能用比例预算跳过。
+    public static func isShortUtterance(_ source: String) -> Bool {
+        let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return false }
+        let words = s.split(whereSeparator: { $0.isWhitespace }).count
+        return words <= 6 || s.count <= 24
+    }
+
+    /// 确定性风险列表：空或与原文相同由上游拦截；短句/口语短句也会命中 shortUtterance。
+    public static func riskReasons(source: String, translation: String, ruleFlagged: Bool,
+                                   index: Int = 0, targetLocale: String = "zh-Hans",
+                                   lowConfidence: Bool = false) -> [RiskKind] {
+        let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !t.isEmpty else { return [] }
+        if ProcessVerifier.normalized(t) == ProcessVerifier.normalized(s) { return [] }
+        var reasons: [RiskKind] = []
+        if ruleFlagged { reasons.append(.ruleFlagged) }
+        if lowConfidence { reasons.append(.lowConfidence) }
+        if isNumberOrTimeMissing(source: s, translation: t, targetLocale: targetLocale) {
+            reasons.append(.numberMissing)
+        }
+        if hasLanguageMismatch(source: s, translation: t, targetLocale: targetLocale) {
+            reasons.append(.languageMismatch)
+        }
+        if hasAbnormalLength(source: s, translation: t) { reasons.append(.abnormalLength) }
+        if hasRepeatedOrAbnormalPattern(t) || hasRepeatedOrAbnormalPattern(s) {
+            reasons.append(.repeatedPattern)
+        }
+        if hasShortQuestionMismatch(source: s, translation: t, targetLocale: targetLocale) {
+            reasons.append(.dialogueMismatch)
+        }
+        if isShortUtterance(s) {
+            reasons.append(.shortUtterance)
+        }
+        return reasons
+    }
+
+    /// 这一句要不要送复核（任一风险命中才送；普通清晰短句、空 / 原文占位不送）。
+    public static func shouldReview(source: String, translation: String, ruleFlagged: Bool, index: Int,
+                                    targetLocale: String = "zh-Hans", lowConfidence: Bool = false) -> Bool {
+        !riskReasons(source: source, translation: translation, ruleFlagged: ruleFlagged, index: index,
+                     targetLocale: targetLocale, lowConfidence: lowConfidence).isEmpty
     }
 
     // MARK: 回复解析与二次校验（纯静态，方案 §11.3 / §11.4）
@@ -164,6 +385,7 @@ public final class ProcessReviewer {
         "修改后的完整中文译文", "修正后的完整中文译文", "修正后的完整译文",
         "修改后的中文译文", "修正后的中文译文", "修改后的译文", "修正后的译文",
         "完整中文译文", "中文译文", "修正结果", "译文", "翻译",
+        "Corrected translation", "Suggested translation", "Correction", "FIX",
     ].sorted { $0.count > $1.count }
 
     /// 去掉空白与标点，用来判断候选是不是「只有标签没有正文」。
@@ -227,10 +449,29 @@ public final class ProcessReviewer {
     }
 
     public static func parseReply(_ raw: String) -> ParsedReply {
-        let t = cleanReviewReply(raw)
+        var t = cleanReviewReply(raw)
+        // v2 结构化协议：FIX: <完整译文> / PASS / UNSURE；同时兼容旧版 OK / 直接给修正译文。
+        let trimmedRaw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 输出契约：一次复核只能针对当前句输出一条 FIX；多条 FIX 说明模型把上下文句子也当成了评审对象，
+        // 合并后即使长度比侥幸通过也会替换成无关句子，在解析层直接拒绝为 malformed。
+        let fixMarks = trimmedRaw.components(separatedBy: "FIX:")
+            .count - 1 + trimmedRaw.components(separatedBy: "fix:").count - 1
+            + trimmedRaw.components(separatedBy: "Fix:").count - 1
+        if fixMarks > 1 { return .unusable("多条修正") }
+        if trimmedRaw.lowercased() == "unsure" || trimmedRaw == "不确定" {
+            return .unusable("复核不确定")
+        }
+        if let r = t.range(of: "FIX:", options: [.anchored, .caseInsensitive]) {
+            t = String(t[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.isEmpty { return .unusable("空回复") }
+            if looksLikeExplanation(t) { return .unusable("像解释不像译文") }
+            return .correction(t)
+        }
         let letters = String(t.lowercased().unicodeScalars.filter { CharacterSet.letters.contains($0) }.map { Character($0) })
         if !letters.isEmpty, letters == "ok" { return .passed }
         if t.count <= 6, t.lowercased().hasPrefix("ok") { return .passed }
+        let compact = String(letters)
+        if compact == "pass" || compact == "passed" || compact == "通过" || compact == "正确" { return .passed }
         if isReviewLabelOnly(t) || (t.isEmpty && isReviewLabelOnly(raw)) {
             return .unusable("像标签不像译文")
         }
@@ -250,6 +491,8 @@ public final class ProcessReviewer {
             "译文：", "译文:", "原文：", "原文:",
             "漏译了", "存在漏译", "没有漏译", "翻译正确", "翻译无误", "翻译准确",
             "译文正确", "译文准确", "译文无误", "意思完整", "语病",
+            "no changes needed", "no change needed", "translation is correct",
+            "correct translation", "suggested translation:", "suggestion:",
         ]
         return markers.contains { t.contains($0) }
     }
@@ -277,34 +520,56 @@ public final class ProcessReviewer {
     /// F1：在途时新句不再取消旧复核，只记下最新候选，当前复核完成后再跑（避免 86% 复核被新句取消）。
     public func consider(_ req: Request) {
         guard canRun() else { return }
-        guard Self.shouldReview(source: req.source, translation: req.translation,
-                                ruleFlagged: req.ruleFlagged, index: req.index) else { return }
-        if activeTask != nil {
-            pendingRequest = req
+        guard req.alternateConflict || Self.shouldReview(source: req.source, translation: req.translation,
+                                ruleFlagged: req.ruleFlagged, index: req.index,
+                                targetLocale: req.targetLocale, lowConfidence: req.lowConfidence) else { return }
+        let stamped = req.createdAt > 0 ? req : req.stamped(now: now(), ttl: Self.requestTTL)
+        guard requestIsCurrent(stamped) else {
+            staleDroppedCount += 1
+            onGiveUp(stamped, "句子已离开屏幕/历史或复核已过期 → 不发送")
             return
         }
-        start(req)
+        if activeTask != nil {
+            pendingRequest = stamped
+            return
+        }
+        start(stamped)
     }
 
     private func startPendingIfAny() {
         guard activeTask == nil, let next = pendingRequest else { return }
         pendingRequest = nil
-        guard canRun(), Self.shouldReview(source: next.source, translation: next.translation,
-                                          ruleFlagged: next.ruleFlagged, index: next.index) else { return }
+        guard canRun(), (next.alternateConflict || Self.shouldReview(source: next.source, translation: next.translation,
+                                          ruleFlagged: next.ruleFlagged, index: next.index,
+                                          targetLocale: next.targetLocale, lowConfidence: next.lowConfidence)) else { return }
+        guard requestIsCurrent(next) else {
+            staleDroppedCount += 1
+            onGiveUp(next, "排队复核已过期/句子已翻页 → 丢弃")
+            startPendingIfAny()
+            return
+        }
         start(next)
     }
 
     private func start(_ req: Request) {
+        scheduledCount += 1
         let id = UUID()
         activeID = id
         let inv = invoke
         activeTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            // 1) 等翻译空闲空档（≤ idleWaitLimit；每 idlePollInterval 查一次）
-            let waitStart = Date()
-            while self.isTranslatorBusy() {
-                if Date().timeIntervalSince(waitStart) >= Self.idleWaitLimit {
-                    if self.isActive(id) { self.finishGiveUp(req, "翻译正忙，空档不足 → 跳过这次复核", id) }
+            // 1) 等翻译独占槽空闲：不再 0.5s 就丢；最多等到请求排队 TTL / busyWaitLimit。
+            //    ASR 连续输出不再算“翻译忙”（独立 4B 复核不受 ASR 活跃饿死）。
+            let waitStart = self.now()
+            while self.isTranslatorBusy() || self.isASRBusy() {
+                if self.now() - waitStart >= self.busyWaitLimit || !self.requestIsCurrent(req) {
+                    if self.isActive(id) {
+                        if self.requestIsCurrent(req) { self.finishGiveUp(req, "翻译长时间占用，排队超时 → 跳过这次复核", id) }
+                        else {
+                            self.expiredCount += 1
+                            self.finishGiveUp(req, "排队等待过期（句子已翻页/超出 TTL）→ 丢弃", id)
+                        }
+                    }
                     return
                 }
                 try? await Task.sleep(nanoseconds: UInt64(Self.idlePollInterval * 1_000_000_000))
@@ -313,24 +578,53 @@ public final class ProcessReviewer {
             guard !Task.isCancelled, self.isActive(id) else { return }
             guard self.canRun() else { self.clearActive(id); return }
             if self.isTranslatorBusy() {
-                self.finishGiveUp(req, "翻译正忙，空档不足 → 跳过这次复核", id)
+                self.finishGiveUp(req, "翻译长时间占用，排队超时 → 跳过这次复核", id)
+                return
+            }
+            if !self.requestIsCurrent(req) {
+                if self.isActive(id) {
+                    self.expiredCount += 1
+                    self.finishGiveUp(req, "句子已翻页/复核过期 → 不发送", id)
+                }
                 return
             }
             // 2) 发复核请求 + 超时（0.8B 1.5s / 4B 25s，首次冷启动 35s）
+            //    根因修复：TTL 只约束“排队等待是否还新鲜”；一旦开始执行，给 4B 冷启动完整预算，
+            //    执行截止时间取 max(原 deadline, now + timeout + 1s)，不再用 8s TTL 掐断 35s 冷启动。
             let small = self.modelIsSmall()
             let timeout = small ? Self.timeoutSmall
                 : (self.hasStartedBigReview ? Self.timeoutBig : Self.timeoutBigFirst)
+            let startedAt = self.now()
+            let executionDeadline = max(req.deadline ?? 0, startedAt + timeout + 1.0)
+            let activeReq = req.withDeadline(executionDeadline)
             if !small { self.hasStartedBigReview = true }
             do {
-                let src = req.source, tgt = req.translation
-                let r = try await Self.runWithTimeout(timeout) { try await inv(src, tgt) }
+                let src = req.source, tgt = req.translation, ctx = req.context
+                let alt = req.alternate ?? ""
+                let invAlt = self.invokeAlternate
+                let r = try await Self.runWithTimeout(timeout) {
+                    if let invAlt, !alt.isEmpty {
+                        return try await invAlt(src, tgt, alt, ctx)
+                    }
+                    let fallbackCtx = alt.isEmpty ? ctx : (ctx + (ctx.isEmpty ? "" : "\n") + "另一份独立直译（仅比对）：\(alt)")
+                    return try await inv(src, tgt, fallbackCtx)
+                }
                 guard !Task.isCancelled, self.isActive(id) else { return }
                 guard self.canRun() else { self.clearActive(id); return }
-                self.handle(raw: r.raw, req: req, ms: r.ms, id: id)
+                guard self.requestIsCurrent(activeReq) else {
+                    // P1-2：结果回来时句子已翻页/离开历史/超出执行截止时间 → 丢弃，不改屏、不计采纳/拒绝
+                    self.expiredCount += 1
+                    self.finishGiveUp(activeReq, "复核结果过期（句子已翻页/离开历史）→ 丢弃", id)
+                    return
+                }
+                self.handle(raw: r.raw, req: activeReq, ms: r.ms, id: id)
             } catch is CancellationError {
                 return                                  // cancelActive 已清理并记日志
             } catch is ReviewTimeoutError {
-                if self.isActive(id) { self.finishGiveUp(req, "复核超时（>\(Int(timeout * 1000))ms）", id) }
+                if self.isActive(id) {
+                    if req.deadline != nil { self.expiredCount += 1 }
+                    self.finishGiveUp(req, "复核超时（>\(Int(timeout * 1000))ms）", id)
+                }
             } catch {
                 if self.isActive(id) { self.finishGiveUp(req, "复核失败：\(error)", id) }
             }
@@ -346,8 +640,15 @@ public final class ProcessReviewer {
         case .unusable(let why):
             finishGiveUp(req, why, id)
         case .correction(let text):
+            // 根因修复：复核把原译文原样返回（no-op）等价于通过，不记成“修正未采纳/拒绝”。
+            if ProcessVerifier.normalized(text) == ProcessVerifier.normalized(req.translation) {
+                clearActive(id)
+                onPass(req, ms)
+                startPendingIfAny()
+                return
+            }
             if let reason = Self.validateCorrection(source: req.source, original: req.translation,
-                                                    candidate: text, targetLocale: currentTargetLocale()) {
+                                                    candidate: text, targetLocale: req.targetLocale) {
                 clearActive(id)
                 onReject(req, reason)
                 startPendingIfAny()
@@ -382,6 +683,9 @@ public final class ProcessReviewer {
         activeTask?.cancel()
         activeTask = nil
         activeID = UUID()
+        expiredCount = 0
+        staleDroppedCount = 0
+        scheduledCount = 0
     }
 
     // MARK: 超时

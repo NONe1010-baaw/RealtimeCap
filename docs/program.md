@@ -362,9 +362,9 @@ Sources/rtcap/           命令行延迟基准
 Tests/RealtimeCapTests/  48 个 XCTest 单测
 Resources/               Info.plist、AppIcon.icns、asr_bridge.py 等
 docs/                    本文件、architecture-rules.md（低耦合模块化开发规范）、
-                         refactor-phase0~5-report.md（解耦改造阶段报告）、spec.html、windows-port.md
-scripts/                 check-imports.sh（依赖方向门禁）
-verify-*.sh              22 个验收脚本（preflight.sh --full 调 20 个门禁脚本）
+                         spec.html、archive/工程历史记录.md（早期实测与解耦阶段 0–5 报告，已合并归档）
+scripts/                 check-imports.sh（依赖方向门禁）、build-model-packs.py（模型包构建）
+verify-*.sh              22 个验收脚本（preflight.sh --full 全部运行）
 build.sh / package.sh / preflight.sh   构建、打包、预检
 icon.swift               图标生成(字标「译」)
 ```
@@ -599,7 +599,7 @@ icon.swift               图标生成(字标「译」)
 
 按交接包 `文档/07-解耦与模块化/项目解耦-模块化改造方案.md` 完成阶段 0–5，`AppModel.swift` 从 5,131 行降为 142 行门面，全仓拆为 11 个 SwiftPM target（`RTCore` / `RTModel` / `RTASR` / `RTTranslation` / `RTStyle` / `RTVerify` / `RTPipeline` / `RTUI` / `RTProbes` / `RTCapApp` / `rtcap`）。
 
-- **阶段 0–5 报告**：`docs/refactor-phase0-baseline.md` ～ `docs/refactor-phase5-report.md`（基线、纯搬运、去反向依赖、拆流水线对象、拆 target、补单测）。
+- **阶段 0–5 报告**：`docs/archive/工程历史记录.md` 第 05～10 条（原 `refactor-phase0-baseline.md` ～ `refactor-phase5-report.md`，基线、纯搬运、去反向依赖、拆流水线对象、拆 target、补单测）。
 - **RTPipeline 对象**（13 个）：`SettingsStore`、`EndpointSplitter`、`CueRecorder`（+`CueText`）、`SentenceQueue`、`TranslationDispatcher`、`SubtitleStage`、`SpeechController`、`SessionController`、`ModelAssetService`（+`ModelManager`/`OfflineModels`/`LocalModelFiles`）、`ProcessGateAdapter`、`PipelineCoordinator`、`SubtitleLog`、`RuntimeClock`。
 - **端口协议**：`ASRBackend`（RTASR）、`OverlayRendering` + `OverlayContent`（RTStyle / RTModel）、`VerifySnapshotProviding` + `VerifySnapshot`（RTModel）、`Clock`（RTModel）、`AppFacade`（RTUI）、`ProbeHost`（RTProbes）；视图只认 `AppFacade`，探针只认 `ProbeHost`。
 - **门禁**：`Package.swift` 的 target 依赖 + `scripts/check-imports.sh`（`preflight.sh` 开头自动跑）；`Tests/RealtimeCapTests` 43 个 XCTest 单测（`swift test`，约 6 秒）。

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "models": {
+    "realtimecap-standard": {
+      "files": {
+        "models/asr/qwen3-asr-mlx-8bit/config.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-0.6b-8bit/resolve/83ce2a8ef9a382d2ba2209aab383bc51fff366f5/config.json",
+        "models/asr/qwen3-asr-mlx-8bit/merges.txt": "https://huggingface.co/moona3k/mlx-qwen3-asr-0.6b-8bit/resolve/83ce2a8ef9a382d2ba2209aab383bc51fff366f5/merges.txt",
+        "models/asr/qwen3-asr-mlx-8bit/quantization_config.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-0.6b-8bit/resolve/83ce2a8ef9a382d2ba2209aab383bc51fff366f5/quantization_config.json",
+        "models/asr/qwen3-asr-mlx-8bit/tokenizer_config.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-0.6b-8bit/resolve/83ce2a8ef9a382d2ba2209aab383bc51fff366f5/tokenizer_config.json",
+        "models/asr/qwen3-asr-mlx-8bit/vocab.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-0.6b-8bit/resolve/83ce2a8ef9a382d2ba2209aab383bc51fff366f5/vocab.json",
+        "models/asr/qwen3-asr-mlx-8bit/weights.safetensors": "https://huggingface.co/moona3k/mlx-qwen3-asr-0.6b-8bit/resolve/83ce2a8ef9a382d2ba2209aab383bc51fff366f5/weights.safetensors",
+        "models/mt/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q4_K_M.gguf"
+      }
+    },
+    "realtimecap-high-precision": {
+      "files": {
+        "models/asr/qwen3-asr-mlx-8bit-1.7b/config.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-1.7b-8bit/resolve/22c8abe6a6772122dda5905967d7496d1d3e8dd2/config.json",
+        "models/asr/qwen3-asr-mlx-8bit-1.7b/merges.txt": "https://huggingface.co/moona3k/mlx-qwen3-asr-1.7b-8bit/resolve/22c8abe6a6772122dda5905967d7496d1d3e8dd2/merges.txt",
+        "models/asr/qwen3-asr-mlx-8bit-1.7b/quantization_config.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-1.7b-8bit/resolve/22c8abe6a6772122dda5905967d7496d1d3e8dd2/quantization_config.json",
+        "models/asr/qwen3-asr-mlx-8bit-1.7b/tokenizer_config.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-1.7b-8bit/resolve/22c8abe6a6772122dda5905967d7496d1d3e8dd2/tokenizer_config.json",
+        "models/asr/qwen3-asr-mlx-8bit-1.7b/vocab.json": "https://huggingface.co/moona3k/mlx-qwen3-asr-1.7b-8bit/resolve/22c8abe6a6772122dda5905967d7496d1d3e8dd2/vocab.json",
+        "models/asr/qwen3-asr-mlx-8bit-1.7b/weights.safetensors": "https://huggingface.co/moona3k/mlx-qwen3-asr-1.7b-8bit/resolve/22c8abe6a6772122dda5905967d7496d1d3e8dd2/weights.safetensors",
+        "models/mt/qwen3.5-4b-official/Qwen3.5-4B-Q4_K_M.gguf": "https://registry.ollama.ai/v2/library/qwen3.5/blobs/sha256:a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50"
+      }
+    },
+    "realtimecap-standard-uncensored": {
+      "files": {
+        "models/mt/qwen3.5-0.8b-abliterated/Qwen3.5-0.8B-abliterated.Q4_K_M.gguf": "https://huggingface.co/mradermacher/Qwen3.5-0.8B_Abliterated-GGUF/resolve/7b34287423fe65d9bcdb00a5d1e856b4953613fb/Qwen3.5-0.8B_Abliterated.Q4_K_M.gguf"
+      }
+    },
+    "realtimecap-high-precision-uncensored": {
+      "files": {
+        "models/mt/qwen3.5-4b-abliterated/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf": "https://registry.ollama.ai/v2/library/qwen3.5-4b-abliterated/blobs/sha256:423f10b6ec2d99c3378143d7cd3b80eb4887b3ed92103103ac59173b404f4f7c",
+        "models/mt/qwen3.5-4b-abliterated/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf": "https://registry.ollama.ai/v2/library/qwen3.5-4b-abliterated/blobs/sha256:650e2af8754b8b10e21debdbaf352cab43cd2435ec8ed56b893b9b581ae4a95c"
+      }
+    },
+    "realtimecap-fallback": ""
+  }
+}

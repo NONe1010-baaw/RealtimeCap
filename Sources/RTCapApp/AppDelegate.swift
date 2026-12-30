@@ -25,13 +25,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDefaultWindowSizeOnce()
     }
 
-    /// 主窗口默认 4:3(960×720)。
+    /// 主窗口默认 1080×720（最小 920×600）。
     ///
     /// `.defaultSize` 只在窗口第一次被创建时生效,之后由系统的窗口恢复机制接管;
     /// 实测升级后仍是旧的 880×640。所以这里做一次显式迁移,并记住已经迁过 ——
     /// 用户后来自己拉过的尺寸不会被每次启动重置。
     private func applyDefaultWindowSizeOnce() {
-        let key = "didInitWindowSizeV2"
+        let key = "didInitWindowSizeV3"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             guard let w = NSApp.windows.first(where: { $0.title == "实时翻译" }) else { return }
@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let visible = screen.visibleFrame
             var f = w.frame
             let old = f.size
-            f.size = NSSize(width: 960, height: 720)
+            f.size = NSSize(width: 1080, height: 720)
             f.size.width = min(f.size.width, visible.width)
             f.size.height = min(f.size.height, visible.height)
             f.origin.x += (old.width - f.size.width) / 2

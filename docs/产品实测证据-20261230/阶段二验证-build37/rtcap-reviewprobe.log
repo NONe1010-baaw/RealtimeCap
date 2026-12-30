@@ -1,0 +1,45 @@
+[12:11:20] app launched
+[12:11:20] engine: routing: runMode=auto_fallback mtModel=qwen3.5-0.8b thresholdMs=1800 failStreak=3 recoverStreak=3 trialIntervalSec=15
+[12:11:21] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[12:11:22] menu: 应用菜单 = ["关于实时翻译验证", "---", "设置…", "---", "隐藏实时翻译验证", "隐藏其他", "全部显示", "---", "退出实时翻译验证"]
+[12:11:23] reviewprobe: modelmatrix auto_big=qwen3.5-4b auto_big_shared=0 auto_small=qwen3.5-0.8b same=qwen3.5-0.8b same_shared=1 missing_fallback=1 missing_model=qwen3.5-0.8b key_random=1
+[12:11:23] procverify: 复核模型 → 与当前翻译模型相同
+[12:11:23] procverify: 复核模型 → 自动（优先 4B，没有则用当前翻译模型）
+[12:11:23] reviewprobe: choice persist=same-as-translation restored=auto
+[12:11:23] reviewprobe: rules plain=1 sample5=1 flagged=1 digit=1 long=0 proper=1 contraction=1
+[12:11:23] reviewprobe: parse ok=pass ok2=pass corr=corr(会议明天下午 3:30 开始。) empty=unusable(空回复) explanation=unusable(像解释不像译文) label=corr(会议明天下午 3:30 开始。) labelOnly=unusable(像标签不像译文) multi=corr(会议明天下午 3:30 开始。)
+[12:11:23] engine: watch: isReady -> ready
+[12:11:23] procverify: Transformer 复核 · 通过 #800（12ms）
+[12:11:23] reviewprobe: pass reviewed=1 adopted=0 recent=0
+[12:11:24] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（9→15 字）→ 已原位换字
+[12:11:24] procverify: Transformer 复核 · 已采纳修正 #777（9→15 字，18ms）→ 已原位换字
+[12:11:24] reviewprobe: adopt screen=1 history=1 adopted=1 degradedCleared=1 recent=定稿译文经复核已修正（9→15 字）→ 已原位换字
+[12:11:24] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（9→15 字）→ 已原位换字
+[12:11:24] procverify: Transformer 复核 · 已采纳修正 #779（9→15 字，16ms）→ 已原位换字
+[12:11:24] reviewprobe: lane screen=1 history=1 degradedCleared=1 adopted=1
+[12:11:24] engine: 预热完成 427ms(out=好的)
+[12:11:24] procverify: 事件记录 [Transformer 复核] (ignored) 复核给出的修改未通过校验（译文语言不对（目标是中文，结果不是中文））→ 已忽略，不改屏
+[12:11:24] procverify: Transformer 复核 · 修正未采纳 #778（译文语言不对（目标是中文，结果不是中文））
+[12:11:24] reviewprobe: reject targetUnchanged=1 adopted=0 ignored=1 fixed=0 recent=复核给出的修改未通过校验（译文语言不对（目标是中文，结果不是中文））→ 已忽略，不改屏
+[12:11:24] procverify: Transformer 复核 · 跳过 #801（翻译长时间占用，排队超时 → 跳过这次复核）
+[12:11:24] reviewprobe: busy skipped=1 calls=0 reviewedUnchanged=1
+[12:11:24] procverify: Transformer 复核 · 取消在途复核（新句覆盖旧句）
+[12:11:24] engine: Transformer 预热 1195ms
+[12:11:25] reviewprobe: stale staleNotApplied=1 reviewedDelta=0 adoptedDelta=0
+[12:11:25] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（9→15 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[12:11:25] procverify: Transformer 复核 · 已采纳修正 #780（9→15 字，250ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[12:11:25] procverify: Transformer 复核 · 通过 #781（10ms）
+[12:11:25] reviewprobe: queue firstAdopted=1 calls=2 reviewed=2 adopted=1 current=下一句。 fixed=1 ignored=0
+[12:11:25] procverify: 总开关 → 关
+[12:11:25] procverify: 总开关 → 开
+[12:11:25] procverify: Transformer 复核开关 → 关
+[12:11:25] procverify: Transformer 复核开关 → 开
+[12:11:25] reviewprobe: gates disabledCalls=0 subOffCalls=0 fallbackCalls=0 simCalls=0 reviewedUnchanged=1
+[12:11:25] procverify: Transformer 复核 · 跳过 #950（翻译长时间占用，排队超时 → 跳过这次复核）
+[12:11:25] reviewprobe: live good=skip(翻译长时间占用，排队超时 → 跳过这次复核)
+[12:11:25] procverify: Transformer 复核 · 跳过 #951（翻译长时间占用，排队超时 → 跳过这次复核）
+[12:11:25] reviewprobe: live bad=skip(翻译长时间占用，排队超时 → 跳过这次复核)
+[12:11:25] procverify: Transformer 复核开关 → 关
+[12:11:27] reviewprobe: lifecycle reviewOffStopped=0 listening=1
+[12:11:27] procverify: Transformer 复核开关 → 开
+[12:11:27] reviewprobe: done

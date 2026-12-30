@@ -22,10 +22,14 @@ public struct VerifyPaneView: View {
     @ObservedObject public var proc: ProcessVerificationLog
     /// 运行中禁用复核模型 Picker（与模型页一致：运行中不能改模型，先停止再切换）
     public var isRunning: Bool
+    /// 当前翻译模型：只用于判断所选复核模型是否已安装并给出明确提示（不自动换模型）。
+    public var translationModel: TranslateTransformerModel
 
-    public init(proc: ProcessVerificationLog, isRunning: Bool = false) {
+    public init(proc: ProcessVerificationLog, isRunning: Bool = false,
+                translationModel: TranslateTransformerModel = .qwen3_0_8b) {
         self.proc = proc
         self.isRunning = isRunning
+        self.translationModel = translationModel
     }
 
     public var body: some View {
@@ -80,8 +84,8 @@ public struct VerifyPaneView: View {
                     Text("复核模型")
                         .font(.system(size: 13.5, weight: .semibold))
                     Spacer(minLength: 8)
-                    Picker("复核模型", selection: $proc.reviewModelChoice) {
-                        ForEach(ProcessReviewModelChoice.allCases) { choice in
+                    Picker("复核模型", selection: $proc.reviewPreference) {
+                        ForEach(ReviewModelPreference.allCases) { choice in
                             Text(choice.label).tag(choice)
                         }
                     }
@@ -90,15 +94,16 @@ public struct VerifyPaneView: View {
                     .frame(maxWidth: 280, alignment: .trailing)
                     .disabled(!proc.enabled || !proc.reviewEnabled || isRunning)
                     .accessibilityLabel("复核模型")
-                    .accessibilityValue(proc.reviewModelChoice.label)
+                    .accessibilityValue(proc.reviewPreference.label)
                 }
                 .opacity(proc.reviewEnabled ? 1 : 0.45)
 
-                if proc.reviewModelFallbackWarning {
-                    Text("模型文件缺失，将退回当前翻译模型")
+                if proc.enabled && proc.reviewEnabled && proc.reviewPreferenceMissing(translationModel: translationModel) {
+                    Text("所选复核模型未安装：复核时会明确提示，不会静默换成其他模型。请到「模型」页安装或改选。")
                         .font(.caption)
                         .foregroundStyle(.orange)
-                        .accessibilityLabel("模型文件缺失，将退回当前翻译模型")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("所选复核模型未安装，不会静默更换模型")
                 }
                 if !proc.enabled || !proc.reviewEnabled {
                     Text(proc.enabled ? "开启「Transformer 复核」后可选择复核模型" : "开启「过程验证」后可选择复核模型")
@@ -118,9 +123,41 @@ public struct VerifyPaneView: View {
                     .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
             .opacity(proc.enabled ? 1 : 0.45)
 
+            // 复核模型内存占用 + 系统资源状态 + 低内存/低电量自动降 0.8B 提示（2026-12-30 阶段四）
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "memorychip").foregroundStyle(.secondary)
+                    Text(proc.reviewMemoryText)
+                        .font(.system(size: 13, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("复核模型内存占用")
+                }
+                Text(proc.systemResourceText.isEmpty ? "系统资源：读取中…" : "系统资源：\(proc.systemResourceText)")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel("系统资源状态")
+                if let note = proc.reviewResourceNote {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("资源保护自动降级 0.8B")
+                }
+                Text("低内存、低电量、低电量模式或 ≤8GB 内存机器时，4B 复核自动降为同风格 0.8B；资源恢复后下次复核自动回到原选择。")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.035)))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+
             VStack(alignment: .leading, spacing: 4) {
                 Text("关掉开关 = 完全按原流程直出，不做任何拦截修正。")
-                Text("复核模型可单独选择；选 Qwen3.5 4B 时使用独立服务（8089），不与翻译抢槽；选与当前翻译模型相同则翻译优先，复核只在空档进行。")
+                Text("复核模型与翻译模型独立选择，默认官方 Qwen3.5 4B；可选官方 / 无审查，只有明确选择「与当前翻译模型相同」才跟随翻译。所选模型未安装时不会静默换模型，而是明确提示。")
                 Text("没有「开始检查 / 检测列表 / 复制报告」—— 验证是翻译过程的一部分，不是工具。")
             }
             .font(.callout)
@@ -133,5 +170,10 @@ public struct VerifyPaneView: View {
         .padding(.top, 12)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { proc.startResourceMonitoring(translationModel: translationModel) }
+        .onDisappear { proc.stopResourceMonitoring() }
+        .onChange(of: translationModel) { _, m in
+            proc.startResourceMonitoring(translationModel: m)
+        }
     }
 }

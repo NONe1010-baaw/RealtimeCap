@@ -1,0 +1,124 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "设置页验证面板显示「复核模型内存：Qwen3.5 4B（官方）· 2852 MB（端口 8090，运行中）」，并显示系统资源可用内存 2.9/16 GB、电源适配器，以及低内存/低电量/≤8GB 自动降 0.8B 的说明。",
+      "reason": "图1显示复核模型内存Qwen3.5 4B·2852MB（端口8090，运行中）及低内存降0.8B说明",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图1",
+        "图2"
+      ],
+      "index": 1,
+      "name": "实时翻译主窗口截图显示正在监听电脑内部音频，并有历史记录中英对照字幕条目（如英文原文 And there's five hundred extra dollars in. 对应中文译文）。",
+      "reason": "图1显示复核模型内存2852MB/端口8090，图2显示监听电脑内部音频并有中英对照字幕，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图3"
+      ],
+      "index": 2,
+      "name": "首次系统音频授权弹窗显示「实时翻译.app」想访问以录制你的系统音频，说明本机处理不会上传，并有不 允许/允许两个按钮。",
+      "reason": "图3显示弹窗文案与按钮完整，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图4"
+      ],
+      "index": 3,
+      "name": "日志摘要图显示真实播放中静音 8s 未检测到声音提示后能检测到输入恢复、4B 复核已采纳修正、译文照抄原文触发严格重试 1 次，以及 4B 复核 RSS 峰值 3111 MB 与 0 次 401 失败。",
+      "reason": "日志摘要图显示静音恢复、4B复核采纳修正、严格重试1次、RSS峰值3111MB、0次401失败",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1",
+        "图4",
+        "图5"
+      ],
+      "index": 4,
+      "name": "测试摘要图显示 Swift 272 tests / 0 failures、Python 49 tests OK、依赖检查 PASS 128 文件，以及老友记盲测识别率 71.0%、译文可用率 100%、翻译 P50 428.3ms/P95 644.5ms、复核 P50 545.9ms/P95 1179.3ms。",
+      "reason": "图1显示复核内存2852MB/端口8090，图4日志摘要含峰值3111MB，图5测试结果含71%识别率，均符合期望",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-30T07:07:09Z",
+  "durationSec": 224.334523375,
+  "evidence": [
+    {
+      "detail": "1400x789",
+      "id": "ebd31156be40a560b2a8030b3dd846ef",
+      "kind": "image",
+      "label": "图1（compact_01_verify_resource.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/阶段四验证-build39/compact_01_verify_resource.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x987",
+      "id": "958267949fbcff4407743630de6dc081",
+      "kind": "image",
+      "label": "图2（compact_03_main_history.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/阶段四验证-build39/compact_03_main_history.png",
+      "timeSec": null
+    },
+    {
+      "detail": "794x669",
+      "id": "c7405a784d57e3028b8758ad565decbb",
+      "kind": "image",
+      "label": "图3（compact_02_tcc_prompt.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/阶段四验证-build39/compact_02_tcc_prompt.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x639",
+      "id": "852aad825de9f8c835269fe9563c969b",
+      "kind": "image",
+      "label": "图4（compact_04_log_summary.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/阶段四验证-build39/compact_04_log_summary.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x464",
+      "id": "b7e0637250bfe2f7fe50c87ed6350d5f",
+      "kind": "image",
+      "label": "图5（compact_05_tests_blind.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/阶段四验证-build39/compact_05_tests_blind.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（5/5 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/ee40b460d212b5aa8d3121d762f8678f/report.md",
+  "runId": "ee40b460d212b5aa8d3121d762f8678f",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 5,
+    "total": 5,
+    "uncertain": 0
+  },
+  "title": "阶段四 0.2.10 真实片源与7项收尾验收",
+  "verdict": "pass"
+}

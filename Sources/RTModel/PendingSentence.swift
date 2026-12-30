@@ -5,9 +5,18 @@ import Foundation
 /// 队首等译文超时后「先走兜底机翻」的小状态（2026-12-27 P1：超时不闪原文）
 public enum QueueMachineFallback { case none, running, failed }
 
+/// 队列/屏上句子的译文状态（P0-1）：超时占位与最终失败、已翻译、已校验必须可区分。
+public enum PendingTranslationState: String, Equatable, Sendable {
+    case pending      // 等待译文（可能已有 preview 草稿）
+    case placeholder  // 超时先用原文占位，等待迟到译文
+    case failed       // 翻译失败/降级，无可用译文
+    case translated   // 有可用译文（未走过程验证或过程验证关闭）
+    case verified     // 过程验证定稿通过 / 复核采纳
+}
+
 public struct PendingSentence {
-    public init(id: Int, source: String, target: String?, settledAt: Double, sourceRevision: Int, targetRevision: Int?, machineFallback: QueueMachineFallback = .none, origin: CaptureSourceTag? = nil, spokenAt: Date? = nil, degraded: Bool = false, historyMark: HistoryMark? = nil, utteranceKey: UtteranceKey? = nil) {
-        self.id = id; self.source = source; self.target = target; self.settledAt = settledAt; self.sourceRevision = sourceRevision; self.targetRevision = targetRevision; self.machineFallback = machineFallback; self.origin = origin; self.spokenAt = spokenAt; self.degraded = degraded; self.historyMark = historyMark; self.utteranceKey = utteranceKey
+    public init(id: Int, source: String, target: String?, settledAt: Double, sourceRevision: Int, targetRevision: Int?, machineFallback: QueueMachineFallback = .none, origin: CaptureSourceTag? = nil, spokenAt: Date? = nil, degraded: Bool = false, historyMark: HistoryMark? = nil, utteranceKey: UtteranceKey? = nil, translationState: PendingTranslationState = .pending) {
+        self.id = id; self.source = source; self.target = target; self.settledAt = settledAt; self.sourceRevision = sourceRevision; self.targetRevision = targetRevision; self.machineFallback = machineFallback; self.origin = origin; self.spokenAt = spokenAt; self.degraded = degraded; self.historyMark = historyMark; self.utteranceKey = utteranceKey; self.translationState = translationState
     }
     public let id: Int
     public var source: String
@@ -25,6 +34,8 @@ public struct PendingSentence {
     public var historyMark: HistoryMark? = nil
     /// HV-32：话语实例身份（队列判重按它，不再按文本）
     public var utteranceKey: UtteranceKey? = nil
+    /// P0-1：译文状态（pending / placeholder / failed / translated / verified）
+    public var translationState: PendingTranslationState = .pending
 }
 
 public struct PendingRecord {

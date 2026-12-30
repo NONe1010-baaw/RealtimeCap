@@ -44,10 +44,11 @@ final class SentenceSegmenterTests: XCTestCase {
     }
 
     private func settleQueue(_ c: PipelineCoordinator) {
+        // 终稿译文路径：原文占位只是草稿历史行，不注册 HistoryMark。
         var n = 0
         while !c.queue.pending.isEmpty && n < 12 {
-            c.queue.pending[0].settledAt = RuntimeClock.now() - 10
-            c.queue.advanceQueue()
+            let p = c.queue.pending[0]
+            c.queue.completePending(id: p.id, target: "译文", revision: p.sourceRevision, state: .translated)
             n += 1
         }
         c.queue.queueTick?.cancel()
@@ -129,17 +130,20 @@ final class SentenceSegmenterTests: XCTestCase {
         defer { c.queue.queueTick?.cancel(); TestSupport.cleanDefaults(suite) }
 
         send(c, "Our song is.", meta(seq: 1, revision: 0, state: .provisional, start: 0, end: 200))
-        // 模拟该句中途先提交了一次（比如旧界面/旧路径/停留提交）→ 得到历史行与 mark
-        c.commitCurrent(final: false, leaveOnScreen: true)
+        send(c, "Our song is.", meta(seq: 1, revision: 0, state: .stableFinal, start: 0, end: 300))
+        settleQueue(c)
         XCTAssertEqual(c.recorder.cues.count, 1)
         let firstMark = c.recorder.cues.first?.historyMark?.id
         let firstRow = c.recorder.cues.first?.logRow
         XCTAssertNotNil(firstMark)
 
-        // 同一 sentenceKey revision 1 改写为完整句，再 stable_final
+        // 同一 sentenceKey revision 1 改写为完整句，再 stable_final 原位更新同一行/同一 mark
         send(c, "Our song is a win.", meta(seq: 1, revision: 1, state: .provisional, start: 0, end: 400))
         XCTAssertEqual(c.stage.currentSource, "Our song is a win.")
         send(c, "Our song is a win.", meta(seq: 1, revision: 1, state: .stableFinal, start: 0, end: 600))
+        if let p = c.queue.pending.first {
+            c.queue.completePending(id: p.id, target: "我们的歌是一次胜利。", revision: p.sourceRevision, state: .translated)
+        }
         settleQueue(c)
 
         XCTAssertEqual(c.recorder.cues.count, 1, "同句 revision 不得新开历史行")

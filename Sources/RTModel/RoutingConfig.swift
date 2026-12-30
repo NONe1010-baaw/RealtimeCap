@@ -68,6 +68,10 @@ public enum ASRTransformerModel: String, CaseIterable, Identifiable {
         }
     }
 
+    /// ASR 只用官方原版（模型策略：不对 ASR 做 abliteration）。
+    public var variant: ModelVariant { .official }
+    public var isOfficial: Bool { true }
+    public var modelID: String { rawValue }
 }
 
 // MARK: - 识别模型（本地老式兜底侧）
@@ -95,6 +99,8 @@ public enum ASRFallbackModel: String, CaseIterable, Identifiable {
         case .system: return ""
         }
     }
+
+    public var modelID: String { rawValue }
 }
 
 // MARK: - 翻译模型（Transformer 侧）
@@ -104,26 +110,73 @@ public enum ASRFallbackModel: String, CaseIterable, Identifiable {
 public enum LLMService: String {
     case llamaServer8088 = "llama-8088"
     case llamaServer8089 = "llama-8089"
+    case llamaServer8090 = "llama-8090"
+    case llamaServer8091 = "llama-8091"
+}
+
+/// 官方版 / 无审查版 / 翻译专用微调版：模型包与阶段选择器共用同一套标签，
+/// 不把「无审查」当作唯一推荐，官方版始终是默认主干。
+public enum ModelVariant: String, Codable, CaseIterable, Sendable {
+    case official
+    case uncensored
+    case translationTuned = "translation-tuned"
+
+    public var label: String {
+        switch self {
+        case .official: return "官方"
+        case .uncensored: return "无审查"
+        case .translationTuned: return "翻译微调"
+        }
+    }
 }
 
 public enum TranslateTransformerModel: String, CaseIterable, Identifiable {
+    // 顺序即设置页展示顺序：官方版在前，无审查版在后（模型策略 2026-12-29）。
     case qwen3_0_8b = "qwen3.5-0.8b"
+    case qwen3_4b_official = "qwen3.5-4b-official"
     case qwen3_4b = "qwen3.5-4b"
+    case qwen3_0_8b_uncensored = "qwen3.5-0.8b-uncensored"
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
-        case .qwen3_0_8b: return "Qwen3.5 0.8B"
-        case .qwen3_4b: return "Qwen3.5 4B"
+        case .qwen3_0_8b: return "Qwen3.5 0.8B（官方）"
+        case .qwen3_4b: return "Qwen3.5 4B（无审查）"
+        case .qwen3_4b_official: return "Qwen3.5 4B（官方）"
+        case .qwen3_0_8b_uncensored: return "Qwen3.5 0.8B（无审查）"
         }
     }
+
+    /// 阶段选择器 / 模型管理展示用的紧凑名称。
+    public var shortLabel: String {
+        switch self {
+        case .qwen3_0_8b: return "Qwen3.5 0.8B"
+        case .qwen3_4b: return "Qwen3.5 4B 无审查"
+        case .qwen3_4b_official: return "Qwen3.5 4B 官方"
+        case .qwen3_0_8b_uncensored: return "Qwen3.5 0.8B 无审查"
+        }
+    }
+
+    public var variant: ModelVariant {
+        switch self {
+        case .qwen3_0_8b, .qwen3_4b_official: return .official
+        case .qwen3_4b, .qwen3_0_8b_uncensored: return .uncensored
+        }
+    }
+
+    public var isOfficial: Bool { variant == .official }
+
+    /// 模型包 manifest 的组件 modelID。
+    public var modelID: String { rawValue }
 
     /// llama-server 的 --alias（请求体里的 model）
     public var serverModelID: String {
         switch self {
         case .qwen3_0_8b: return "qwen3.5-0.8b"
         case .qwen3_4b: return "qwen3.5-4b"
+        case .qwen3_4b_official: return "qwen3.5-4b-official"
+        case .qwen3_0_8b_uncensored: return "qwen3.5-0.8b-uncensored"
         }
     }
 
@@ -131,6 +184,8 @@ public enum TranslateTransformerModel: String, CaseIterable, Identifiable {
         switch self {
         case .qwen3_0_8b: return .llamaServer8088
         case .qwen3_4b: return .llamaServer8089
+        case .qwen3_4b_official: return .llamaServer8090
+        case .qwen3_0_8b_uncensored: return .llamaServer8091
         }
     }
 }
@@ -171,6 +226,148 @@ public enum ProcessReviewModelChoice: String, CaseIterable, Identifiable, Sendab
 
     public func save(_ d: UserDefaults = .standard) {
         d.set(rawValue, forKey: Self.defaultsKey)
+    }
+}
+
+// MARK: - 复核模型独立选择（模型策略 2026-12-29）
+//
+// 复核阶段与翻译阶段是两个独立选择项：默认官方模型，可选无审查版，互不绑定。
+// 选中模型缺失或加载失败时明确报错提示，不静默换成另一个模型。
+public enum ReviewModelPreference: String, CaseIterable, Identifiable, Sendable {
+    // 顺序即验证页选择顺序；默认官方 Qwen3.5 4B（模型策略 2026-12-29）。
+    case official4b = "official-qwen3.5-4b"
+    case official08b = "official-qwen3.5-0.8b"
+    case uncensored4b = "uncensored-qwen3.5-4b"
+    case uncensored08b = "uncensored-qwen3.5-0.8b"
+    case sameAsTranslation = "same-as-translation"
+
+    public static let defaultsKey = "processReviewPreference"
+    public static let defaultChoice: ReviewModelPreference = .official4b
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .official4b: return "Qwen3.5 4B（官方，默认）"
+        case .official08b: return "Qwen3.5 0.8B（官方）"
+        case .uncensored4b: return "Qwen3.5 4B（无审查）"
+        case .uncensored08b: return "Qwen3.5 0.8B（无审查）"
+        case .sameAsTranslation: return "与当前翻译模型相同"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .official4b: return "Qwen3.5 4B 官方"
+        case .official08b: return "Qwen3.5 0.8B 官方"
+        case .uncensored4b: return "Qwen3.5 4B 无审查"
+        case .uncensored08b: return "Qwen3.5 0.8B 无审查"
+        case .sameAsTranslation: return "同翻译模型"
+        }
+    }
+
+    /// 显式选中的固定模型；sameAsTranslation 由当前翻译模型解析。
+    public var fixedModel: TranslateTransformerModel? {
+        switch self {
+        case .official08b: return .qwen3_0_8b
+        case .official4b: return .qwen3_4b_official
+        case .uncensored4b: return .qwen3_4b
+        case .uncensored08b: return .qwen3_0_8b_uncensored
+        case .sameAsTranslation: return nil
+        }
+    }
+
+    public static let migrateV2Key = "processReviewPreferenceMigratedV2"
+
+    public static func load(_ d: UserDefaults = .standard) -> ReviewModelPreference {
+        let raw = d.string(forKey: defaultsKey)
+        // 旧版本保存的 same-as-translation 常是默认值迁移残留（同模型自审）；一次性迁到官方 4B。
+        if !d.bool(forKey: migrateV2Key) {
+            d.set(true, forKey: migrateV2Key)
+            if raw == Self.sameAsTranslation.rawValue {
+                d.set(Self.official4b.rawValue, forKey: defaultsKey)
+                return .official4b
+            }
+        }
+        guard let raw, let v = Self(rawValue: raw) else { return .defaultChoice }
+        return v
+    }
+
+    public func save(_ d: UserDefaults = .standard) {
+        d.set(rawValue, forKey: Self.defaultsKey)
+    }
+}
+
+// MARK: - 场景预设（P1-1：看剧轻量 / 看剧高保真）
+
+/// 场景预设的模型默认：标准包仍是 0.8B；高精度包（M2/16GB 看剧·高保真）默认翻译切到 4B 官方。
+/// 低配/省电/旧机仍可手选 0.8B；无审查包是独立手动选项，不改变官方默认。
+public enum ModelScenePreset: String, CaseIterable, Identifiable, Sendable {
+    case lightweight = "lightweight"
+    case highFidelity = "high-fidelity"
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .lightweight: return "看剧·轻量（0.8B）"
+        case .highFidelity: return "看剧·高保真（4B 官方）"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .lightweight: return "轻量 0.8B"
+        case .highFidelity: return "高保真 4B 官方"
+        }
+    }
+
+    public var blurb: String {
+        switch self {
+        case .lightweight:
+            return "轻量 0.8B：更省内存、延迟最低，适合低配/省电/旧机。"
+        case .highFidelity:
+            return "高保真 4B 官方：M2/16GB 看剧默认；实测短句 P90 约 424ms（0.8B 约 128ms），错译明显更少。"
+        }
+    }
+
+    public var asrTransformer: ASRTransformerModel {
+        switch self {
+        case .lightweight: return .qwen3_0_6b
+        case .highFidelity: return .qwen3_1_7b
+        }
+    }
+
+    public var mtTransformer: TranslateTransformerModel {
+        switch self {
+        case .lightweight: return .qwen3_0_8b
+        case .highFidelity: return .qwen3_4b_official
+        }
+    }
+
+    public var reviewPreference: ReviewModelPreference { .official4b }
+
+    /// 默认看剧/直播复核预算：轻量 25%；高保真可提高。
+    public var reviewBudgetRatio: Double {
+        switch self {
+        case .lightweight: return 0.25
+        case .highFidelity: return 0.5
+        }
+    }
+
+    /// 按机器统一内存选默认档：16GB+ 看剧·高保真（4B 官方），其余轻量 0.8B。
+    public static func recommended(memoryGB: Double) -> ModelScenePreset {
+        memoryGB >= 16 ? .highFidelity : .lightweight
+    }
+
+    /// 内置模型包对应的默认场景：标准包→轻量 0.8B；高精度包→高保真 4B 官方。
+    /// 无审查包是独立手动选项，不返回预设（避免把官方默认覆盖成无审查）。
+    public static func packDefault(packID: String) -> ModelScenePreset? {
+        switch packID {
+        case "realtimecap-standard": return .lightweight
+        case "realtimecap-high-precision": return .highFidelity
+        default: return nil
+        }
     }
 }
 

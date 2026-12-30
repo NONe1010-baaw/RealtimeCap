@@ -144,7 +144,10 @@ extension ProbeHost {
             "fallback_machine_rate=0.000", "review_adopted=\(reviewAdopted)", "review_rejected=\(reviewRejected)",
             "latency_p50_ms=\(String(format: "%.0f", p50))", "latency_p95_ms=\(String(format: "%.0f", p95))",
             "cutter_stall_sec=0.00",
-            "model_choice=\(choice.rawValue)", "enabled=\(enabled ? 1 : 0)", "review_enabled=\(reviewEnabled ? 1 : 0)"
+            "model_choice=\(choice.rawValue)", "enabled=\(enabled ? 1 : 0)", "review_enabled=\(reviewEnabled ? 1 : 0)",
+            // 根因修复（HV-30 复发）：本探针的 10 句语料/译文/延迟全部是固定契约夹具，
+            // 只验证规则与结果契约的分支接线，不代表真实 ASR/翻译/复核准确率或延迟。
+            "measurement_kind=contract_fixture", "not_accuracy_measurement=1"
         ].joined(separator: " ")
         self.trace("ratessummary: " + summary)
         self.trace("ratesprobe: done config=\(cfg)")
