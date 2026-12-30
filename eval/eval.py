@@ -19,6 +19,11 @@ ASR_DIR = MODELS / "realtimecap-standard/1.0.0/models/asr/qwen3-asr-mlx-8bit"
 VAD = MODELS / "realtimecap-asr-fallback/1.0.0/models/asr/silero_vad.onnx"
 GGUF = MODELS / "realtimecap-standard/1.0.0/models/mt/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf"
 PROMPTS = ROOT / "Resources/prompts"
+PROMPT_VERSION = re.search(r'version\s*=\s*"(v\d+)"',
+                           (ROOT / "Sources/RTTranslation/PromptLibrary.swift").read_text()).group(1)
+PROMPT_PARAMS = json.loads((PROMPTS / f"params-{PROMPT_VERSION}.json").read_text())
+if PROMPT_PARAMS["version"] != PROMPT_VERSION:
+    raise ValueError("提示词与参数版本不一致")
 VENV_PY = Path.home() / "LocalEngines/asr-test/venv/bin/python"
 LLAMA = Path.home() / "LocalEngines/llama-b13171/llama-server"
 if not LLAMA.exists():
@@ -182,9 +187,9 @@ class Translator:
     def translate(self, text, target):
         t0 = time.monotonic()
         if target == "zh":
-            system = (PROMPTS / "translate-zh-v1.txt").read_text().strip()
+            system = (PROMPTS / f"translate-zh-{PROMPT_VERSION}.txt").read_text().strip()
         else:
-            t = (PROMPTS / "translate-other-v1.txt").read_text()
+            t = (PROMPTS / f"translate-other-{PROMPT_VERSION}.txt").read_text()
             t = t.replace("{{language}}", "English").replace("{{numberRule}}", "")
             system = t.strip()
         # 动态 token 预算与 App performNetwork 一致（长句不因固定 96 被截断）；多行不静默截首行。
@@ -293,7 +298,7 @@ def main():
     scenes = {}
     for r in asr_rows:
         scenes.setdefault(r["scene"], []).append(r)
-    prompt_ver = json.loads((PROMPTS / "params-v1.json").read_text()).get("version", "v1")
+    prompt_ver = PROMPT_VERSION
     lock_path = ROOT / "releases/models.lock.json"
     app_ver = json.loads(lock_path.read_text()).get("appVersion", "?") if lock_path.exists() else "?"
     boundary_rate = sum(1 for r in asr_rows if r["boundary_ok"]) / max(1, n)
@@ -323,6 +328,7 @@ def main():
     out = dict(time=now.isoformat(timespec="seconds"), appVersion=app_ver, promptVersion=prompt_ver,
                mode=mode, cases=n, metrics=metrics, rows=asr_rows,
                previous=str(results[-1].name) if prev else None)
+    base.parent.mkdir(parents=True, exist_ok=True)
     Path(str(base) + ".json").write_text(json.dumps(out, ensure_ascii=False, indent=2))
     def diff_line(key, fmt="{:.1f}", unit=""):
         cur = metrics.get(key); old = (prev or {}).get("metrics", {}).get(key)

@@ -1,0 +1,1281 @@
+[17:45:39] app launched
+[17:45:39] engine: routing: runMode=transformer mtModel=qwen3.5-0.8b thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15
+[17:45:39] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[17:45:40] menu: 应用菜单 = ["关于实时翻译", "---", "设置…", "---", "隐藏实时翻译", "隐藏其他", "全部显示", "---", "退出实时翻译"]
+[17:45:40] engine: watch: isReady -> ready
+[17:45:40] engine: 预热失败
+[17:45:41] llm: llama-server 已拉起 port=8088 pid=35802 model=qwen3.5-0.8b
+[17:45:43] llm: preview sourcePrefix=「ok」 len=2 budget=96 bumped=false finishReason=stop 
+[17:45:43] mt: probe ok qwen3.5-0.8b 1407ms
+[17:45:43] asr: prepare begin plan=transformer/qwen3-asr-1.7b locale=en-US
+[17:45:44] asr: 本地识别就绪 Qwen3-ASR 1.7B 加载 798ms
+[17:45:44] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[17:45:44] tap: 排除 1 个进程 [129]
+[17:45:44] tap: 系统音频已启动 48000Hz 2ch 8B/frame
+[17:45:44] capture: 源已启动 电脑内部=开 抗干扰=开
+[17:45:44] capture: 会话开始 采集=电脑内部 识别=合并成一路 会议=关 profile=separate
+[17:45:48] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[17:45:53] watchdog: 识别恢复输出（监控告警结束）
+[17:45:53] llm: preview sourcePrefix=「Hey, Rach.」 len=10 budget=96 bumped=false finishReason=stop 
+[17:45:53] 渐进: 应用预览译文(5 字, 行 10 字)
+[17:45:54] 渐进: 同句 revision 更新,保留已有译文
+[17:45:54] llm: preview sourcePrefix=「Hey, Rage.」 len=10 budget=96 bumped=false finishReason=stop 
+[17:45:54] 渐进: 应用预览译文(5 字, 行 10 字)
+[17:45:55] sentence-final: key=epoch1000000#seq1 rev=1 audio=[8600,11400] boundary=punctuation_stable
+[17:45:55] queue: 入队 #1 len=10 pending=1
+[17:45:55] cue: 提交 src=[Hey, Rag] raw=[嘿，雷格。] dst=[嘿，雷格。] suppressed=false prov=true
+[17:45:55] cue: Hey, Rage. => 嘿，雷格。 | asr=299ms mt=115ms
+[17:45:55] cue: 历史行 #0 final=0 draft=1 mark=-
+[17:45:55] hold: 顶上去 prev=嘿，雷格。
+[17:45:56] sentence-final: key=epoch1000000#seq2 rev=1 audio=[11400,11401] boundary=punctuation_stable
+[17:45:56] queue: 入队 #2 len=29 pending=2
+[17:45:56] llm: final sourcePrefix=「Hey, Rage.」 len=10 budget=96 bumped=false finishReason=stop 
+[17:45:56] queue: #1 译文就绪 pending=2 state=verified degraded=0
+[17:45:56] lat: #1 定稿→上屏 759ms translated=1 pending=1 degraded=0
+[17:45:56] cue: 提交 src=[Hey, Rag] raw=[嗨，雷格。] dst=[嗨，雷格。] suppressed=false prov=false
+[17:45:56] cue: Hey, Rage. => 嗨，雷格。 | asr=935ms mt=115ms
+[17:45:56] history-mark: #1 原文=[Hey, Rage.] 来源=- 行=0 指纹=1089f22c88e1 keySeq=1
+[17:45:56] cue: 历史行 #0 原位更新 final=1 draft=0 mark=1
+[17:45:56] speech=: 定稿补念 5 字(整句 5,已念 0)
+[17:45:56] hold: 停留 2.23s mode=auto chars=5
+[17:45:56] 补翻: 702ms 10 字 → 5 字 state=verified status=translated
+[17:45:57] llm: preview sourcePrefix=「How was it with your friends?」 len=29 budget=96 bumped=false finishReason=stop 
+[17:45:57] procverify: Transformer 复核 · 跳过 #2（句子已离开屏幕/历史或复核已过期 → 不发送）
+[17:45:57] queue: #2 译文就绪 pending=1 state=verified degraded=0
+[17:45:57] hold: 顶上去 prev=嗨，雷格。
+[17:45:57] lat: #2 定稿→上屏 502ms translated=1 pending=0 degraded=0
+[17:45:57] cue: 提交 src=[How was ] raw=[和朋友相处得怎么] dst=[和朋友相处得怎么] suppressed=false prov=false
+[17:45:57] cue: How was it with your friends => 和朋友相处得怎么样？ | asr=935ms mt=115ms
+[17:45:57] history-mark: #2 原文=[How was it with your fri] 来源=- 行=- 指纹=3d69b6153419 keySeq=2
+[17:45:57] cue: 历史行 #1 final=1 draft=0 mark=2
+[17:45:57] speech=: 定稿补念 10 字(整句 10,已念 0)
+[17:45:57] hold: 停留 2.85s mode=auto chars=10
+[17:45:57] 补翻: 1086ms 29 字 → 10 字 state=verified status=translated
+[17:45:57] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:45:57] llm: llama-server 已拉起 port=8090 pid=35842 model=qwen3.5-4b-official
+[17:45:57] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[17:45:59] hold: 顶上去 prev=和朋友相处得怎么样？
+[17:45:59] llm: preview sourcePrefix=「Okay, how?」 len=10 budget=96 bumped=false finishReason=stop 
+[17:45:59] 渐进: 应用预览译文(7 字, 行 10 字)
+[17:46:01] 渐进: 同句 revision 更新,保留已有译文
+[17:46:01] llm: preview sourcePrefix=「Okay, how would you like some ti」 len=35 budget=96 bumped=false finishReason=stop 
+[17:46:01] 渐进: 应用预览译文(11 字, 行 35 字)
+[17:46:01] 渐进: 同句 revision 更新,保留已有译文
+[17:46:02] llm: preview sourcePrefix=「Okay, how would you like some ti」 len=47 budget=96 bumped=false finishReason=stop 
+[17:46:02] 渐进: 应用预览译文(14 字, 行 47 字)
+[17:46:05] procverify: Transformer 复核 · 通过 #1（3249ms）
+[17:46:05] sentence-final: key=epoch1000001#seq3 rev=2 audio=[2200,7400] boundary=punctuation_stable
+[17:46:05] queue: 入队 #3 len=47 pending=1
+[17:46:05] cue: 提交 src=[Okay, ho] raw=[好的，您想喝点什] dst=[好的，您想喝点什] suppressed=false prov=true
+[17:46:05] cue: Okay, how would you like som => 好的，您想喝点什么“死皮”？ | asr=1036ms mt=189ms
+[17:46:05] cue: 历史行 #2 final=0 draft=1 mark=-
+[17:46:05] hold: 顶上去 prev=好的，您想喝点什么“死皮”？
+[17:46:06] sentence-final: key=epoch1000001#seq4 rev=0 audio=[7400,8400] boundary=punctuation_stable
+[17:46:06] queue: 入队 #4 len=12 pending=2
+[17:46:06] cue: 提交 src=[What's t] raw=[] dst=[] suppressed=false prov=true
+[17:46:06] cue: What's that? =>  | asr=858ms mt=189ms
+[17:46:06] cue: 历史行 #3 final=0 draft=1 mark=-
+[17:46:06] hold: 顶上去 prev=
+[17:46:06] translate: 合并预览请求 #5 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:06] llm: final sourcePrefix=「Okay, how would you like some ti」 len=47 budget=126 bumped=false finishReason=stop 
+[17:46:06] queue: #3 译文就绪 pending=2 state=verified degraded=0
+[17:46:06] lat: #3 定稿→上屏 961ms translated=1 pending=1 degraded=0
+[17:46:06] cue: 提交 src=[Okay, ho] raw=[好的，您想喝一口] dst=[好的，您想喝一口] suppressed=false prov=false
+[17:46:06] cue: Okay, how would you like som => 好的，您想喝一口“死打”鸡尾酒吗？ | asr=858ms mt=189ms
+[17:46:06] history-mark: #3 原文=[Okay, how would you like] 来源=- 行=2 指纹=51e645fde414 keySeq=3
+[17:46:06] cue: 历史行 #2 原位更新 final=1 draft=0 mark=3
+[17:46:06] speech=: 定稿补念 17 字(整句 17,已念 0)
+[17:46:06] hold: 停留 3.73s mode=auto chars=17
+[17:46:06] 补翻: 925ms 47 字 → 17 字 state=verified status=translated
+[17:46:06] llm: final sourcePrefix=「What's that?」 len=12 budget=96 bumped=false finishReason=stop 
+[17:46:06] queue: #4 译文就绪 pending=1 state=verified degraded=0
+[17:46:06] hold: 顶上去 prev=好的，您想喝一口“死打”鸡尾酒吗？
+[17:46:06] lat: #4 定稿→上屏 353ms translated=1 pending=0 degraded=0
+[17:46:06] cue: 提交 src=[What's t] raw=[啥子？] dst=[啥子？] suppressed=false prov=false
+[17:46:06] cue: What's that? => 啥子？ | asr=858ms mt=189ms
+[17:46:06] history-mark: #4 原文=[What's that?] 来源=- 行=3 指纹=57ebf21951a8 keySeq=4
+[17:46:06] cue: 历史行 #3 原位更新 final=1 draft=0 mark=4
+[17:46:06] speech=: 定稿补念 3 字(整句 3,已念 0)
+[17:46:06] hold: 停留 2.20s mode=auto chars=3
+[17:46:06] 补翻: 326ms 12 字 → 3 字 state=verified status=translated
+[17:46:06] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:46:07] procverify: 双译一致性 · 存在分歧（双译相似度 0.00 < 0.30）→ 追加带对照译文的复核
+[17:46:07] llm: preview sourcePrefix=「Well, it's rum and okay.」 len=24 budget=96 bumped=false finishReason=stop 
+[17:46:07] translate: 预览译文先缓存(24 字)
+[17:46:08] hold: 停留 2.23s mode=auto chars=5
+[17:46:08] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（3→5 字）→ 已原位换字
+[17:46:08] procverify: Transformer 复核 · 已采纳修正 #4（3→5 字，501ms）→ 已原位换字
+[17:46:09] hold: 停留 2.23s mode=auto chars=5
+[17:46:09] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（3→5 字）→ 已原位换字
+[17:46:09] procverify: Transformer 复核 · 已采纳修正 #4（3→5 字，1045ms）→ 已原位换字
+[17:46:09] sentence-final: key=epoch1000001#seq5 rev=2 audio=[8400,11000] boundary=punctuation_stable
+[17:46:09] hold: 顶上去 prev=那是什么？
+[17:46:09] queue: 入队 #6 len=24 pending=1
+[17:46:09] llm: final sourcePrefix=「Well, it's rum and okay.」 len=24 budget=96 bumped=false finishReason=stop 
+[17:46:09] queue: #6 译文就绪 pending=1 state=verified degraded=0
+[17:46:09] lat: #6 定稿→上屏 532ms translated=1 pending=0 degraded=0
+[17:46:09] cue: 提交 src=[Well, it] raw=[嗯，它听起来像可] dst=[嗯，它听起来像可] suppressed=false prov=false
+[17:46:09] cue: Well, it's rum and okay. => 嗯，它听起来像可乐和好的。 | asr=1138ms mt=499ms
+[17:46:09] history-mark: #5 原文=[Well, it's rum and okay.] 来源=- 行=- 指纹=f791e5268869 keySeq=5
+[17:46:09] cue: 历史行 #4 final=1 draft=0 mark=5
+[17:46:09] speech=: 定稿补念 13 字(整句 13,已念 0)
+[17:46:09] hold: 停留 3.23s mode=auto chars=13
+[17:46:09] 补翻: 499ms 24 字 → 13 字 state=verified status=translated
+[17:46:10] hold: 顶上去 prev=嗯，它听起来像可乐和好的。
+[17:46:11] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（13→13 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:46:11] procverify: Transformer 复核 · 已采纳修正 #6（13→13 字，2068ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:46:11] sentence-final: key=epoch1000001#seq6 rev=0 audio=[12600,13800] boundary=punctuation_stable
+[17:46:11] queue: 入队 #7 len=30 pending=1
+[17:46:11] llm: preview sourcePrefix=「Baby was staying over tonight.」 len=30 budget=96 bumped=false finishReason=stop 
+[17:46:11] cue: 提交 src=[Baby was] raw=[] dst=[] suppressed=false prov=true
+[17:46:11] cue: Baby was staying over tonigh =>  | asr=997ms mt=499ms
+[17:46:11] cue: 历史行 #5 final=0 draft=1 mark=-
+[17:46:11] hold: 顶上去 prev=
+[17:46:11] translate: 合并预览请求 #8 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:12] llm: final sourcePrefix=「Baby was staying over tonight.」 len=30 budget=96 bumped=false finishReason=stop 
+[17:46:12] queue: #7 译文就绪 pending=1 state=verified degraded=0
+[17:46:12] lat: #7 定稿→上屏 761ms translated=1 pending=0 degraded=0
+[17:46:12] cue: 提交 src=[Baby was] raw=[宝宝今晚还住这儿] dst=[宝宝今晚还住这儿] suppressed=false prov=false
+[17:46:12] cue: Baby was staying over tonigh => 宝宝今晚还住这儿。 | asr=1013ms mt=499ms
+[17:46:12] history-mark: #6 原文=[Baby was staying over to] 来源=- 行=5 指纹=490fe0ec03c6 keySeq=6
+[17:46:12] cue: 历史行 #5 原位更新 final=1 draft=0 mark=6
+[17:46:12] speech=: 定稿补念 9 字(整句 9,已念 0)
+[17:46:12] hold: 停留 2.73s mode=auto chars=9
+[17:46:12] 补翻: 733ms 30 字 → 9 字 state=verified status=translated
+[17:46:12] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:46:12] hold: 顶上去 prev=宝宝今晚还住这儿。
+[17:46:12] translate: 合并预览请求 #9 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:12] procverify: 双译一致性 · 存在分歧（双译相似度 0.00 < 0.30）→ 追加带对照译文的复核
+[17:46:13] llm: preview sourcePrefix=「We'd have kind of like a slight.」 len=32 budget=96 bumped=false finishReason=stop 
+[17:46:13] translate: 预览译文先缓存(32 字)
+[17:46:13] llm: preview sourcePrefix=「We'd have kind of like a slumber」 len=45 budget=96 bumped=false finishReason=stop 
+[17:46:13] 渐进: 应用预览译文(14 字, 行 45 字)
+[17:46:13] sentence-final: key=epoch1000001#seq7 rev=1 audio=[13800,15800] boundary=punctuation_stable
+[17:46:13] queue: 入队 #9 len=45 pending=1
+[17:46:13] cue: 提交 src=[We'd hav] raw=[我们会搞点像睡一] dst=[我们会搞点像睡一] suppressed=false prov=true
+[17:46:13] cue: We'd have kind of like a slu => 我们会搞点像睡一觉的派对吧。 | asr=880ms mt=291ms
+[17:46:13] cue: 历史行 #6 final=0 draft=1 mark=-
+[17:46:13] hold: 顶上去 prev=我们会搞点像睡一觉的派对吧。
+[17:46:14] procverify: Transformer 复核 · 通过 #7（845ms）
+[17:46:15] llm: final sourcePrefix=「We'd have kind of like a slumber」 len=45 budget=122 bumped=false finishReason=stop 
+[17:46:15] queue: #9 译文就绪 pending=1 state=verified degraded=0
+[17:46:15] lat: #9 定稿→上屏 1257ms translated=1 pending=0 degraded=0
+[17:46:15] cue: 提交 src=[We'd hav] raw=[我们会搞些像睡觉] dst=[我们会搞些像睡觉] suppressed=false prov=false
+[17:46:15] cue: We'd have kind of like a slu => 我们会搞些像睡觉派对这种事。 | asr=891ms mt=291ms
+[17:46:15] history-mark: #7 原文=[We'd have kind of like a] 来源=- 行=6 指纹=c0307ddfe68f keySeq=7
+[17:46:15] cue: 历史行 #6 原位更新 final=1 draft=0 mark=7
+[17:46:15] speech=: 定稿补念 14 字(整句 14,已念 0)
+[17:46:15] hold: 停留 3.35s mode=auto chars=14
+[17:46:15] 补翻: 1228ms 45 字 → 14 字 state=verified status=translated
+[17:46:15] llm: preview sourcePrefix=「We got some trashy magazines.」 len=29 budget=96 bumped=false finishReason=stop 
+[17:46:15] translate: 预览译文先缓存(29 字)
+[17:46:16] sentence-final: key=epoch1000001#seq8 rev=0 audio=[15800,17800] boundary=punctuation_stable
+[17:46:16] hold: 顶上去 prev=我们会搞些像睡觉派对这种事。
+[17:46:16] queue: 入队 #11 len=29 pending=1
+[17:46:16] cue: 提交 src=[We got s] raw=[] dst=[] suppressed=false prov=true
+[17:46:16] cue: We got some trashy magazines =>  | asr=1071ms mt=291ms
+[17:46:16] cue: 历史行 #7 final=0 draft=1 mark=-
+[17:46:16] hold: 顶上去 prev=
+[17:46:17] procverify: Transformer 复核 · 通过 #7（1419ms）
+[17:46:17] llm: final sourcePrefix=「We got some trashy magazines.」 len=29 budget=96 bumped=false finishReason=stop 
+[17:46:17] queue: #11 译文就绪 pending=1 state=verified degraded=0
+[17:46:17] lat: #11 定稿→上屏 1437ms translated=1 pending=0 degraded=0
+[17:46:17] cue: 提交 src=[We got s] raw=[我们有一些垃圾杂] dst=[我们有一些垃圾杂] suppressed=false prov=false
+[17:46:17] cue: We got some trashy magazines => 我们有一些垃圾杂志。 | asr=1088ms mt=291ms
+[17:46:17] history-mark: #8 原文=[We got some trashy magaz] 来源=- 行=7 指纹=5affbbe1da8d keySeq=8
+[17:46:17] cue: 历史行 #7 原位更新 final=1 draft=0 mark=8
+[17:46:17] speech=: 定稿补念 10 字(整句 10,已念 0)
+[17:46:17] hold: 停留 2.85s mode=auto chars=10
+[17:46:17] 补翻: 1405ms 29 字 → 10 字 state=verified status=translated
+[17:46:17] sentence-final: key=epoch1000001#seq9 rev=1 audio=[17800,19800] boundary=punctuation_stable
+[17:46:17] hold: 顶上去 prev=我们有一些垃圾杂志。
+[17:46:17] queue: 入队 #13 len=20 pending=1
+[17:46:17] cue: 提交 src=[We got c] raw=[] dst=[] suppressed=false prov=true
+[17:46:17] cue: We got cookie dough. =>  | asr=950ms mt=291ms
+[17:46:17] cue: 历史行 #8 final=0 draft=1 mark=-
+[17:46:17] hold: 顶上去 prev=
+[17:46:17] translate: 合并预览请求 #14 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:18] llm: preview sourcePrefix=「We got cookie dough.」 len=20 budget=96 bumped=false finishReason=stop 
+[17:46:18] translate: 预览译文先缓存(20 字)
+[17:46:18] sentence-final: key=epoch1000001#seq10 rev=0 audio=[19800,20800] boundary=punctuation_stable
+[17:46:18] queue: 入队 #14 len=15 pending=2
+[17:46:18] llm: final sourcePrefix=「We got cookie dough.」 len=20 budget=96 bumped=false finishReason=stop 
+[17:46:18] cue: 提交 src=[We got T] raw=[] dst=[] suppressed=false prov=true
+[17:46:18] cue: We got Twister. =>  | asr=893ms mt=291ms
+[17:46:18] cue: 历史行 #9 final=0 draft=1 mark=-
+[17:46:18] hold: 顶上去 prev=
+[17:46:18] translate: 合并预览请求 #15 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:18] queue: #13 译文就绪 pending=2 state=verified degraded=0
+[17:46:18] lat: #13 定稿→上屏 977ms translated=1 pending=1 degraded=0
+[17:46:18] cue: 提交 src=[We got c] raw=[我们有一碗面糊。] dst=[我们有一碗面糊。] suppressed=false prov=false
+[17:46:18] cue: We got cookie dough. => 我们有一碗面糊。 | asr=910ms mt=291ms
+[17:46:18] history-mark: #9 原文=[We got cookie dough.] 来源=- 行=8 指纹=cf4340f69ca5 keySeq=9
+[17:46:18] cue: 历史行 #8 原位更新 final=1 draft=0 mark=9
+[17:46:18] speech=: 定稿补念 8 字(整句 8,已念 0)
+[17:46:18] hold: 停留 2.60s mode=auto chars=8
+[17:46:18] 补翻: 930ms 20 字 → 8 字 state=verified status=translated
+[17:46:19] hold: 顶上去 prev=我们有一碗面糊。
+[17:46:19] translate: 合并预览请求 #16 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:19] llm: final sourcePrefix=「We got Twister.」 len=15 budget=96 bumped=false finishReason=stop 
+[17:46:19] llm: final 译文语言校验未通过（译文夹杂原文语言（Twister）） → 严格提示词重试 1 次
+[17:46:20] queue: #14 译文未回,先用原文上屏
+[17:46:20] lat: #14 定稿→上屏 1565ms translated=0 pending=0 degraded=0
+[17:46:20] cue: 提交 src=[We got T] raw=[] dst=[] suppressed=false prov=true
+[17:46:20] cue: We got Twister. =>  | asr=852ms mt=291ms
+[17:46:20] cue: 历史行 #9 原位更新 final=0 draft=1 mark=-
+[17:46:20] hold: 停留 2.20s mode=auto chars=0
+[17:46:21] llm: final strict retry budget=96 finishReason=stop
+[17:46:21] llm: final 严格重试仍不满足语言契约，保留首次结果待上层拒绝
+[17:46:21] cue: 提交 src=[We got T] raw=[] dst=[] suppressed=false prov=true
+[17:46:21] cue: We got Twister. =>  | asr=852ms mt=291ms
+[17:46:21] cue: 历史行 #9 原位更新 final=0 draft=1 mark=-
+[17:46:21] hold: 顶上去 prev=
+[17:46:21] translate: 合并预览请求 #17 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:21] translate: 在线未翻译,端上兜底成功
+[17:46:21] cue: 按句号 #14 回填历史 → 我们得到了龙卷风。
+[17:46:21] history-mark: #10 原文=[We got Twister.] 来源=- 行=9 指纹=2c126c85c34d keySeq=10
+[17:46:21] cue: 草稿升终稿 #14 → 我们得到了龙卷风。 mark=10
+[17:46:21] queue: #14 译文迟到,补到上一句
+[17:46:21] queue: #14 译文迟到,回填历史记录
+[17:46:21] 补翻: 324ms 15 字 → 9 字 state=verified status=translated
+[17:46:21] procverify: 双译一致性 · 第二译文不可用（译文夹杂原文语言（Twister））→ 坚持已排复核
+[17:46:22] sentence-final: key=epoch1000001#seq11 rev=3 audio=[20800,23800] boundary=punctuation_stable
+[17:46:22] queue: 入队 #17 len=32 pending=1
+[17:46:22] cue: 提交 src=[Oh, oh, ] raw=[] dst=[] suppressed=false prov=true
+[17:46:22] cue: Oh, oh, and I brought Operat =>  | asr=1378ms mt=291ms
+[17:46:22] cue: 历史行 #10 final=0 draft=1 mark=-
+[17:46:22] hold: 顶上去 prev=
+[17:46:22] translate: 合并预览请求 #18 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:23] translate: 合并预览请求 #18 rev=2（保留 1 在途 + 1 排队，不取消在途）
+[17:46:23] llm: final sourcePrefix=「Oh, oh, and I brought Operation.」 len=32 budget=96 bumped=false finishReason=stop 
+[17:46:23] llm: final 译文语言校验未通过（译文夹杂原文语言（Operation）） → 严格提示词重试 1 次
+[17:46:23] queue: #17 译文未回,先用原文上屏
+[17:46:23] lat: #17 定稿→上屏 1530ms translated=0 pending=0 degraded=0
+[17:46:23] cue: 提交 src=[Oh, oh, ] raw=[] dst=[] suppressed=false prov=true
+[17:46:23] cue: Oh, oh, and I brought Operat =>  | asr=1300ms mt=291ms
+[17:46:23] cue: 历史行 #10 原位更新 final=0 draft=1 mark=-
+[17:46:23] hold: 停留 2.20s mode=auto chars=0
+[17:46:24] llm: final strict retry budget=128 finishReason=stop
+[17:46:24] llm: final 严格重试仍不满足语言契约，保留首次结果待上层拒绝
+[17:46:24] translate: 在线未翻译,端上兜底成功
+[17:46:24] cue: 按句号 #17 回填历史 → 哦，哦，我带来了手术。
+[17:46:24] history-mark: #11 原文=[Oh, oh, and I brought Op] 来源=- 行=10 指纹=0fd61e4cfba6 keySeq=11
+[17:46:24] cue: 草稿升终稿 #17 → 哦，哦，我带来了手术。 mark=11
+[17:46:24] hold: 停留 2.98s mode=auto chars=11
+[17:46:24] queue: #17 译文迟到,原地补上 state=verified
+[17:46:24] queue: #17 译文迟到,补到上一句
+[17:46:24] queue: #17 译文迟到,回填历史记录
+[17:46:24] 补翻: 86ms 32 字 → 11 字 state=verified status=translated
+[17:46:24] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:46:24] llm: preview sourcePrefix=「But um, I lost the tweezers, so 」 len=49 budget=96 bumped=false finishReason=stop 
+[17:46:24] translate: 预览译文先缓存(49 字)
+[17:46:25] procverify: Transformer 复核 · 通过 #11（644ms）
+[17:46:26] sentence-final: key=epoch1000001#seq12 rev=2 audio=[23800,27400] boundary=punctuation_stable
+[17:46:26] hold: 顶上去 prev=哦，哦，我带来了手术。
+[17:46:26] queue: 入队 #19 len=49 pending=1
+[17:46:27] cue: 提交 src=[But um, ] raw=[] dst=[] suppressed=false prov=true
+[17:46:27] cue: But um, I lost the tweezers, =>  | asr=1778ms mt=86ms
+[17:46:27] cue: 历史行 #11 final=0 draft=1 mark=-
+[17:46:27] hold: 顶上去 prev=
+[17:46:27] sentence-final: key=epoch1000001#seq14 rev=0 audio=[28400,29600] boundary=punctuation_stable
+[17:46:27] queue: 入队 #20 len=7 pending=2
+[17:46:27] queue: #19 译文未回,先用原文上屏
+[17:46:27] lat: #19 定稿→上屏 1525ms translated=0 pending=1 degraded=0
+[17:46:27] cue: 提交 src=[But um, ] raw=[] dst=[] suppressed=false prov=true
+[17:46:27] cue: But um, I lost the tweezers, =>  | asr=1011ms mt=86ms
+[17:46:27] cue: 历史行 #11 原位更新 final=0 draft=1 mark=-
+[17:46:27] hold: 停留 2.20s mode=auto chars=0
+[17:46:27] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（11→13 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:46:27] procverify: Transformer 复核 · 已采纳修正 #17（11→13 字，2550ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:46:28] llm: final sourcePrefix=「But um, I lost the tweezers, so 」 len=49 budget=130 bumped=false finishReason=stop 
+[17:46:28] cue: 按句号 #19 回填历史 → 但是，我弄丢了镊子，所以没法操作了。
+[17:46:28] history-mark: #12 原文=[But um, I lost the tweez] 来源=- 行=11 指纹=2a49bbd86ed1 keySeq=12
+[17:46:28] cue: 草稿升终稿 #19 → 但是，我弄丢了镊子，所以没法操作了。 mark=12
+[17:46:28] hold: 停留 3.85s mode=auto chars=18
+[17:46:28] queue: #19 译文迟到,原地补上 state=verified
+[17:46:28] queue: #19 译文迟到,补到上一句
+[17:46:28] queue: #19 译文迟到,回填历史记录
+[17:46:28] 补翻: 1742ms 49 字 → 18 字 state=verified status=translated
+[17:46:28] llm: final sourcePrefix=「But we.」 len=7 budget=96 bumped=false finishReason=stop 
+[17:46:28] procverify: Transformer 复核 · 跳过 #20（句子已离开屏幕/历史或复核已过期 → 不发送）
+[17:46:28] queue: #20 译文就绪 pending=1 state=verified degraded=0
+[17:46:28] hold: 顶上去 prev=但是，我弄丢了镊子，所以没法操作了。
+[17:46:28] lat: #20 定稿→上屏 416ms translated=1 pending=0 degraded=0
+[17:46:28] cue: 提交 src=[But we.] raw=[但我们要。] dst=[但我们要。] suppressed=false prov=false
+[17:46:28] cue: But we. => 但我们要。 | asr=1011ms mt=1741ms
+[17:46:28] history-mark: #13 原文=[But we.] 来源=- 行=- 指纹=53be96852f4b keySeq=14
+[17:46:28] cue: 历史行 #12 final=1 draft=0 mark=13
+[17:46:28] speech=: 定稿补念 5 字(整句 5,已念 0)
+[17:46:28] hold: 停留 2.23s mode=auto chars=5
+[17:46:28] 补翻: 398ms 7 字 → 5 字 state=verified status=translated
+[17:46:28] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:46:30] hold: 到期,清掉当前句
+[17:46:30] llm: preview sourcePrefix=「It's the Visa card people.」 len=26 budget=96 bumped=false finishReason=stop 
+[17:46:30] llm: preview 译文语言校验未通过（译文夹杂原文语言（Visa）） → 严格提示词重试 1 次
+[17:46:30] llm: preview strict retry budget=96 finishReason=stop
+[17:46:30] llm: preview 严格重试仍不满足语言契约，保留首次结果待上层拒绝
+[17:46:32] sentence-final: key=epoch1000001#seq15 rev=0 audio=[32600,34800] boundary=punctuation_stable
+[17:46:32] queue: 入队 #21 len=26 pending=1
+[17:46:32] cue: 提交 src=[It's the] raw=[] dst=[] suppressed=false prov=true
+[17:46:32] cue: It's the Visa card people. =>  | asr=922ms mt=1741ms
+[17:46:32] cue: 历史行 #13 final=0 draft=1 mark=-
+[17:46:32] hold: 顶上去 prev=
+[17:46:33] llm: final sourcePrefix=「It's the Visa card people.」 len=26 budget=96 bumped=false finishReason=stop 
+[17:46:33] llm: final 译文语言校验未通过（译文夹杂原文语言（Visa）） → 严格提示词重试 1 次
+[17:46:33] sentence-final: key=epoch1000001#seq16 rev=1 audio=[34800,35800] boundary=punctuation_stable
+[17:46:33] queue: 入队 #22 len=7 pending=2
+[17:46:33] cue: 提交 src=[Oh God!] raw=[] dst=[] suppressed=false prov=true
+[17:46:33] cue: Oh God! =>  | asr=870ms mt=1741ms
+[17:46:33] cue: 历史行 #14 final=0 draft=1 mark=-
+[17:46:33] hold: 顶上去 prev=
+[17:46:33] translate: 合并预览请求 #23 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:33] llm: final strict retry budget=116 finishReason=stop
+[17:46:33] llm: final 严格重试仍不满足语言契约，保留首次结果待上层拒绝
+[17:46:33] procverify: 定稿翻译 · 译文译文夹杂原文语言（Visa） → 开始修正
+[17:46:34] queue: #21 译文未回,先用原文上屏
+[17:46:34] lat: #21 定稿→上屏 1528ms translated=0 pending=1 degraded=0
+[17:46:34] cue: 提交 src=[It's the] raw=[] dst=[] suppressed=false prov=true
+[17:46:34] cue: It's the Visa card people. =>  | asr=886ms mt=1741ms
+[17:46:34] cue: 历史行 #13 原位更新 final=0 draft=1 mark=-
+[17:46:34] hold: 停留 2.20s mode=auto chars=0
+[17:46:34] llm: final sourcePrefix=「Oh God!」 len=7 budget=96 bumped=false finishReason=stop 
+[17:46:34] queue: #22 译文就绪 pending=1 state=verified degraded=0
+[17:46:34] llm: 定稿严格重译（绕过翻译缓存，strictPrompt） It's the Visa card peopl
+[17:46:34] cue: 提交 src=[It's the] raw=[] dst=[] suppressed=false prov=true
+[17:46:34] cue: It's the Visa card people. =>  | asr=886ms mt=1741ms
+[17:46:34] cue: 历史行 #13 原位更新 final=0 draft=1 mark=-
+[17:46:34] hold: 顶上去 prev=
+[17:46:34] lat: #22 定稿→上屏 765ms translated=1 pending=0 degraded=0
+[17:46:34] cue: 提交 src=[Oh God!] raw=[哦，神啊！] dst=[哦，神啊！] suppressed=false prov=false
+[17:46:34] cue: Oh God! => 哦，神啊！ | asr=886ms mt=1741ms
+[17:46:34] history-mark: #14 原文=[Oh God!] 来源=- 行=14 指纹=ce5f7bc939fb keySeq=16
+[17:46:34] cue: 历史行 #14 原位更新 final=1 draft=0 mark=14
+[17:46:34] speech=: 定稿补念 5 字(整句 5,已念 0)
+[17:46:34] hold: 停留 2.23s mode=auto chars=5
+[17:46:34] 补翻: 733ms 7 字 → 5 字 state=verified status=translated
+[17:46:34] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:46:34] sentence-final: key=epoch1000001#seq17 rev=0 audio=[35800,36800] boundary=punctuation_stable
+[17:46:34] hold: 顶上去 prev=哦，神啊！
+[17:46:34] queue: 入队 #24 len=24 pending=1
+[17:46:34] cue: 提交 src=[Ask them] raw=[] dst=[] suppressed=false prov=true
+[17:46:34] cue: Ask them what they want. =>  | asr=839ms mt=1741ms
+[17:46:34] cue: 历史行 #15 final=0 draft=1 mark=-
+[17:46:34] hold: 顶上去 prev=
+[17:46:34] translate: 合并预览请求 #25 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:34] procverify: 兜底机翻不可用（与原文相同/禁词/空）→ 不采用
+[17:46:34] procverify: 事件记录 [定稿翻译] (failed) 译文译文夹杂原文语言（Visa） → 无法修正，保留原文并标「降级」
+[17:46:34] procverify: 定稿翻译 · 译文译文夹杂原文语言（Visa） → 无法修正，保留原文并标「降级」
+[17:46:34] 补翻: 941ms 26 字 → 0 字 state=failed status=sourcePlaceholder
+[17:46:35] translate: 合并预览请求 #25 rev=2（保留 1 在途 + 1 排队，不取消在途）
+[17:46:35] llm: final sourcePrefix=「Ask them what they want.」 len=24 budget=96 bumped=false finishReason=stop 
+[17:46:35] queue: #24 译文就绪 pending=1 state=verified degraded=0
+[17:46:35] lat: #24 定稿→上屏 950ms translated=1 pending=0 degraded=0
+[17:46:35] cue: 提交 src=[Ask them] raw=[问问他们想要什么] dst=[问问他们想要什么] suppressed=false prov=false
+[17:46:35] cue: Ask them what they want. => 问问他们想要什么。 | asr=767ms mt=1741ms
+[17:46:35] history-mark: #15 原文=[Ask them what they want.] 来源=- 行=15 指纹=f7523ac7e76a keySeq=17
+[17:46:35] cue: 历史行 #15 原位更新 final=1 draft=0 mark=15
+[17:46:35] speech=: 定稿补念 9 字(整句 9,已念 0)
+[17:46:35] hold: 停留 2.73s mode=auto chars=9
+[17:46:35] 补翻: 917ms 24 字 → 9 字 state=verified status=translated
+[17:46:36] llm: preview sourcePrefix=「Ask them what they want.」 len=24 budget=96 bumped=false finishReason=stop 
+[17:46:36] translate: 预览译文先缓存(24 字)
+[17:46:36] llm: preview sourcePrefix=「Could you please tell me what th」 len=54 budget=96 bumped=false finishReason=stop 
+[17:46:36] translate: 预览译文先缓存(54 字)
+[17:46:37] procverify: Transformer 复核 · 通过 #22（973ms）
+[17:46:38] hold: 到期,清掉当前句
+[17:46:38] procverify: Transformer 复核 · 通过 #24（1037ms）
+[17:46:39] sentence-final: key=epoch1000001#seq18 rev=2 audio=[36800,39300] boundary=punctuation_stable
+[17:46:39] queue: 入队 #26 len=54 pending=1
+[17:46:39] sentence-final: key=epoch1000001#seq19 rev=0 audio=[40600,41800] boundary=punctuation_stable
+[17:46:39] cue: 提交 src=[Could yo] raw=[] dst=[] suppressed=false prov=true
+[17:46:39] cue: Could you please tell me wha =>  | asr=3199ms mt=1741ms
+[17:46:39] cue: 历史行 #16 final=0 draft=1 mark=-
+[17:46:39] hold: 顶上去 prev=
+[17:46:39] queue: 入队 #27 len=13 pending=2
+[17:46:39] cue: 提交 src=[Yes, hol] raw=[] dst=[] suppressed=false prov=true
+[17:46:39] cue: Yes, hold on. =>  | asr=700ms mt=1741ms
+[17:46:39] cue: 历史行 #17 final=0 draft=1 mark=-
+[17:46:39] hold: 顶上去 prev=
+[17:46:40] llm: final sourcePrefix=「Could you please tell me what th」 len=54 budget=140 bumped=false finishReason=stop 
+[17:46:40] queue: #26 译文就绪 pending=2 state=verified degraded=0
+[17:46:40] lat: #26 定稿→上屏 675ms translated=1 pending=1 degraded=0
+[17:46:40] cue: 提交 src=[Could yo] raw=[你能告诉我这指的] dst=[你能告诉我这指的] suppressed=false prov=false
+[17:46:40] cue: Could you please tell me wha => 你能告诉我这指的是什么吗？ | asr=700ms mt=1741ms
+[17:46:40] history-mark: #16 原文=[Could you please tell me] 来源=- 行=16 指纹=9c2ef34e9730 keySeq=18
+[17:46:40] cue: 历史行 #16 原位更新 final=1 draft=0 mark=16
+[17:46:40] speech=: 定稿补念 13 字(整句 13,已念 0)
+[17:46:40] hold: 停留 3.23s mode=auto chars=13
+[17:46:40] 补翻: 655ms 54 字 → 13 字 state=verified status=translated
+[17:46:40] llm: final sourcePrefix=「Yes, hold on.」 len=13 budget=96 bumped=false finishReason=stop 
+[17:46:40] queue: #27 译文就绪 pending=1 state=verified degraded=0
+[17:46:40] hold: 顶上去 prev=你能告诉我这指的是什么吗？
+[17:46:40] lat: #27 定稿→上屏 862ms translated=1 pending=0 degraded=0
+[17:46:40] cue: 提交 src=[Yes, hol] raw=[是的，等一下。] dst=[是的，等一下。] suppressed=false prov=false
+[17:46:40] cue: Yes, hold on. => 是的，等一下。 | asr=700ms mt=1741ms
+[17:46:40] history-mark: #17 原文=[Yes, hold on.] 来源=- 行=17 指纹=f62d3c01e64d keySeq=19
+[17:46:40] cue: 历史行 #17 原位更新 final=1 draft=0 mark=17
+[17:46:40] speech=: 定稿补念 7 字(整句 7,已念 0)
+[17:46:40] hold: 停留 2.48s mode=auto chars=7
+[17:46:40] 补翻: 843ms 13 字 → 7 字 state=verified status=translated
+[17:46:40] hold: 顶上去 prev=是的，等一下。
+[17:46:40] translate: 合并预览请求 #29 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:40] llm: preview sourcePrefix=「They say there's been some.」 len=27 budget=96 bumped=false finishReason=stop 
+[17:46:40] translate: 预览译文先缓存(27 字)
+[17:46:41] procverify: 双译一致性 · 存在分歧（双译相似度 0.29 < 0.30）→ 追加带对照译文的复核
+[17:46:41] translate: 合并预览请求 #29 rev=2（保留 1 在途 + 1 排队，不取消在途）
+[17:46:41] llm: preview sourcePrefix=「They say there's been some unusu」 len=52 budget=96 bumped=false finishReason=stop 
+[17:46:41] 渐进: 应用预览译文(19 字, 行 65 字)
+[17:46:41] llm: preview sourcePrefix=「They say there's been some unusu」 len=65 budget=96 bumped=false finishReason=stop 
+[17:46:41] 渐进: 应用预览译文(17 字, 行 65 字)
+[17:46:42] procverify: Transformer 复核 · 通过 #26（1018ms）
+[17:46:42] 渐进: 同句 revision 更新,保留已有译文
+[17:46:43] llm: preview sourcePrefix=「They say there's been some unusu」 len=60 budget=96 bumped=false finishReason=stop 
+[17:46:43] 渐进: 应用预览译文(18 字, 行 60 字)
+[17:46:43] sentence-final: key=epoch1000001#seq20 rev=3 audio=[41800,45800] boundary=punctuation_stable
+[17:46:43] queue: 入队 #29 len=60 pending=1
+[17:46:43] cue: 提交 src=[They say] raw=[他们说您的账户上] dst=[他们说您的账户上] suppressed=false prov=true
+[17:46:43] cue: They say there's been some u => 他们说您的账户上发生了一些异常活动。 | asr=777ms mt=506ms
+[17:46:43] cue: 历史行 #18 final=0 draft=1 mark=-
+[17:46:43] hold: 顶上去 prev=他们说您的账户上发生了一些异常活动。
+[17:46:43] procverify: Transformer 复核 · 通过 #27（915ms）
+[17:46:44] llm: final sourcePrefix=「They say there's been some unusu」 len=60 budget=152 bumped=false finishReason=stop 
+[17:46:44] queue: #29 译文就绪 pending=1 state=verified degraded=0
+[17:46:44] lat: #29 定稿→上屏 882ms translated=1 pending=0 degraded=0
+[17:46:44] cue: 提交 src=[They say] raw=[他们说你的账户上] dst=[他们说你的账户上] suppressed=false prov=false
+[17:46:44] cue: They say there's been some u => 他们说你的账户上有一些异常的活动。 | asr=795ms mt=506ms
+[17:46:44] history-mark: #18 原文=[They say there's been so] 来源=- 行=18 指纹=ef0a5a83ce83 keySeq=20
+[17:46:44] cue: 历史行 #18 原位更新 final=1 draft=0 mark=18
+[17:46:44] speech=: 定稿补念 17 字(整句 17,已念 0)
+[17:46:44] hold: 停留 3.73s mode=auto chars=17
+[17:46:44] 补翻: 838ms 60 字 → 17 字 state=verified status=translated
+[17:46:45] llm: preview sourcePrefix=「But I haven't used my card in we」 len=36 budget=96 bumped=false finishReason=stop 
+[17:46:45] translate: 预览译文先缓存(36 字)
+[17:46:45] sentence-final: key=epoch1000001#seq21 rev=1 audio=[45800,47800] boundary=punctuation_stable
+[17:46:45] hold: 顶上去 prev=他们说你的账户上有一些异常的活动。
+[17:46:45] queue: 入队 #31 len=36 pending=1
+[17:46:45] cue: 提交 src=[But I ha] raw=[] dst=[] suppressed=false prov=true
+[17:46:45] cue: But I haven't used my card i =>  | asr=671ms mt=506ms
+[17:46:45] cue: 历史行 #19 final=0 draft=1 mark=-
+[17:46:45] hold: 顶上去 prev=
+[17:46:46] procverify: Transformer 复核 · 通过 #29（1126ms）
+[17:46:46] llm: final sourcePrefix=「But I haven't used my card in we」 len=36 budget=104 bumped=false finishReason=stop 
+[17:46:46] queue: #31 译文就绪 pending=1 state=verified degraded=0
+[17:46:46] lat: #31 定稿→上屏 1317ms translated=1 pending=0 degraded=0
+[17:46:46] cue: 提交 src=[But I ha] raw=[但我很久没在卡片] dst=[但我很久没在卡片] suppressed=false prov=false
+[17:46:46] cue: But I haven't used my card i => 但我很久没在卡片上用过。 | asr=686ms mt=506ms
+[17:46:46] history-mark: #19 原文=[But I haven't used my ca] 来源=- 行=19 指纹=42528b3efe70 keySeq=21
+[17:46:46] cue: 历史行 #19 原位更新 final=1 draft=0 mark=19
+[17:46:46] speech=: 定稿补念 12 字(整句 12,已念 0)
+[17:46:46] hold: 停留 3.10s mode=auto chars=12
+[17:46:46] 补翻: 1288ms 36 字 → 12 字 state=verified status=translated
+[17:46:47] llm: preview sourcePrefix=「That is the unusual activity.」 len=29 budget=96 bumped=false finishReason=stop 
+[17:46:47] translate: 预览译文先缓存(29 字)
+[17:46:48] sentence-final: key=epoch1000001#seq22 rev=1 audio=[47800,50800] boundary=punctuation_stable
+[17:46:48] hold: 顶上去 prev=但我很久没在卡片上用过。
+[17:46:48] queue: 入队 #33 len=29 pending=1
+[17:46:48] cue: 提交 src=[That is ] raw=[] dst=[] suppressed=false prov=true
+[17:46:48] cue: That is the unusual activity =>  | asr=605ms mt=506ms
+[17:46:48] cue: 历史行 #20 final=0 draft=1 mark=-
+[17:46:48] hold: 顶上去 prev=
+[17:46:49] llm: final sourcePrefix=「That is the unusual activity.」 len=29 budget=96 bumped=false finishReason=stop 
+[17:46:49] queue: #33 译文就绪 pending=1 state=verified degraded=0
+[17:46:49] lat: #33 定稿→上屏 711ms translated=1 pending=0 degraded=0
+[17:46:49] cue: 提交 src=[That is ] raw=[那正是那个异常活] dst=[那正是那个异常活] suppressed=false prov=false
+[17:46:49] cue: That is the unusual activity => 那正是那个异常活动。 | asr=624ms mt=506ms
+[17:46:49] history-mark: #20 原文=[That is the unusual acti] 来源=- 行=20 指纹=e11acb502982 keySeq=22
+[17:46:49] cue: 历史行 #20 原位更新 final=1 draft=0 mark=20
+[17:46:49] speech=: 定稿补念 10 字(整句 10,已念 0)
+[17:46:49] hold: 停留 2.85s mode=auto chars=10
+[17:46:49] 补翻: 676ms 29 字 → 10 字 state=verified status=translated
+[17:46:49] hold: 顶上去 prev=那正是那个异常活动。
+[17:46:49] translate: 合并预览请求 #35 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:49] llm: preview sourcePrefix=「Look, they just want to see if y」 len=38 budget=96 bumped=false finishReason=stop 
+[17:46:49] translate: 预览译文先缓存(38 字)
+[17:46:50] llm: preview sourcePrefix=「Look, they just want to see if y」 len=43 budget=96 bumped=false finishReason=stop 
+[17:46:50] 渐进: 应用预览译文(15 字, 行 43 字)
+[17:46:50] procverify: Transformer 复核 · 通过 #33（379ms）
+[17:46:51] sentence-final: key=epoch1000001#seq23 rev=1 audio=[50800,53800] boundary=punctuation_stable
+[17:46:51] queue: 入队 #35 len=43 pending=1
+[17:46:51] cue: 提交 src=[Look, th] raw=[看，他们只是想看] dst=[看，他们只是想看] suppressed=false prov=true
+[17:46:51] cue: Look, they just want to see  => 看，他们只是想看看你还好没坏。 | asr=568ms mt=555ms
+[17:46:51] cue: 历史行 #21 final=0 draft=1 mark=-
+[17:46:51] hold: 顶上去 prev=看，他们只是想看看你还好没坏。
+[17:46:52] llm: final sourcePrefix=「Look, they just want to see if y」 len=43 budget=118 bumped=false finishReason=stop 
+[17:46:52] queue: #35 译文就绪 pending=1 state=verified degraded=0
+[17:46:52] lat: #35 定稿→上屏 684ms translated=1 pending=0 degraded=0
+[17:46:52] cue: 提交 src=[Look, th] raw=[看，他们只是想看] dst=[看，他们只是想看] suppressed=false prov=false
+[17:46:52] cue: Look, they just want to see  => 看，他们只是想看看你是否安好。 | asr=585ms mt=555ms
+[17:46:52] history-mark: #21 原文=[Look, they just want to ] 来源=- 行=21 指纹=cae062736653 keySeq=23
+[17:46:52] cue: 历史行 #21 原位更新 final=1 draft=0 mark=21
+[17:46:52] speech=: 定稿补念 15 字(整句 15,已念 0)
+[17:46:52] hold: 停留 3.48s mode=auto chars=15
+[17:46:52] 补翻: 633ms 43 字 → 15 字 state=verified status=translated
+[17:46:52] llm: preview sourcePrefix=「They want to know if I'm okay.」 len=30 budget=96 bumped=false finishReason=stop 
+[17:46:52] translate: 预览译文先缓存(30 字)
+[17:46:53] sentence-final: key=epoch1000001#seq24 rev=1 audio=[53800,55800] boundary=punctuation_stable
+[17:46:53] hold: 顶上去 prev=看，他们只是想看看你是否安好。
+[17:46:53] queue: 入队 #37 len=30 pending=1
+[17:46:53] cue: 提交 src=[They wan] raw=[] dst=[] suppressed=false prov=true
+[17:46:53] cue: They want to know if I'm oka =>  | asr=820ms mt=555ms
+[17:46:53] cue: 历史行 #22 final=0 draft=1 mark=-
+[17:46:53] hold: 顶上去 prev=
+[17:46:54] llm: final sourcePrefix=「They want to know if I'm okay.」 len=30 budget=96 bumped=false finishReason=stop 
+[17:46:54] queue: #37 译文就绪 pending=1 state=verified degraded=0
+[17:46:54] lat: #37 定稿→上屏 1010ms translated=1 pending=0 degraded=0
+[17:46:54] cue: 提交 src=[They wan] raw=[他们想问问我好吗] dst=[他们想问问我好吗] suppressed=false prov=false
+[17:46:54] cue: They want to know if I'm oka => 他们想问问我好吗？ | asr=838ms mt=555ms
+[17:46:54] history-mark: #22 原文=[They want to know if I'm] 来源=- 行=22 指纹=ad3a1ec4c99f keySeq=24
+[17:46:54] cue: 历史行 #22 原位更新 final=1 draft=0 mark=22
+[17:46:54] speech=: 定稿补念 9 字(整句 9,已念 0)
+[17:46:54] hold: 停留 2.73s mode=auto chars=9
+[17:46:54] 补翻: 967ms 30 字 → 9 字 state=verified status=translated
+[17:46:55] llm: preview sourcePrefix=「Okay, they want to know if I'm o」 len=36 budget=96 bumped=false finishReason=stop 
+[17:46:55] translate: 预览译文先缓存(36 字)
+[17:46:56] sentence-final: key=epoch1000001#seq25 rev=1 audio=[55800,57800] boundary=punctuation_stable
+[17:46:56] hold: 顶上去 prev=他们想问问我好吗？
+[17:46:56] queue: 入队 #39 len=36 pending=1
+[17:46:56] cue: 提交 src=[Okay, th] raw=[] dst=[] suppressed=false prov=true
+[17:46:56] cue: Okay, they want to know if I =>  | asr=1088ms mt=555ms
+[17:46:56] cue: 历史行 #23 final=0 draft=1 mark=-
+[17:46:56] hold: 顶上去 prev=
+[17:46:57] llm: final sourcePrefix=「Okay, they want to know if I'm o」 len=36 budget=104 bumped=false finishReason=stop 
+[17:46:57] queue: #39 译文就绪 pending=1 state=verified degraded=0
+[17:46:57] lat: #39 定稿→上屏 1439ms translated=1 pending=0 degraded=0
+[17:46:57] cue: 提交 src=[Okay, th] raw=[好的，他们想问问] dst=[好的，他们想问问] suppressed=false prov=false
+[17:46:57] cue: Okay, they want to know if I => 好的，他们想问问我好吗。 | asr=1109ms mt=555ms
+[17:46:57] history-mark: #23 原文=[Okay, they want to know ] 来源=- 行=23 指纹=f85ef148510c keySeq=25
+[17:46:57] cue: 历史行 #23 原位更新 final=1 draft=0 mark=23
+[17:46:57] speech=: 定稿补念 12 字(整句 12,已念 0)
+[17:46:57] hold: 停留 3.10s mode=auto chars=12
+[17:46:57] 补翻: 1402ms 36 字 → 12 字 state=verified status=translated
+[17:46:57] sentence-final: key=epoch1000001#seq26 rev=1 audio=[57800,58800] boundary=punctuation_stable
+[17:46:57] hold: 顶上去 prev=好的，他们想问问我好吗。
+[17:46:57] queue: 入队 #41 len=16 pending=1
+[17:46:57] cue: 提交 src=[Okay, le] raw=[] dst=[] suppressed=false prov=true
+[17:46:57] cue: Okay, let's see. =>  | asr=2003ms mt=555ms
+[17:46:57] cue: 历史行 #24 final=0 draft=1 mark=-
+[17:46:57] hold: 顶上去 prev=
+[17:46:57] translate: 合并预览请求 #42 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:58] llm: preview sourcePrefix=「Okay, let's see.」 len=16 budget=96 bumped=false finishReason=stop 
+[17:46:58] translate: 预览译文先缓存(16 字)
+[17:46:58] sentence-final: key=epoch1000001#seq27 rev=2 audio=[58800,59800] boundary=punctuation_stable
+[17:46:58] queue: 入队 #42 len=16 pending=2
+[17:46:58] cue: 提交 src=[Well, le] raw=[] dst=[] suppressed=false prov=true
+[17:46:58] cue: Well, let's see. =>  | asr=1947ms mt=555ms
+[17:46:58] cue: 历史行 #25 final=0 draft=1 mark=-
+[17:46:58] hold: 顶上去 prev=
+[17:46:58] translate: 合并预览请求 #43 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:46:59] llm: final sourcePrefix=「Okay, let's see.」 len=16 budget=96 bumped=false finishReason=stop 
+[17:46:59] procverify: ASR 延迟 1948ms 超过压力阈值 1500ms，暂缓复核（累计 1 次）
+[17:46:59] queue: #41 译文就绪 pending=2 state=verified degraded=0
+[17:46:59] lat: #41 定稿→上屏 1171ms translated=1 pending=1 degraded=0
+[17:46:59] cue: 提交 src=[Okay, le] raw=[好的，咱们开始吧] dst=[好的，咱们开始吧] suppressed=false prov=false
+[17:46:59] cue: Okay, let's see. => 好的，咱们开始吧。 | asr=1947ms mt=555ms
+[17:46:59] history-mark: #24 原文=[Okay, let's see.] 来源=- 行=24 指纹=95bcaa3caa86 keySeq=26
+[17:46:59] cue: 历史行 #24 原位更新 final=1 draft=0 mark=24
+[17:46:59] speech=: 定稿补念 9 字(整句 9,已念 0)
+[17:46:59] hold: 停留 2.73s mode=auto chars=9
+[17:46:59] 补翻: 1133ms 16 字 → 9 字 state=verified status=translated
+[17:46:59] llm: final sourcePrefix=「Well, let's see.」 len=16 budget=96 bumped=false finishReason=stop 
+[17:46:59] queue: #42 译文就绪 pending=1 state=verified degraded=0
+[17:46:59] hold: 顶上去 prev=好的，咱们开始吧。
+[17:46:59] lat: #42 定稿→上屏 548ms translated=1 pending=0 degraded=0
+[17:46:59] cue: 提交 src=[Well, le] raw=[好吧，咱们看看。] dst=[好吧，咱们看看。] suppressed=false prov=false
+[17:46:59] cue: Well, let's see. => 好吧，咱们看看。 | asr=1947ms mt=555ms
+[17:46:59] history-mark: #25 原文=[Well, let's see.] 来源=- 行=25 指纹=dae116dfa0fc keySeq=27
+[17:46:59] cue: 历史行 #25 原位更新 final=1 draft=0 mark=25
+[17:46:59] speech=: 定稿补念 8 字(整句 8,已念 0)
+[17:46:59] hold: 停留 2.60s mode=auto chars=8
+[17:46:59] 补翻: 528ms 16 字 → 8 字 state=verified status=translated
+[17:46:59] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:47:00] llm: preview sourcePrefix=「The FICA guys took all my money.」 len=32 budget=96 bumped=false finishReason=stop 
+[17:47:00] llm: preview 译文语言校验未通过（译文夹杂原文语言（FICA）） → 严格提示词重试 1 次
+[17:47:00] llm: preview strict retry budget=96 finishReason=stop
+[17:47:00] translate: 预览译文先缓存(32 字)
+[17:47:01] sentence-final: key=epoch1000001#seq28 rev=1 audio=[59800,63400] boundary=punctuation_stable
+[17:47:01] hold: 顶上去 prev=好吧，咱们看看。
+[17:47:01] queue: 入队 #44 len=32 pending=1
+[17:47:01] cue: 提交 src=[The FICA] raw=[] dst=[] suppressed=false prov=true
+[17:47:01] cue: The FICA guys took all my mo =>  | asr=744ms mt=555ms
+[17:47:01] cue: 历史行 #26 final=0 draft=1 mark=-
+[17:47:01] hold: 顶上去 prev=
+[17:47:02] llm: final sourcePrefix=「The FICA guys took all my money.」 len=32 budget=96 bumped=false finishReason=stop 
+[17:47:02] queue: #44 译文就绪 pending=1 state=verified degraded=0
+[17:47:02] lat: #44 定稿→上屏 1114ms translated=1 pending=0 degraded=0
+[17:47:02] cue: 提交 src=[The FICA] raw=[费齐亚的哥们儿全] dst=[费齐亚的哥们儿全] suppressed=false prov=false
+[17:47:02] cue: The FICA guys took all my mo => 费齐亚的哥们儿全都把我的钱都拿走了。 | asr=759ms mt=555ms
+[17:47:02] history-mark: #26 原文=[The FICA guys took all m] 来源=- 行=26 指纹=6056abaa065a keySeq=28
+[17:47:02] cue: 历史行 #26 原位更新 final=1 draft=0 mark=26
+[17:47:02] speech=: 定稿补念 18 字(整句 18,已念 0)
+[17:47:02] hold: 停留 3.85s mode=auto chars=18
+[17:47:02] 补翻: 1053ms 32 字 → 18 字 state=verified status=translated
+[17:47:02] llm: preview sourcePrefix=「Everyone either getting married 」 len=52 budget=96 bumped=false finishReason=stop 
+[17:47:02] translate: 预览译文先缓存(52 字)
+[17:47:02] hold: 顶上去 prev=费齐亚的哥们儿全都把我的钱都拿走了。
+[17:47:03] llm: preview sourcePrefix=「Everyone be getting married or g」 len=39 budget=96 bumped=false finishReason=stop 
+[17:47:03] 渐进: 应用预览译文(13 字, 行 39 字)
+[17:47:03] sentence-final: key=epoch1000001#seq29 rev=2 audio=[63400,65400] boundary=punctuation_stable
+[17:47:03] queue: 入队 #46 len=39 pending=1
+[17:47:03] cue: 提交 src=[Everyone] raw=[每个人都要结婚或] dst=[每个人都要结婚或] suppressed=false prov=true
+[17:47:03] cue: Everyone be getting married  => 每个人都要结婚或者订婚了。 | asr=966ms mt=295ms
+[17:47:03] cue: 历史行 #27 final=0 draft=1 mark=-
+[17:47:03] hold: 顶上去 prev=每个人都要结婚或者订婚了。
+[17:47:04] llm: final sourcePrefix=「Everyone be getting married or g」 len=39 budget=110 bumped=false finishReason=stop 
+[17:47:04] queue: #46 译文就绪 pending=1 state=verified degraded=0
+[17:47:04] lat: #46 定稿→上屏 833ms translated=1 pending=0 degraded=0
+[17:47:04] cue: 提交 src=[Everyone] raw=[每个人都要结婚或] dst=[每个人都要结婚或] suppressed=false prov=false
+[17:47:04] cue: Everyone be getting married  => 每个人都要结婚或者要离婚。 | asr=717ms mt=295ms
+[17:47:04] history-mark: #27 原文=[Everyone be getting marr] 来源=- 行=27 指纹=7be1a90cfd84 keySeq=29
+[17:47:04] cue: 历史行 #27 原位更新 final=1 draft=0 mark=27
+[17:47:04] speech=: 定稿补念 13 字(整句 13,已念 0)
+[17:47:04] hold: 停留 3.23s mode=auto chars=13
+[17:47:04] 补翻: 799ms 39 字 → 13 字 state=verified status=translated
+[17:47:05] llm: preview sourcePrefix=「Pregnant, or getting promoted, a」 len=47 budget=96 bumped=false finishReason=stop 
+[17:47:05] translate: 预览译文先缓存(47 字)
+[17:47:05] hold: 顶上去 prev=每个人都要结婚或者要离婚。
+[17:47:06] llm: preview sourcePrefix=「Pregnant, or getting promoted, a」 len=80 budget=96 bumped=false finishReason=stop 
+[17:47:06] 渐进: 应用预览译文(28 字, 行 80 字)
+[17:47:07] procverify: Transformer 复核 · 通过 #46（2373ms）
+[17:47:08] sentence-final: key=epoch1000001#seq30 rev=3 audio=[65400,70400] boundary=punctuation_stable
+[17:47:08] queue: 入队 #48 len=80 pending=1
+[17:47:08] cue: 提交 src=[Pregnant] raw=[怀孕、升职或者喝] dst=[怀孕、升职或者喝] suppressed=false prov=true
+[17:47:08] cue: Pregnant, or getting promote => 怀孕、升职或者喝咖啡，而且这杯咖啡对我来说根本不算什么。 | asr=599ms mt=862ms
+[17:47:08] cue: 历史行 #28 final=0 draft=1 mark=-
+[17:47:08] hold: 顶上去 prev=怀孕、升职或者喝咖啡，而且这杯咖啡对我来
+[17:47:08] llm: preview sourcePrefix=「So if that sounds like I'm okay,」 len=38 budget=96 bumped=false finishReason=stop 
+[17:47:08] 渐进: 应用预览译文(15 字, 行 38 字)
+[17:47:09] llm: final sourcePrefix=「Pregnant, or getting promoted, a」 len=80 budget=192 bumped=false finishReason=stop 
+[17:47:09] queue: #48 译文就绪 pending=1 state=verified degraded=0
+[17:47:09] lat: #48 定稿→上屏 1197ms translated=1 pending=0 degraded=0
+[17:47:09] cue: 提交 src=[Pregnant] raw=[怀孕、升职或喝咖] dst=[怀孕、升职或喝咖] suppressed=false prov=false
+[17:47:09] cue: Pregnant, or getting promote => 怀孕、升职或喝咖啡，而且这都不是我的事。 | asr=600ms mt=170ms
+[17:47:09] history-mark: #28 原文=[Pregnant, or getting pro] 来源=- 行=28 指纹=6aa9bf9b9d20 keySeq=30
+[17:47:09] cue: 历史行 #28 原位更新 final=1 draft=0 mark=28
+[17:47:09] speech=: 定稿补念 20 字(整句 20,已念 0)
+[17:47:09] hold: 停留 4.10s mode=auto chars=20
+[17:47:09] 补翻: 1175ms 80 字 → 20 字 state=verified status=translated
+[17:47:09] hold: 顶上去 prev=怀孕、升职或喝咖啡，而且这都不是我的事。
+[17:47:11] llm: preview sourcePrefix=「So if that sounds like I'm okay,」 len=71 budget=96 bumped=false finishReason=stop 
+[17:47:11] 渐进: 应用预览译文(23 字, 行 77 字)
+[17:47:11] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（20→21 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:47:11] procverify: Transformer 复核 · 已采纳修正 #48（20→21 字，2439ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:47:12] sentence-final: key=epoch1000001#seq31 rev=3 audio=[70400,74000] boundary=punctuation_stable
+[17:47:12] queue: 入队 #50 len=77 pending=1
+[17:47:12] llm: final sourcePrefix=「So if that sounds like I'm okay,」 len=77 budget=186 bumped=false finishReason=stop 
+[17:47:12] queue: #50 译文就绪 pending=1 state=verified degraded=0
+[17:47:12] lat: #50 定稿→上屏 611ms translated=1 pending=0 degraded=0
+[17:47:12] cue: 提交 src=[So if th] raw=[如果听起来像是我] dst=[如果听起来像是我] suppressed=false prov=false
+[17:47:12] cue: So if that sounds like I'm o => 如果听起来像是我没事，那就好，那我也就没事了。 | asr=966ms mt=590ms
+[17:47:12] history-mark: #29 原文=[So if that sounds like I] 来源=- 行=- 指纹=6916d16f6dd2 keySeq=31
+[17:47:12] cue: 历史行 #29 final=1 draft=0 mark=29
+[17:47:12] speech=: 定稿补念 23 字(整句 23,已念 0)
+[17:47:12] hold: 停留 4.47s mode=auto chars=23
+[17:47:12] 补翻: 590ms 77 字 → 23 字 state=verified status=translated
+[17:47:13] procverify: Transformer 复核 · 通过 #50（728ms）
+[17:47:13] hold: 顶上去 prev=如果听起来像是我没事，那就好，那我也就没
+[17:47:13] llm: preview sourcePrefix=「Rachel has.」 len=11 budget=96 bumped=false finishReason=stop 
+[17:47:13] 渐进: 应用预览译文(4 字, 行 11 字)
+[17:47:14] 渐进: 同句 revision 更新,保留已有译文
+[17:47:15] llm: preview sourcePrefix=「Rachel has left the building.」 len=29 budget=96 bumped=false finishReason=stop 
+[17:47:15] 渐进: 应用预览译文(17 字, 行 29 字)
+[17:47:18] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[17:47:19] watchdog: 识别恢复输出（监控告警结束）
+[17:47:19] sentence-final: key=epoch1000001#seq32 rev=1 audio=[76000,81200] boundary=punctuation_stable
+[17:47:19] queue: 入队 #51 len=29 pending=1
+[17:47:19] cue: 提交 src=[Rachel h] raw=[刘瑞已经离开了大] dst=[刘瑞已经离开了大] suppressed=false prov=true
+[17:47:19] cue: Rachel has left the building => 刘瑞已经离开了大楼。（疑似识别错） | asr=799ms mt=169ms
+[17:47:19] cue: 历史行 #30 final=0 draft=1 mark=-
+[17:47:19] hold: 顶上去 prev=刘瑞已经离开了大楼。（疑似识别错）
+[17:47:19] llm: final sourcePrefix=「Rachel has left the building.」 len=29 budget=96 bumped=false finishReason=stop 
+[17:47:19] llm: final 译文语言校验未通过（译文夹杂原文语言（Rachel）） → 严格提示词重试 1 次
+[17:47:19] llm: final strict retry budget=122 finishReason=stop
+[17:47:19] queue: #51 译文就绪 pending=1 state=verified degraded=0
+[17:47:19] lat: #51 定稿→上屏 726ms translated=1 pending=0 degraded=0
+[17:47:19] cue: 提交 src=[Rachel h] raw=[麦迪已经离开了大] dst=[麦迪已经离开了大] suppressed=false prov=false
+[17:47:19] cue: Rachel has left the building => 麦迪已经离开了大楼。（疑似识别错） | asr=800ms mt=169ms
+[17:47:19] history-mark: #30 原文=[Rachel has left the buil] 来源=- 行=30 指纹=043c9ae85e45 keySeq=32
+[17:47:19] cue: 历史行 #30 原位更新 final=1 draft=0 mark=30
+[17:47:19] speech=: 定稿补念 17 字(整句 17,已念 0)
+[17:47:19] hold: 停留 3.73s mode=auto chars=17
+[17:47:19] 补翻: 704ms 29 字 → 17 字 state=verified status=translated
+[17:47:20] llm: preview sourcePrefix=「Can you call back?」 len=18 budget=96 bumped=false finishReason=stop 
+[17:47:20] translate: 预览译文先缓存(18 字)
+[17:47:21] procverify: 双译一致性 · 存在分歧（双译相似度 0.29 < 0.30）→ 追加带对照译文的复核
+[17:47:21] sentence-final: key=epoch1000001#seq33 rev=0 audio=[81200,82000] boundary=punctuation_stable
+[17:47:21] hold: 顶上去 prev=麦迪已经离开了大楼。（疑似识别错）
+[17:47:21] queue: 入队 #53 len=18 pending=1
+[17:47:21] sentence-final: key=epoch1000001#seq34 rev=1 audio=[82000,82800] boundary=punctuation_stable
+[17:47:21] cue: 提交 src=[Can you ] raw=[] dst=[] suppressed=false prov=true
+[17:47:21] cue: Can you call back? =>  | asr=2210ms mt=169ms
+[17:47:21] cue: 历史行 #31 final=0 draft=1 mark=-
+[17:47:21] hold: 顶上去 prev=
+[17:47:21] queue: 入队 #54 len=19 pending=2
+[17:47:21] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[17:47:22] llm: final sourcePrefix=「Can you call back?」 len=18 budget=96 bumped=false finishReason=stop 
+[17:47:22] queue: #53 译文就绪 pending=2 state=verified degraded=0
+[17:47:22] lat: #53 定稿→上屏 956ms translated=1 pending=1 degraded=0
+[17:47:22] cue: 提交 src=[Can you ] raw=[能不能叫回来？] dst=[能不能叫回来？] suppressed=false prov=false
+[17:47:22] cue: Can you call back? => 能不能叫回来？ | asr=1434ms mt=169ms
+[17:47:22] history-mark: #31 原文=[Can you call back?] 来源=- 行=31 指纹=87c0ba6c9adc keySeq=33
+[17:47:22] cue: 历史行 #31 原位更新 final=1 draft=0 mark=31
+[17:47:22] speech=: 定稿补念 7 字(整句 7,已念 0)
+[17:47:22] hold: 停留 2.48s mode=auto chars=7
+[17:47:22] 补翻: 912ms 18 字 → 7 字 state=verified status=translated
+[17:47:22] llm: final sourcePrefix=「All right, come on.」 len=19 budget=96 bumped=false finishReason=stop 
+[17:47:22] procverify: Transformer 复核 · 跳过 #54（句子已离开屏幕/历史或复核已过期 → 不发送）
+[17:47:22] queue: #54 译文就绪 pending=1 state=verified degraded=0
+[17:47:22] hold: 顶上去 prev=能不能叫回来？
+[17:47:22] lat: #54 定稿→上屏 1127ms translated=1 pending=0 degraded=0
+[17:47:22] cue: 提交 src=[All righ] raw=[好的，来吧。] dst=[好的，来吧。] suppressed=false prov=false
+[17:47:22] cue: All right, come on. => 好的，来吧。 | asr=1434ms mt=169ms
+[17:47:22] history-mark: #32 原文=[All right, come on.] 来源=- 行=- 指纹=7becfaad8c98 keySeq=34
+[17:47:22] cue: 历史行 #32 final=1 draft=0 mark=32
+[17:47:22] speech=: 定稿补念 6 字(整句 6,已念 0)
+[17:47:22] hold: 停留 2.35s mode=auto chars=6
+[17:47:22] 补翻: 1098ms 19 字 → 6 字 state=verified status=translated
+[17:47:22] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（17→10 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:47:22] procverify: Transformer 复核 · 已采纳修正 #51（17→10 字，1954ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:47:22] procverify: 双译一致性 · 存在分歧（双译相似度 0.17 < 0.30）→ 追加带对照译文的复核
+[17:47:23] procverify: Transformer 复核 · 通过 #53（875ms）
+[17:47:23] hold: 顶上去 prev=好的，来吧。
+[17:47:23] llm: preview sourcePrefix=「Laughter.」 len=9 budget=96 bumped=false finishReason=stop 
+[17:47:23] 渐进: 应用预览译文(3 字, 行 9 字)
+[17:47:24] procverify: Transformer 复核 · 通过 #53（834ms）
+[17:47:24] sentence-final: key=epoch1000002#seq35 rev=0 audio=[1600,2800] boundary=punctuation_stable
+[17:47:24] queue: 入队 #55 len=9 pending=1
+[17:47:25] llm: final sourcePrefix=「Laughter.」 len=9 budget=96 bumped=false finishReason=stop 
+[17:47:25] queue: #55 译文就绪 pending=1 state=verified degraded=0
+[17:47:25] lat: #55 定稿→上屏 436ms translated=1 pending=0 degraded=0
+[17:47:25] cue: 提交 src=[Laughter] raw=[笑声。] dst=[笑声。] suppressed=false prov=false
+[17:47:25] cue: Laughter. => 笑声。 | asr=233ms mt=414ms
+[17:47:25] history-mark: #33 原文=[Laughter.] 来源=- 行=- 指纹=11d819b7d17d keySeq=35
+[17:47:25] cue: 历史行 #33 final=1 draft=0 mark=33
+[17:47:25] speech=: 定稿补念 3 字(整句 3,已念 0)
+[17:47:25] hold: 停留 2.20s mode=auto chars=3
+[17:47:25] 补翻: 415ms 9 字 → 3 字 state=verified status=translated
+[17:47:25] procverify: Transformer 复核 · 通过 #55（324ms）
+[17:47:25] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[17:47:27] hold: 到期,清掉当前句
+[17:47:28] watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）
+[17:47:38] watchdog: 识别恢复输出（监控告警结束）
+[17:47:38] llm: preview sourcePrefix=「There was ice.」 len=14 budget=96 bumped=false finishReason=stop 
+[17:47:38] 渐进: 应用预览译文(3 字, 行 14 字)
+[17:47:39] 渐进: 同句 revision 更新,保留已有译文
+[17:47:39] llm: preview sourcePrefix=「There was ice there that night w」 len=42 budget=96 bumped=false finishReason=stop 
+[17:47:39] llm: preview 译文语言校验未通过（译文夹杂原文语言（Karen）） → 严格提示词重试 1 次
+[17:47:39] llm: preview strict retry budget=96 finishReason=stop
+[17:47:39] llm: preview 严格重试仍不满足语言契约，保留首次结果待上层拒绝
+[17:47:40] 渐进: 同句 revision 更新,保留已有译文
+[17:47:42] sentence-final: key=epoch1000003#seq36 rev=2 audio=[11800,16000] boundary=punctuation_stable
+[17:47:42] queue: 入队 #56 len=42 pending=1
+[17:47:42] cue: 提交 src=[There wa] raw=[冰在。] dst=[冰在。] suppressed=false prov=true
+[17:47:42] cue: There was ice there that nig => 冰在。 | asr=406ms mt=356ms
+[17:47:42] cue: 历史行 #34 final=0 draft=1 mark=-
+[17:47:42] hold: 顶上去 prev=冰在。
+[17:47:42] llm: final sourcePrefix=「There was ice there that night w」 len=42 budget=116 bumped=false finishReason=stop 
+[17:47:42] queue: #56 译文就绪 pending=1 state=verified degraded=0
+[17:47:42] lat: #56 定稿→上屏 583ms translated=1 pending=0 degraded=0
+[17:47:42] cue: 提交 src=[There wa] raw=[那天夜里，有冰在] dst=[那天夜里，有冰在] suppressed=false prov=false
+[17:47:42] cue: There was ice there that nig => 那天夜里，有冰在雪地上。 | asr=430ms mt=356ms
+[17:47:42] history-mark: #34 原文=[There was ice there that] 来源=- 行=34 指纹=001a3e0f201a keySeq=36
+[17:47:42] cue: 历史行 #34 原位更新 final=1 draft=0 mark=34
+[17:47:42] speech=: 定稿补念 12 字(整句 12,已念 0)
+[17:47:42] hold: 停留 3.10s mode=auto chars=12
+[17:47:42] 补翻: 540ms 42 字 → 12 字 state=verified status=translated
+[17:47:43] llm: preview sourcePrefix=「Plastic seats.」 len=14 budget=96 bumped=false finishReason=stop 
+[17:47:43] translate: 预览译文先缓存(14 字)
+[17:47:43] sentence-final: key=epoch1000003#seq37 rev=2 audio=[16000,17000] boundary=punctuation_stable
+[17:47:43] hold: 顶上去 prev=那天夜里，有冰在雪地上。
+[17:47:43] queue: 入队 #58 len=14 pending=1
+[17:47:43] cue: 提交 src=[Plastic ] raw=[] dst=[] suppressed=false prov=true
+[17:47:43] cue: Plastic seats. =>  | asr=886ms mt=356ms
+[17:47:43] cue: 历史行 #35 final=0 draft=1 mark=-
+[17:47:43] hold: 顶上去 prev=
+[17:47:45] llm: final sourcePrefix=「Plastic seats.」 len=14 budget=96 bumped=false finishReason=stop 
+[17:47:45] queue: #58 译文就绪 pending=1 state=verified degraded=0
+[17:47:45] lat: #58 定稿→上屏 1235ms translated=1 pending=0 degraded=0
+[17:47:45] cue: 提交 src=[Plastic ] raw=[塑料座椅。] dst=[塑料座椅。] suppressed=false prov=false
+[17:47:45] cue: Plastic seats. => 塑料座椅。 | asr=911ms mt=356ms
+[17:47:45] history-mark: #35 原文=[Plastic seats.] 来源=- 行=35 指纹=101a2263abce keySeq=37
+[17:47:45] cue: 历史行 #35 原位更新 final=1 draft=0 mark=35
+[17:47:45] speech=: 定稿补念 5 字(整句 5,已念 0)
+[17:47:45] hold: 停留 2.23s mode=auto chars=5
+[17:47:45] 补翻: 1196ms 14 字 → 5 字 state=verified status=translated
+[17:47:45] procverify: 事件记录 [Transformer 复核] (ignored) 复核给出的修改未通过校验（译文译文夹杂原文语言（Carol））→ 已忽略，不改屏
+[17:47:45] procverify: Transformer 复核 · 修正未采纳 #56（译文译文夹杂原文语言（Carol））
+[17:47:46] llm: preview sourcePrefix=「Four thousand angry Pittsburgh f」 len=36 budget=96 bumped=false finishReason=stop 
+[17:47:46] translate: 预览译文先缓存(36 字)
+[17:47:47] procverify: Transformer 复核 · 通过 #58（962ms）
+[17:47:47] hold: 到期,清掉当前句
+[17:47:47] sentence-final: key=epoch1000003#seq38 rev=1 audio=[17000,20400] boundary=punctuation_stable
+[17:47:47] queue: 入队 #60 len=36 pending=1
+[17:47:47] cue: 提交 src=[Four tho] raw=[] dst=[] suppressed=false prov=true
+[17:47:47] cue: Four thousand angry Pittsbur =>  | asr=1072ms mt=356ms
+[17:47:47] cue: 历史行 #36 final=0 draft=1 mark=-
+[17:47:47] hold: 顶上去 prev=
+[17:47:48] sentence-final: key=epoch1000003#seq39 rev=1 audio=[20400,21400] boundary=punctuation_stable
+[17:47:48] queue: 入队 #61 len=32 pending=2
+[17:47:48] cue: 提交 src=[Oh, actu] raw=[] dst=[] suppressed=false prov=true
+[17:47:48] cue: Oh, actually, I was just say =>  | asr=812ms mt=356ms
+[17:47:48] cue: 历史行 #37 final=0 draft=1 mark=-
+[17:47:48] hold: 顶上去 prev=
+[17:47:48] translate: 合并预览请求 #62 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:47:48] llm: final sourcePrefix=「Four thousand angry Pittsburgh f」 len=36 budget=104 bumped=false finishReason=stop 
+[17:47:48] queue: #60 译文就绪 pending=2 state=verified degraded=0
+[17:47:48] lat: #60 定稿→上屏 830ms translated=1 pending=1 degraded=0
+[17:47:48] cue: 提交 src=[Four tho] raw=[四千支愤怒的匹兹] dst=[四千支愤怒的匹兹] suppressed=false prov=false
+[17:47:48] cue: Four thousand angry Pittsbur => 四千支愤怒的匹兹堡球迷。 | asr=824ms mt=356ms
+[17:47:48] history-mark: #36 原文=[Four thousand angry Pitt] 来源=- 行=36 指纹=60017b6e3493 keySeq=38
+[17:47:48] cue: 历史行 #36 原位更新 final=1 draft=0 mark=36
+[17:47:48] speech=: 定稿补念 12 字(整句 12,已念 0)
+[17:47:48] hold: 停留 3.10s mode=auto chars=12
+[17:47:48] 补翻: 793ms 36 字 → 12 字 state=verified status=translated
+[17:47:49] llm: final sourcePrefix=「Oh, actually, I was just saying.」 len=32 budget=96 bumped=false finishReason=stop 
+[17:47:49] queue: #61 译文就绪 pending=1 state=verified degraded=0
+[17:47:49] hold: 顶上去 prev=四千支愤怒的匹兹堡球迷。
+[17:47:49] lat: #61 定稿→上屏 908ms translated=1 pending=0 degraded=0
+[17:47:49] cue: 提交 src=[Oh, actu] raw=[哦，其实我只是说] dst=[哦，其实我只是说] suppressed=false prov=false
+[17:47:49] cue: Oh, actually, I was just say => 哦，其实我只是说。 | asr=824ms mt=356ms
+[17:47:49] history-mark: #37 原文=[Oh, actually, I was just] 来源=- 行=37 指纹=ca84f703fe33 keySeq=39
+[17:47:49] cue: 历史行 #37 原位更新 final=1 draft=0 mark=37
+[17:47:49] speech=: 定稿补念 9 字(整句 9,已念 0)
+[17:47:49] hold: 停留 2.73s mode=auto chars=9
+[17:47:49] 补翻: 867ms 32 字 → 9 字 state=verified status=translated
+[17:47:49] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:47:49] hold: 顶上去 prev=哦，其实我只是说。
+[17:47:49] translate: 合并预览请求 #63 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:47:49] llm: preview sourcePrefix=「It looks like we're not sitting.」 len=32 budget=96 bumped=false finishReason=stop 
+[17:47:49] translate: 预览译文先缓存(32 字)
+[17:47:50] llm: preview sourcePrefix=「It looks like we're not sitting 」 len=50 budget=96 bumped=false finishReason=stop 
+[17:47:50] 渐进: 应用预览译文(14 字, 行 50 字)
+[17:47:50] 渐进: 同句 revision 更新,保留已有译文
+[17:47:51] procverify: Transformer 复核 · 通过 #60（1048ms）
+[17:47:51] sentence-final: key=epoch1000003#seq40 rev=3 audio=[21400,24400] boundary=punctuation_stable
+[17:47:51] queue: 入队 #63 len=41 pending=1
+[17:47:51] cue: 提交 src=[It looks] raw=[看来我们没坐在一] dst=[看来我们没坐在一] suppressed=false prov=true
+[17:47:51] cue: It looks like we're not sitt => 看来我们没坐在一起，现在了。 | asr=1023ms mt=267ms
+[17:47:51] cue: 历史行 #38 final=0 draft=1 mark=-
+[17:47:51] hold: 顶上去 prev=看来我们没坐在一起，现在了。
+[17:47:52] llm: final sourcePrefix=「It looks like we're not sitting 」 len=41 budget=114 bumped=false finishReason=stop 
+[17:47:52] queue: #63 译文就绪 pending=1 state=verified degraded=0
+[17:47:52] lat: #63 定稿→上屏 1332ms translated=1 pending=0 degraded=0
+[17:47:52] cue: 提交 src=[It looks] raw=[看起来我们没坐在] dst=[看起来我们没坐在] suppressed=false prov=false
+[17:47:52] cue: It looks like we're not sitt => 看起来我们没坐在一起。 | asr=1043ms mt=267ms
+[17:47:52] history-mark: #38 原文=[It looks like we're not ] 来源=- 行=38 指纹=f5f04a6ae94e keySeq=40
+[17:47:52] cue: 历史行 #38 原位更新 final=1 draft=0 mark=38
+[17:47:52] speech=: 定稿补念 11 字(整句 11,已念 0)
+[17:47:52] hold: 停留 2.98s mode=auto chars=11
+[17:47:52] 补翻: 1290ms 41 字 → 11 字 state=verified status=translated
+[17:47:52] procverify: Transformer 复核 · 通过 #61（1550ms）
+[17:47:53] llm: preview sourcePrefix=「But now that you mention it, the」 len=60 budget=96 bumped=false finishReason=stop 
+[17:47:53] translate: 预览译文先缓存(60 字)
+[17:47:54] procverify: Transformer 复核 · 通过 #63（946ms）
+[17:47:54] sentence-final: key=epoch1000003#seq41 rev=1 audio=[24400,28000] boundary=punctuation_stable
+[17:47:54] hold: 顶上去 prev=看起来我们没坐在一起。
+[17:47:54] queue: 入队 #65 len=60 pending=1
+[17:47:54] cue: 提交 src=[But now ] raw=[] dst=[] suppressed=false prov=true
+[17:47:54] cue: But now that you mention it, =>  | asr=825ms mt=267ms
+[17:47:54] cue: 历史行 #39 final=0 draft=1 mark=-
+[17:47:54] hold: 顶上去 prev=
+[17:47:56] llm: final sourcePrefix=「But now that you mention it, the」 len=60 budget=152 bumped=false finishReason=stop 
+[17:47:56] queue: #65 译文就绪 pending=1 state=verified degraded=0
+[17:47:56] lat: #65 定稿→上屏 1238ms translated=1 pending=0 degraded=0
+[17:47:56] cue: 提交 src=[But now ] raw=[但既然您提到了这] dst=[但既然您提到了这] suppressed=false prov=false
+[17:47:56] cue: But now that you mention it, => 但既然您提到了这一点，那今晚就有一层冰了。 | asr=844ms mt=267ms
+[17:47:56] history-mark: #39 原文=[But now that you mention] 来源=- 行=39 指纹=b3bc25c85ff8 keySeq=41
+[17:47:56] cue: 历史行 #39 原位更新 final=1 draft=0 mark=39
+[17:47:56] speech=: 定稿补念 21 字(整句 21,已念 0)
+[17:47:56] hold: 停留 4.22s mode=auto chars=21
+[17:47:56] 补翻: 1203ms 60 字 → 21 字 state=verified status=translated
+[17:47:56] llm: preview sourcePrefix=「It was the first frost.」 len=23 budget=96 bumped=false finishReason=stop 
+[17:47:56] translate: 预览译文先缓存(23 字)
+[17:47:58] sentence-final: key=epoch1000003#seq42 rev=1 audio=[28000,32000] boundary=punctuation_stable
+[17:47:58] hold: 顶上去 prev=但既然您提到了这一点，那今晚就有一层冰了
+[17:47:58] queue: 入队 #67 len=23 pending=1
+[17:47:58] cue: 提交 src=[It was t] raw=[] dst=[] suppressed=false prov=true
+[17:47:58] cue: It was the first frost. =>  | asr=454ms mt=267ms
+[17:47:58] cue: 历史行 #40 final=0 draft=1 mark=-
+[17:47:58] hold: 顶上去 prev=
+[17:47:58] llm: final sourcePrefix=「It was the first frost.」 len=23 budget=96 bumped=false finishReason=stop 
+[17:47:58] queue: #67 译文就绪 pending=1 state=verified degraded=0
+[17:47:58] lat: #67 定稿→上屏 497ms translated=1 pending=0 degraded=0
+[17:47:58] cue: 提交 src=[It was t] raw=[第一场霜降。] dst=[第一场霜降。] suppressed=false prov=false
+[17:47:58] cue: It was the first frost. => 第一场霜降。 | asr=455ms mt=267ms
+[17:47:58] history-mark: #40 原文=[It was the first frost.] 来源=- 行=40 指纹=49ed530e50ee keySeq=42
+[17:47:58] cue: 历史行 #40 原位更新 final=1 draft=0 mark=40
+[17:47:58] speech=: 定稿补念 6 字(整句 6,已念 0)
+[17:47:58] hold: 停留 2.35s mode=auto chars=6
+[17:47:58] 补翻: 467ms 23 字 → 6 字 state=verified status=translated
+[17:47:59] llm: preview sourcePrefix=「Just sit.」 len=9 budget=96 bumped=false finishReason=stop 
+[17:47:59] translate: 预览译文先缓存(9 字)
+[17:47:59] sentence-final: key=epoch1000003#seq43 rev=1 audio=[32000,32500] boundary=punctuation_stable
+[17:47:59] hold: 顶上去 prev=第一场霜降。
+[17:47:59] queue: 入队 #69 len=9 pending=1
+[17:47:59] sentence-final: key=epoch1000003#seq44 rev=0 audio=[32500,33000] boundary=punctuation_stable
+[17:47:59] cue: 提交 src=[Just sit] raw=[] dst=[] suppressed=false prov=true
+[17:47:59] cue: Just sit. =>  | asr=1483ms mt=267ms
+[17:47:59] cue: 历史行 #41 final=0 draft=1 mark=-
+[17:47:59] hold: 顶上去 prev=
+[17:47:59] queue: 入队 #70 len=9 pending=2
+[17:47:59] cue: 提交 src=[Sit down] raw=[] dst=[] suppressed=false prov=true
+[17:47:59] cue: Sit down. =>  | asr=996ms mt=267ms
+[17:47:59] cue: 历史行 #42 final=0 draft=1 mark=-
+[17:47:59] hold: 顶上去 prev=
+[17:48:00] procverify: Transformer 复核 · 通过 #67（903ms）
+[17:48:00] llm: final sourcePrefix=「Just sit.」 len=9 budget=96 bumped=false finishReason=stop 
+[17:48:00] queue: #69 译文就绪 pending=2 state=verified degraded=0
+[17:48:00] lat: #69 定稿→上屏 1027ms translated=1 pending=1 degraded=0
+[17:48:00] cue: 提交 src=[Just sit] raw=[坐吧。] dst=[坐吧。] suppressed=false prov=false
+[17:48:00] cue: Just sit. => 坐吧。 | asr=997ms mt=267ms
+[17:48:00] history-mark: #41 原文=[Just sit.] 来源=- 行=41 指纹=32fb0c74fe4e keySeq=43
+[17:48:00] cue: 历史行 #41 原位更新 final=1 draft=0 mark=41
+[17:48:00] speech=: 定稿补念 3 字(整句 3,已念 0)
+[17:48:00] hold: 停留 2.20s mode=auto chars=3
+[17:48:00] 补翻: 992ms 9 字 → 3 字 state=verified status=translated
+[17:48:01] sentence-final: key=epoch1000003#seq45 rev=0 audio=[33000,34000] boundary=punctuation_stable
+[17:48:01] hold: 顶上去 prev=坐吧。
+[17:48:01] queue: 入队 #72 len=4 pending=2
+[17:48:01] cue: 提交 src=[Sit.] raw=[] dst=[] suppressed=false prov=true
+[17:48:01] cue: Sit. =>  | asr=1124ms mt=267ms
+[17:48:01] cue: 历史行 #43 final=0 draft=1 mark=-
+[17:48:01] hold: 顶上去 prev=
+[17:48:01] translate: 合并预览请求 #73 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:01] llm: final sourcePrefix=「Sit down.」 len=9 budget=96 bumped=false finishReason=stop 
+[17:48:01] queue: #70 译文就绪 pending=2 state=verified degraded=0
+[17:48:01] lat: #70 定稿→上屏 1168ms translated=1 pending=1 degraded=0
+[17:48:01] cue: 提交 src=[Sit down] raw=[坐下吧。] dst=[坐下吧。] suppressed=false prov=false
+[17:48:01] cue: Sit down. => 坐下吧。 | asr=1125ms mt=267ms
+[17:48:01] history-mark: #42 原文=[Sit down.] 来源=- 行=42 指纹=3b9ed2b611ed keySeq=44
+[17:48:01] cue: 历史行 #42 原位更新 final=1 draft=0 mark=42
+[17:48:01] speech=: 定稿补念 4 字(整句 4,已念 0)
+[17:48:01] hold: 停留 2.20s mode=auto chars=4
+[17:48:01] 补翻: 1149ms 9 字 → 4 字 state=verified status=translated
+[17:48:01] llm: final sourcePrefix=「Sit.」 len=4 budget=96 bumped=false finishReason=stop 
+[17:48:01] queue: #72 译文就绪 pending=1 state=verified degraded=0
+[17:48:01] hold: 顶上去 prev=坐下吧。
+[17:48:01] lat: #72 定稿→上屏 803ms translated=1 pending=0 degraded=0
+[17:48:01] cue: 提交 src=[Sit.] raw=[坐下。] dst=[坐下。] suppressed=false prov=false
+[17:48:01] cue: Sit. => 坐下。 | asr=1125ms mt=267ms
+[17:48:01] history-mark: #43 原文=[Sit.] 来源=- 行=43 指纹=584178e5e351 keySeq=45
+[17:48:01] cue: 历史行 #43 原位更新 final=1 draft=0 mark=43
+[17:48:01] speech=: 定稿补念 3 字(整句 3,已念 0)
+[17:48:01] hold: 停留 2.20s mode=auto chars=3
+[17:48:01] 补翻: 781ms 4 字 → 3 字 state=verified status=translated
+[17:48:02] llm: preview sourcePrefix=「Sit.」 len=4 budget=96 bumped=false finishReason=stop 
+[17:48:02] translate: 预览译文先缓存(4 字)
+[17:48:02] sentence-final: key=epoch1000003#seq46 rev=1 audio=[34000,35000] boundary=punctuation_stable
+[17:48:02] hold: 顶上去 prev=坐下。
+[17:48:02] queue: 入队 #74 len=37 pending=1
+[17:48:02] cue: 提交 src=[You shou] raw=[] dst=[] suppressed=false prov=true
+[17:48:02] cue: You should feel great about  =>  | asr=1130ms mt=267ms
+[17:48:02] cue: 历史行 #44 final=0 draft=1 mark=-
+[17:48:02] hold: 顶上去 prev=
+[17:48:02] translate: 合并预览请求 #75 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:03] translate: 合并预览请求 #75 rev=2（保留 1 在途 + 1 排队，不取消在途）
+[17:48:03] llm: final sourcePrefix=「You should feel great about your」 len=37 budget=106 bumped=false finishReason=stop 
+[17:48:03] queue: #74 译文就绪 pending=1 state=verified degraded=0
+[17:48:03] lat: #74 定稿→上屏 974ms translated=1 pending=0 degraded=0
+[17:48:03] cue: 提交 src=[You shou] raw=[你应该对自己感到] dst=[你应该对自己感到] suppressed=false prov=false
+[17:48:03] cue: You should feel great about  => 你应该对自己感到高兴。 | asr=1084ms mt=267ms
+[17:48:03] history-mark: #44 原文=[You should feel great ab] 来源=- 行=44 指纹=362f507b148c keySeq=46
+[17:48:03] cue: 历史行 #44 原位更新 final=1 draft=0 mark=44
+[17:48:03] speech=: 定稿补念 11 字(整句 11,已念 0)
+[17:48:03] hold: 停留 2.98s mode=auto chars=11
+[17:48:03] 补翻: 928ms 37 字 → 11 字 state=verified status=translated
+[17:48:04] llm: preview sourcePrefix=「You should feel great about your」 len=37 budget=96 bumped=false finishReason=stop 
+[17:48:04] translate: 预览译文先缓存(37 字)
+[17:48:04] hold: 顶上去 prev=你应该对自己感到高兴。
+[17:48:04] translate: 合并预览请求 #76 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:04] llm: preview sourcePrefix=「You're doing this amazing indepe」 len=44 budget=96 bumped=false finishReason=stop 
+[17:48:04] translate: 预览译文先缓存(44 字)
+[17:48:05] llm: preview sourcePrefix=「You're doing this amazing indepe」 len=52 budget=96 bumped=false finishReason=stop 
+[17:48:05] 渐进: 应用预览译文(18 字, 行 52 字)
+[17:48:06] sentence-final: key=epoch1000003#seq47 rev=3 audio=[35000,39000] boundary=punctuation_stable
+[17:48:06] queue: 入队 #76 len=52 pending=1
+[17:48:06] cue: 提交 src=[You're d] raw=[你在做这桩了不起] dst=[你在做这桩了不起] suppressed=false prov=true
+[17:48:06] cue: You're doing this amazing in => 你在做这桩了不起的独立事业，莫妮卡。 | asr=1416ms mt=484ms
+[17:48:06] cue: 历史行 #45 final=0 draft=1 mark=-
+[17:48:06] hold: 顶上去 prev=你在做这桩了不起的独立事业，莫妮卡。
+[17:48:07] llm: final sourcePrefix=「You're doing this amazing indepe」 len=52 budget=136 bumped=false finishReason=stop 
+[17:48:07] queue: #76 译文就绪 pending=1 state=verified degraded=0
+[17:48:07] lat: #76 定稿→上屏 1224ms translated=1 pending=0 degraded=0
+[17:48:07] cue: 提交 src=[You're d] raw=[你正在做这项了不] dst=[你正在做这项了不] suppressed=false prov=false
+[17:48:07] cue: You're doing this amazing in => 你正在做这项了不起的独立工作，麦迪。 | asr=1437ms mt=484ms
+[17:48:07] history-mark: #45 原文=[You're doing this amazin] 来源=- 行=45 指纹=60d35a7e3145 keySeq=47
+[17:48:07] cue: 历史行 #45 原位更新 final=1 draft=0 mark=45
+[17:48:07] speech=: 定稿补念 18 字(整句 18,已念 0)
+[17:48:07] hold: 停留 3.85s mode=auto chars=18
+[17:48:07] 补翻: 1182ms 52 字 → 18 字 state=verified status=translated
+[17:48:07] llm: preview sourcePrefix=「What is so amazing?」 len=19 budget=96 bumped=false finishReason=stop 
+[17:48:07] translate: 预览译文先缓存(19 字)
+[17:48:07] sentence-final: key=epoch1000003#seq48 rev=1 audio=[39000,41000] boundary=punctuation_stable
+[17:48:07] hold: 顶上去 prev=你正在做这项了不起的独立工作，麦迪。
+[17:48:07] queue: 入队 #78 len=19 pending=1
+[17:48:07] cue: 提交 src=[What is ] raw=[] dst=[] suppressed=false prov=true
+[17:48:07] cue: What is so amazing? =>  | asr=968ms mt=484ms
+[17:48:07] cue: 历史行 #46 final=0 draft=1 mark=-
+[17:48:07] hold: 顶上去 prev=
+[17:48:08] llm: final sourcePrefix=「What is so amazing?」 len=19 budget=96 bumped=false finishReason=stop 
+[17:48:08] queue: #78 译文就绪 pending=1 state=verified degraded=0
+[17:48:08] lat: #78 定稿→上屏 1013ms translated=1 pending=0 degraded=0
+[17:48:08] cue: 提交 src=[What is ] raw=[你问得怎么样？] dst=[你问得怎么样？] suppressed=false prov=false
+[17:48:08] cue: What is so amazing? => 你问得怎么样？ | asr=985ms mt=484ms
+[17:48:08] history-mark: #46 原文=[What is so amazing?] 来源=- 行=46 指纹=a00251e62eb5 keySeq=48
+[17:48:08] cue: 历史行 #46 原位更新 final=1 draft=0 mark=46
+[17:48:08] speech=: 定稿补念 7 字(整句 7,已念 0)
+[17:48:08] hold: 停留 2.48s mode=auto chars=7
+[17:48:08] 补翻: 980ms 19 字 → 7 字 state=verified status=translated
+[17:48:09] hold: 顶上去 prev=你问得怎么样？
+[17:48:09] translate: 合并预览请求 #80 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:09] llm: preview sourcePrefix=「I gave up.」 len=10 budget=96 bumped=false finishReason=stop 
+[17:48:09] translate: 预览译文先缓存(10 字)
+[17:48:09] procverify: 双译一致性 · 存在分歧（双译相似度 0.00 < 0.30）→ 追加带对照译文的复核
+[17:48:10] llm: preview sourcePrefix=「I gave up, like, everything, and」 len=37 budget=96 bumped=false finishReason=stop 
+[17:48:10] 渐进: 应用预览译文(21 字, 行 37 字)
+[17:48:11] 渐进: 同句 revision 更新,保留已有译文
+[17:48:11] 渐进: 应用预览译文(5 字, 行 10 字)
+[17:48:11] sentence-final: key=epoch1000003#seq49 rev=2 audio=[41000,42000] boundary=punctuation_stable
+[17:48:11] queue: 入队 #80 len=10 pending=1
+[17:48:11] sentence-final: key=epoch1000003#seq51 rev=0 audio=[42800,43000] boundary=punctuation_stable
+[17:48:11] cue: 提交 src=[I gave u] raw=[我放弃了。] dst=[我放弃了。] suppressed=false prov=true
+[17:48:11] cue: I gave up. => 我放弃了。 | asr=3868ms mt=0ms
+[17:48:11] cue: 历史行 #47 final=0 draft=1 mark=-
+[17:48:11] hold: 顶上去 prev=我放弃了。
+[17:48:11] queue: 入队 #81 len=5 pending=2
+[17:48:11] sentence-final: key=epoch1000003#seq52 rev=0 audio=[43000,44000] boundary=punctuation_stable
+[17:48:11] cue: 提交 src=[Like.] raw=[] dst=[] suppressed=false prov=true
+[17:48:11] cue: Like. =>  | asr=2891ms mt=0ms
+[17:48:11] cue: 历史行 #48 final=0 draft=1 mark=-
+[17:48:11] hold: 顶上去 prev=
+[17:48:11] queue: 入队 #82 len=24 pending=3
+[17:48:11] cue: 提交 src=[Everythi] raw=[] dst=[] suppressed=false prov=true
+[17:48:11] cue: Everything and for what? =>  | asr=1891ms mt=0ms
+[17:48:11] cue: 历史行 #49 final=0 draft=1 mark=-
+[17:48:11] hold: 顶上去 prev=
+[17:48:12] llm: final sourcePrefix=「I gave up.」 len=10 budget=96 bumped=false finishReason=stop 
+[17:48:12] procverify: ASR 延迟 1892ms 超过压力阈值 1500ms，暂缓复核（累计 3 次）
+[17:48:12] queue: #80 译文就绪 pending=3 state=verified degraded=0
+[17:48:12] lat: #80 定稿→上屏 883ms translated=1 pending=2 degraded=0
+[17:48:12] cue: 提交 src=[I gave u] raw=[我放弃了。] dst=[我放弃了。] suppressed=false prov=false
+[17:48:12] cue: I gave up. => 我放弃了。 | asr=1516ms mt=0ms
+[17:48:12] history-mark: #47 原文=[I gave up.] 来源=- 行=47 指纹=7e4a570cdb60 keySeq=49
+[17:48:12] cue: 历史行 #47 原位更新 final=1 draft=0 mark=47
+[17:48:12] speech=: 定稿补念 5 字(整句 5,已念 0)
+[17:48:12] hold: 停留 2.23s mode=auto chars=5
+[17:48:12] 补翻: 845ms 10 字 → 5 字 state=verified status=translated
+[17:48:12] llm: final sourcePrefix=「Like.」 len=5 budget=96 bumped=false finishReason=stop 
+[17:48:12] queue: #81 译文就绪 pending=2 state=verified degraded=0
+[17:48:12] hold: 顶上去 prev=我放弃了。
+[17:48:12] lat: #81 定稿→上屏 1057ms translated=1 pending=1 degraded=0
+[17:48:12] cue: 提交 src=[Like.] raw=[像。] dst=[像。] suppressed=false prov=false
+[17:48:12] cue: Like. => 像。 | asr=1516ms mt=0ms
+[17:48:12] history-mark: #48 原文=[Like.] 来源=- 行=48 指纹=cab2644828bc keySeq=51
+[17:48:12] cue: 历史行 #48 原位更新 final=1 draft=0 mark=48
+[17:48:12] speech=: 定稿补念 2 字(整句 2,已念 0)
+[17:48:12] hold: 停留 2.20s mode=auto chars=2
+[17:48:12] 补翻: 1018ms 5 字 → 2 字 state=verified status=translated
+[17:48:13] llm: final sourcePrefix=「Everything and for what?」 len=24 budget=96 bumped=false finishReason=stop 
+[17:48:13] queue: #82 译文就绪 pending=1 state=verified degraded=0
+[17:48:13] hold: 顶上去 prev=像。
+[17:48:13] lat: #82 定稿→上屏 1224ms translated=1 pending=0 degraded=0
+[17:48:13] cue: 提交 src=[Everythi] raw=[一切和什么？] dst=[一切和什么？] suppressed=false prov=false
+[17:48:13] cue: Everything and for what? => 一切和什么？ | asr=1516ms mt=0ms
+[17:48:13] history-mark: #49 原文=[Everything and for what?] 来源=- 行=49 指纹=453df1f5ae35 keySeq=52
+[17:48:13] cue: 历史行 #49 原位更新 final=1 draft=0 mark=49
+[17:48:13] speech=: 定稿补念 6 字(整句 6,已念 0)
+[17:48:13] hold: 停留 2.35s mode=auto chars=6
+[17:48:13] 补翻: 1203ms 24 字 → 6 字 state=verified status=translated
+[17:48:13] hold: 顶上去 prev=一切和什么？
+[17:48:13] translate: 合并预览请求 #84 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:13] llm: preview sourcePrefix=「You are just like Jan.」 len=22 budget=96 bumped=false finishReason=stop 
+[17:48:13] translate: 预览译文先缓存(22 字)
+[17:48:14] llm: preview sourcePrefix=「You are just like Jack, Jack fro」 len=45 budget=96 bumped=false finishReason=stop 
+[17:48:14] 渐进: 应用预览译文(11 字, 行 45 字)
+[17:48:15] sentence-final: key=epoch1000003#seq53 rev=2 audio=[44000,49000] boundary=punctuation_stable
+[17:48:15] queue: 入队 #84 len=45 pending=1
+[17:48:15] cue: 提交 src=[You are ] raw=[你就像杰克，来自] dst=[你就像杰克，来自] suppressed=false prov=true
+[17:48:15] cue: You are just like Jack, Jack => 你就像杰克，来自楼下。 | asr=542ms mt=215ms
+[17:48:15] cue: 历史行 #50 final=0 draft=1 mark=-
+[17:48:15] hold: 顶上去 prev=你就像杰克，来自楼下。
+[17:48:16] llm: final sourcePrefix=「You are just like Jack, Jack fro」 len=45 budget=122 bumped=false finishReason=stop 
+[17:48:16] queue: #84 译文就绪 pending=1 state=verified degraded=0
+[17:48:16] lat: #84 定稿→上屏 628ms translated=1 pending=0 degraded=0
+[17:48:16] cue: 提交 src=[You are ] raw=[你就像楼下杰克一] dst=[你就像楼下杰克一] suppressed=false prov=false
+[17:48:16] cue: You are just like Jack, Jack => 你就像楼下杰克一样。 | asr=557ms mt=215ms
+[17:48:16] history-mark: #50 原文=[You are just like Jack, ] 来源=- 行=50 指纹=a96f18bf4704 keySeq=53
+[17:48:16] cue: 历史行 #50 原位更新 final=1 draft=0 mark=50
+[17:48:16] speech=: 定稿补念 10 字(整句 10,已念 0)
+[17:48:16] hold: 停留 2.85s mode=auto chars=10
+[17:48:16] 补翻: 595ms 45 字 → 10 字 state=verified status=translated
+[17:48:16] llm: preview sourcePrefix=「No, Jack and the Beanstalk.」 len=27 budget=96 bumped=false finishReason=stop 
+[17:48:16] translate: 预览译文先缓存(27 字)
+[17:48:17] procverify: Transformer 复核 · 通过 #84（911ms）
+[17:48:19] hold: 到期,清掉当前句
+[17:48:19] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（7→9 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:48:19] procverify: Transformer 复核 · 已采纳修正 #78（7→9 字，1483ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:48:19] sentence-final: key=epoch1000003#seq54 rev=1 audio=[49000,53000] boundary=punctuation_stable
+[17:48:19] queue: 入队 #86 len=27 pending=1
+[17:48:19] cue: 提交 src=[No, Jack] raw=[] dst=[] suppressed=false prov=true
+[17:48:19] cue: No, Jack and the Beanstalk. =>  | asr=540ms mt=215ms
+[17:48:19] cue: 历史行 #51 final=0 draft=1 mark=-
+[17:48:19] hold: 顶上去 prev=
+[17:48:20] llm: final sourcePrefix=「No, Jack and the Beanstalk.」 len=27 budget=96 bumped=false finishReason=stop 
+[17:48:20] queue: #86 译文就绪 pending=1 state=verified degraded=0
+[17:48:20] lat: #86 定稿→上屏 734ms translated=1 pending=0 degraded=0
+[17:48:20] cue: 提交 src=[No, Jack] raw=[不，杰克和玉米棒] dst=[不，杰克和玉米棒] suppressed=false prov=false
+[17:48:20] cue: No, Jack and the Beanstalk. => 不，杰克和玉米棒子。 | asr=560ms mt=215ms
+[17:48:20] history-mark: #51 原文=[No, Jack and the Beansta] 来源=- 行=51 指纹=0458b9d95f6f keySeq=54
+[17:48:20] cue: 历史行 #51 原位更新 final=1 draft=0 mark=51
+[17:48:20] speech=: 定稿补念 10 字(整句 10,已念 0)
+[17:48:20] hold: 停留 2.85s mode=auto chars=10
+[17:48:20] 补翻: 699ms 27 字 → 10 字 state=verified status=translated
+[17:48:20] sentence-final: key=epoch1000003#seq55 rev=1 audio=[53000,54000] boundary=punctuation_stable
+[17:48:20] hold: 顶上去 prev=不，杰克和玉米棒子。
+[17:48:20] queue: 入队 #88 len=19 pending=1
+[17:48:20] cue: 提交 src=[Ah, the ] raw=[] dst=[] suppressed=false prov=true
+[17:48:20] cue: Ah, the other Jack. =>  | asr=951ms mt=215ms
+[17:48:20] cue: 历史行 #52 final=0 draft=1 mark=-
+[17:48:20] hold: 顶上去 prev=
+[17:48:20] translate: 合并预览请求 #89 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:20] llm: preview sourcePrefix=「Ah, the other Jack.」 len=19 budget=96 bumped=false finishReason=stop 
+[17:48:20] translate: 预览译文先缓存(19 字)
+[17:48:21] sentence-final: key=epoch1000003#seq56 rev=0 audio=[54000,55000] boundary=punctuation_stable
+[17:48:21] queue: 入队 #89 len=12 pending=2
+[17:48:21] cue: 提交 src=[Yeah, ri] raw=[] dst=[] suppressed=false prov=true
+[17:48:21] cue: Yeah, right. =>  | asr=997ms mt=215ms
+[17:48:21] cue: 历史行 #53 final=0 draft=1 mark=-
+[17:48:21] hold: 顶上去 prev=
+[17:48:21] translate: 合并预览请求 #90 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:22] llm: final sourcePrefix=「Ah, the other Jack.」 len=19 budget=96 bumped=false finishReason=stop 
+[17:48:22] queue: #88 译文就绪 pending=2 state=verified degraded=0
+[17:48:22] lat: #88 定稿→上屏 1262ms translated=1 pending=1 degraded=0
+[17:48:22] cue: 提交 src=[Ah, the ] raw=[啊，那个别的杰克] dst=[啊，那个别的杰克] suppressed=false prov=false
+[17:48:22] cue: Ah, the other Jack. => 啊，那个别的杰克。 | asr=1015ms mt=215ms
+[17:48:22] history-mark: #52 原文=[Ah, the other Jack.] 来源=- 行=52 指纹=c9f8b612121e keySeq=55
+[17:48:22] cue: 历史行 #52 原位更新 final=1 draft=0 mark=52
+[17:48:22] speech=: 定稿补念 9 字(整句 9,已念 0)
+[17:48:22] hold: 停留 2.73s mode=auto chars=9
+[17:48:22] 补翻: 1221ms 19 字 → 9 字 state=verified status=translated
+[17:48:22] llm: final sourcePrefix=「Yeah, right.」 len=12 budget=96 bumped=false finishReason=stop 
+[17:48:22] queue: #89 译文就绪 pending=1 state=verified degraded=0
+[17:48:22] hold: 顶上去 prev=啊，那个别的杰克。
+[17:48:22] lat: #89 定稿→上屏 475ms translated=1 pending=0 degraded=0
+[17:48:22] cue: 提交 src=[Yeah, ri] raw=[对，就是。] dst=[对，就是。] suppressed=false prov=false
+[17:48:22] cue: Yeah, right. => 对，就是。 | asr=1015ms mt=215ms
+[17:48:22] history-mark: #53 原文=[Yeah, right.] 来源=- 行=53 指纹=64c9d58b7803 keySeq=56
+[17:48:22] cue: 历史行 #53 原位更新 final=1 draft=0 mark=53
+[17:48:22] speech=: 定稿补念 5 字(整句 5,已念 0)
+[17:48:22] hold: 停留 2.23s mode=auto chars=5
+[17:48:22] 补翻: 442ms 12 字 → 5 字 state=verified status=translated
+[17:48:22] 渐进: 丢弃预览旧版本/已完成译文 rev=1 当前=1 state=verified
+[17:48:22] hold: 顶上去 prev=对，就是。
+[17:48:22] translate: 合并预览请求 #91 rev=1（保留 1 在途 + 1 排队，不取消在途）
+[17:48:22] procverify: 双译一致性 · 存在分歧（双译相似度 0.00 < 0.30）→ 追加带对照译文的复核
+[17:48:23] llm: preview sourcePrefix=「See, he gave up something, but t」 len=36 budget=96 bumped=false finishReason=stop 
+[17:48:23] translate: 预览译文先缓存(36 字)
+[17:48:23] llm: preview sourcePrefix=「See, he gave up something, but t」 len=61 budget=96 bumped=false finishReason=stop 
+[17:48:23] 渐进: 应用预览译文(27 字, 行 61 字)
+[17:48:25] 渐进: 同句 revision 更新,保留已有译文
+[17:48:26] llm: preview sourcePrefix=「e, he gave up something, but the」 len=80 budget=96 bumped=false finishReason=stop 
+[17:48:26] 渐进: 应用预览译文(30 字, 行 82 字)
+[17:48:26] 渐进: 同句 revision 更新,保留已有译文
+[17:48:26] llm: preview sourcePrefix=「but then he got those magic bean」 len=80 budget=96 bumped=false finishReason=stop 
+[17:48:26] 渐进: 应用预览译文(25 字, 行 107 字)
+[17:48:26] 渐进: 同句 revision 更新,保留已有译文
+[17:48:28] 渐进: 同句 revision 更新,保留已有译文
+[17:48:29] 渐进: 同句 revision 更新,保留已有译文
+[17:48:30] 渐进: 同句 revision 更新,保留已有译文
+[17:48:31] 渐进: 同句 revision 更新,保留已有译文
+[17:48:32] 渐进: 同句 revision 更新,保留已有译文
+[17:48:33] 渐进: 同句 revision 更新,保留已有译文
+[17:48:34] 渐进: 同句 revision 更新,保留已有译文
+[17:48:38] sentence-final: key=epoch1000003#seq57 rev=12 audio=[55000,63500] boundary=punctuation_stable
+[17:48:38] queue: 入队 #91 len=228 pending=1
+[17:48:38] sentence-final: key=epoch1000003#seq58 rev=0 audio=[69800,72000] boundary=punctuation_stable
+[17:48:38] cue: 提交 src=[See, he ] raw=[但随后他得到了一] dst=[但随后他得到了一] suppressed=false prov=true
+[17:48:38] cue: See, he gave up something, b => 但随后他得到了一堆魔法豆子，醒来后，这里出现了这。 | asr=8883ms mt=531ms
+[17:48:38] cue: 历史行 #54 final=0 draft=1 mark=-
+[17:48:38] hold: 顶上去 prev=但随后他得到了一堆魔法豆子，醒来后，这里
+[17:48:38] queue: 入队 #92 len=17 pending=2
+[17:48:38] cue: 提交 src=[Okay, bu] raw=[] dst=[] suppressed=false prov=true
+[17:48:38] cue: Okay, but Phoebe. =>  | asr=402ms mt=531ms
+[17:48:38] cue: 历史行 #55 final=0 draft=1 mark=-
+[17:48:38] hold: 顶上去 prev=
+[17:48:39] llm: final[1/2] sourcePrefix=「See, he gave up something, but t」 len=120 budget=192 bumped=false finishReason=stop 
+[17:48:39] llm: final[2/2] sourcePrefix=「side of his window, full of poss」 len=108 budget=192 bumped=false finishReason=stop 
+[17:48:39] queue: #91 译文就绪 pending=2 state=verified degraded=0
+[17:48:39] lat: #91 定稿→上屏 1425ms translated=1 pending=1 degraded=0
+[17:48:39] cue: 提交 src=[See, he ] raw=[见，他放弃了某样] dst=[见，他放弃了某样] suppressed=false prov=false
+[17:48:39] cue: See, he gave up something, b => 见，他放弃了某样东西，但随后却得到了那些神奇的豆子，然后 | asr=456ms mt=531ms
+[17:48:39] history-mark: #54 原文=[See, he gave up somethin] 来源=- 行=54 指纹=208cf6e11d75 keySeq=57
+[17:48:39] cue: 历史行 #54 原位更新 final=1 draft=0 mark=54
+[17:48:39] speech=: 定稿补念 88 字(整句 88,已念 0)
+[17:48:39] hold: 停留 9.00s mode=auto chars=88
+[17:48:39] 补翻: 1384ms 228 字 → 88 字 state=verified status=translated
+[17:48:39] queue: #92 译文未回,先用原文上屏
+[17:48:39] hold: 顶上去 prev=见，他放弃了某样东西，但随后却得到了那些
+[17:48:39] lat: #92 定稿→上屏 1517ms translated=0 pending=0 degraded=0
+[17:48:39] cue: 提交 src=[Okay, bu] raw=[] dst=[] suppressed=false prov=true
+[17:48:39] cue: Okay, but Phoebe. =>  | asr=456ms mt=531ms
+[17:48:39] cue: 历史行 #55 原位更新 final=0 draft=1 mark=-
+[17:48:39] hold: 停留 2.20s mode=auto chars=0
+[17:48:40] llm: final sourcePrefix=「Okay, but Phoebe.」 len=17 budget=96 bumped=false finishReason=stop 
+[17:48:40] cue: 按句号 #92 回填历史 → 好的，但麦迪。
+[17:48:40] history-mark: #55 原文=[Okay, but Phoebe.] 来源=- 行=55 指纹=28f14fa47268 keySeq=58
+[17:48:40] cue: 草稿升终稿 #92 → 好的，但麦迪。 mark=55
+[17:48:40] hold: 停留 2.48s mode=auto chars=7
+[17:48:40] queue: #92 译文迟到,原地补上 state=verified
+[17:48:40] queue: #92 译文迟到,回填历史记录
+[17:48:40] 补翻: 2216ms 17 字 → 7 字 state=verified status=translated
+[17:48:40] llm: preview sourcePrefix=「Fabe's, Jack gave up a.」 len=23 budget=96 bumped=false finishReason=stop 
+[17:48:40] translate: 预览译文先缓存(23 字)
+[17:48:40] sentence-final: key=epoch1000003#seq59 rev=2 audio=[72000,74000] boundary=punctuation_stable
+[17:48:40] hold: 顶上去 prev=好的，但麦迪。
+[17:48:40] queue: 入队 #94 len=27 pending=1
+[17:48:40] cue: 提交 src=[Fabe's, ] raw=[] dst=[] suppressed=false prov=true
+[17:48:40] cue: Fabe's, Jack gave up a cow. =>  | asr=954ms mt=2215ms
+[17:48:40] cue: 历史行 #56 final=0 draft=1 mark=-
+[17:48:40] hold: 顶上去 prev=
+[17:48:41] llm: final sourcePrefix=「Fabe's, Jack gave up a cow.」 len=27 budget=96 bumped=false finishReason=stop 
+[17:48:41] llm: final 译文语言校验未通过（译文夹杂原文语言（Fabe）） → 严格提示词重试 1 次
+[17:48:42] llm: final strict retry budget=118 finishReason=stop
+[17:48:42] queue: #94 译文就绪 pending=1 state=verified degraded=0
+[17:48:42] lat: #94 定稿→上屏 1195ms translated=1 pending=0 degraded=0
+[17:48:42] cue: 提交 src=[Fabe's, ] raw=[杰夫把一头牛给杰] dst=[杰夫把一头牛给杰] suppressed=false prov=false
+[17:48:42] cue: Fabe's, Jack gave up a cow. => 杰夫把一头牛给杰克了。 | asr=970ms mt=2215ms
+[17:48:42] history-mark: #56 原文=[Fabe's, Jack gave up a c] 来源=- 行=56 指纹=e3ab49f36c0e keySeq=59
+[17:48:42] cue: 历史行 #56 原位更新 final=1 draft=0 mark=56
+[17:48:42] speech=: 定稿补念 11 字(整句 11,已念 0)
+[17:48:42] hold: 停留 2.98s mode=auto chars=11
+[17:48:42] 补翻: 1163ms 27 字 → 11 字 state=verified status=translated
+[17:48:42] llm: preview sourcePrefix=「I gave up an orthodontist.」 len=26 budget=96 bumped=false finishReason=stop 
+[17:48:42] translate: 预览译文先缓存(26 字)
+[17:48:42] procverify: 双译一致性 · 存在分歧（双译相似度 0.00 < 0.30）→ 追加带对照译文的复核
+[17:48:44] sentence-final: key=epoch1000003#seq60 rev=0 audio=[74000,76600] boundary=punctuation_stable
+[17:48:44] hold: 顶上去 prev=杰夫把一头牛给杰克了。
+[17:48:44] queue: 入队 #96 len=26 pending=1
+[17:48:44] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（7→7 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:48:44] procverify: Transformer 复核 · 已采纳修正 #92（7→7 字，1782ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:48:44] asr: 桥: silence: 连续静音 2.6s，重置 Qwen3 流式上下文
+[17:48:45] llm: final sourcePrefix=「I gave up an orthodontist.」 len=26 budget=96 bumped=false finishReason=stop 
+[17:48:45] queue: #96 译文就绪 pending=1 state=verified degraded=0
+[17:48:45] lat: #96 定稿→上屏 1088ms translated=1 pending=0 degraded=0
+[17:48:45] cue: 提交 src=[I gave u] raw=[我放弃了牙医。] dst=[我放弃了牙医。] suppressed=false prov=false
+[17:48:45] cue: I gave up an orthodontist. => 我放弃了牙医。 | asr=1459ms mt=1068ms
+[17:48:45] history-mark: #57 原文=[I gave up an orthodontis] 来源=- 行=- 指纹=347e6a4dbb7d keySeq=60
+[17:48:45] cue: 历史行 #57 final=1 draft=0 mark=57
+[17:48:45] speech=: 定稿补念 7 字(整句 7,已念 0)
+[17:48:45] hold: 停留 2.48s mode=auto chars=7
+[17:48:45] 补翻: 1069ms 26 字 → 7 字 state=verified status=translated
+[17:48:46] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（11→13 字）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:48:46] procverify: Transformer 复核 · 已采纳修正 #94（11→13 字，2017ms）→ 仅更新历史（已超 2.5s 回改窗口或已上移/离开屏幕）
+[17:48:47] hold: 停留 2.98s mode=auto chars=11
+[17:48:47] procverify: 事件记录 [Transformer 复核] (fixed) 定稿译文经复核已修正（7→11 字）→ 已原位换字
+[17:48:47] procverify: Transformer 复核 · 已采纳修正 #96（7→11 字，1205ms）→ 已原位换字
+[17:48:50] hold: 到期,清掉当前句
+[17:48:52] watchdog: 未检测到声音 8s（无有效输入/ASR 输出）→ 显示未检测到声音提示
+[17:51:12] app: 收到终止信号 15，走正常退出清理
+[17:51:13] llm: 退出清理本次拉起的 llama-server port=8088 pid=35802（应用退出）
+[17:51:13] llm: 退出清理本次拉起的 llama-server port=8090 pid=35842（应用退出）
+[17:51:13] stop: 停止采集(原因:应用退出)
+[17:51:13] subtitlelog: endSession 删除会话流水

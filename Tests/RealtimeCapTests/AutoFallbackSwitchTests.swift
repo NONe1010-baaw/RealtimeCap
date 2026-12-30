@@ -117,6 +117,25 @@ final class AutoFallbackSwitchTests: XCTestCase {
         XCTAssertFalse(sw.forceTransformer())
     }
 
+    func testPredictiveOverloadFallsBackFromTransformerAndProbing() {
+        let sw = makeSwitch()
+        let tr = sw.notePredictiveOverload(reason: "decode 1300ms > 1000ms", now: t0)
+        guard case .toFallback(let reason) = tr else { return XCTFail("前瞻过载应直接落兜底") }
+        XCTAssertTrue(reason.contains("前瞻健康信号"))
+        XCTAssertTrue(reason.contains("decode 1300ms"))
+        XCTAssertEqual(sw.phase, .fallback)
+        XCTAssertEqual(sw.lastFallbackAt, t0)
+        // 兜底阶段重复信号不产生重复切换
+        XCTAssertEqual(sw.notePredictiveOverload(reason: "again", now: t0.addingTimeInterval(1)), .none)
+        // probing 阶段也能落回兜底并重新计时
+        let sw2 = makeSwitch()
+        _ = sw2.note(2000, now: t0); _ = sw2.note(2000, now: t0); _ = sw2.note(2000, now: t0)
+        XCTAssertTrue(sw2.beginProbe(now: t0.addingTimeInterval(15)))
+        let tr2 = sw2.notePredictiveOverload(reason: "queue drop", now: t0.addingTimeInterval(16))
+        guard case .toFallback = tr2 else { return XCTFail("probing 阶段前瞻过载也应回兜底") }
+        XCTAssertEqual(sw2.lastFallbackAt, t0.addingTimeInterval(16))
+    }
+
     func testResetPhases() {
         let sw = makeSwitch()
         _ = sw.note(2000, now: t0)

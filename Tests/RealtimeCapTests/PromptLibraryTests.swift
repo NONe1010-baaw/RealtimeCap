@@ -4,9 +4,9 @@ import XCTest
 
 final class PromptLibraryTests: XCTestCase {
     func testVersionAndParams() {
-        XCTAssertEqual(PromptLibrary.version, "v1")
+        XCTAssertEqual(PromptLibrary.version, "v3")
         let p = PromptLibrary.params
-        XCTAssertEqual(p.version, "v1")
+        XCTAssertEqual(p.version, "v3")
         XCTAssertEqual(p.defaultModels.translation, "qwen3.5-0.8b")
         XCTAssertEqual(p.defaultModels.review, "qwen3.5-4b-official")
         XCTAssertEqual(p.translation.temperature, 0.2, accuracy: 0.0001)
@@ -18,21 +18,31 @@ final class PromptLibraryTests: XCTestCase {
         XCTAssertEqual(p.review.maxTokens(forTextLength: 500), 320)
     }
 
-    func testAllTemplatesExistAndResolvePlaceholders() {
-        for name in ["translate-zh-v1.txt", "translate-strict-zh-v1.txt", "translate-zh-other-v1.txt",
-                     "translate-other-v1.txt", "translate-strict-other-v1.txt", "review-zh-v1.txt",
-                     "review-other-v1.txt"] {
-            let raw = PromptLibrary.raw(name)
-            XCTAssertFalse(raw.isEmpty)
+    func testSpokenCurrencyIsUnambiguousForTranslationAndNumberCheck() {
+        let source = "All right, I make sixteen hundred dollars a week doing what I do."
+        XCTAssertEqual(TranslationInput.normalizeAmounts(source),
+                       "All right, I make 1600 dollars a week doing what I do.")
+        XCTAssertEqual(TranslationInput.normalizeAmounts("Twelve hundred euros and fourteen hundred dollars."),
+                       "1200 euros and 1400 dollars.")
+        for unchanged in ["In sixteen hundred.", "Sixteen hundred and fifty dollars.", "A few hundred people."] {
+            XCTAssertEqual(TranslationInput.normalizeAmounts(unchanged), unchanged)
         }
+        XCTAssertNotNil(LocalLLMTranslator.numberMismatch(source: source, translation: "我每周挣十六美元。"))
+        XCTAssertNil(LocalLLMTranslator.numberMismatch(source: source, translation: "干这活儿我每周挣一千六百美元。"))
+    }
+
+    func testAllTemplatesExistAndResolvePlaceholders() {
         let vars = ["language": "英语", "numberRule": "数字原样保留", "base": "基础提示词 中文"]
-        for name in ["translate-zh-other-v1.txt", "translate-other-v1.txt",
-                     "translate-strict-other-v1.txt", "review-other-v1.txt", "review-zh-v1.txt"] {
+        for base in ["translate-zh-other", "translate-other", "translate-strict-other", "translate-literal-other",
+                     "translate-literal-zh-other", "review-other", "review-zh"] {
+            let name = "\(base)-\(PromptLibrary.version).txt"
             let text = PromptLibrary.template(name, vars: vars)
+            XCTAssertFalse(text.isEmpty)
             XCTAssertFalse(text.contains("{{"), "\(name) 替换后残留占位符")
         }
-        XCTAssertTrue(PromptLibrary.template("review-zh-v1.txt", vars: ["language": "简体中文"]).contains("简体中文"))
-        for name in ["translate-zh-v1.txt", "translate-strict-zh-v1.txt"] {
+        XCTAssertTrue(PromptLibrary.template("review-zh-\(PromptLibrary.version).txt", vars: ["language": "简体中文"]).contains("简体中文"))
+        for base in ["translate-zh", "translate-strict-zh", "translate-literal-zh"] {
+            let name = "\(base)-\(PromptLibrary.version).txt"
             let text = PromptLibrary.raw(name)
             XCTAssertFalse(text.contains("{{"), "\(name) 不应含占位符")
             XCTAssertTrue(text.contains("中文"), "\(name) 应面向中文")
@@ -40,8 +50,8 @@ final class PromptLibraryTests: XCTestCase {
     }
 
     func testTranslatorPromptsMatchResources() {
-        XCTAssertEqual(LocalLLMTranslator.systemPrompt, PromptLibrary.raw("translate-zh-v1.txt"))
-        XCTAssertEqual(LocalLLMTranslator.strictPrompt, PromptLibrary.raw("translate-strict-zh-v1.txt"))
+        XCTAssertEqual(LocalLLMTranslator.systemPrompt, PromptLibrary.raw("translate-zh-\(PromptLibrary.version).txt"))
+        XCTAssertEqual(LocalLLMTranslator.strictPrompt, PromptLibrary.raw("translate-strict-zh-\(PromptLibrary.version).txt"))
         let en = LocalLLMTranslator.systemPrompt(target: "en")
         XCTAssertTrue(en.contains("英语"))
         XCTAssertFalse(en.contains("{{"))

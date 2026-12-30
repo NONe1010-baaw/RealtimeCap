@@ -250,14 +250,22 @@ public final class SentenceQueue: ObservableObject {
         let sourceRevision = reusesCurrentID ? currentSourceRevision : 1
         if !reusesCurrentID { nextSentenceID += 1 }
         if !reusesCurrentID { currentUtteranceKey = utteranceKey }
-        pending.append(PendingSentence(id: id, source: cleanText,
-                                       target: presetTarget?.isEmpty == false ? presetTarget : nil,
-                                       settledAt: RuntimeClock.now(), sourceRevision: sourceRevision,
-                                       targetRevision: nil, historyMark: historyMark,
-                                       utteranceKey: utteranceKey,
-                                       translationState: presetTarget?.isEmpty == false ? .translated : .pending))
+        let hasPreset = presetTarget?.isEmpty == false
+        let item = PendingSentence(id: id, source: cleanText,
+                                   target: hasPreset ? presetTarget : nil,
+                                   settledAt: RuntimeClock.now(), sourceRevision: sourceRevision,
+                                   targetRevision: nil, historyMark: historyMark,
+                                   utteranceKey: utteranceKey,
+                                   translationState: hasPreset ? .translated : .pending)
+        // 识别器可在旧定稿译文返回前修订同一实例。复用排队位置，撤销旧译文和兜底状态。
+        if let key = utteranceKey, let idx = pending.firstIndex(where: { $0.id == id && $0.utteranceKey == key }) {
+            guard sourceRevision > pending[idx].sourceRevision else { return }
+            pending[idx] = item
+        } else {
+            pending.append(item)
+        }
         RuntimeClock.trace("queue: 入队 #\(id) len=\(text.count) pending=\(pending.count)")
-        if translate, presetTarget?.isEmpty != false {
+        if translate, !hasPreset {
             coordinator?.requestTranslation(text, arrival: RuntimeClock.now(), audioEnd: 0, final: true,
                                             sentenceID: id, revision: sourceRevision)
         }
@@ -278,62 +286,8 @@ public final class SentenceQueue: ObservableObject {
             return .translated
         }()
         guard let idx = pending.firstIndex(where: { $0.id == id }) else {
-            // 已经因为超时用原文上屏了 —— 这句还在屏上就原地补上译文,
-            // 不新增历史记录,也不改动别的句子。
-            let resultRevision = revision ?? currentSourceRevision
-            if (shownSentenceID == id || currentSentenceID == id)
-                && resultRevision >= currentTargetRevision
-                && resultRevision >= currentSourceRevision {
-                let screenIsFinished = (currentTranslationState == .translated || currentTranslationState == .verified)
-                    && resultRevision == currentTargetRevision
-                if !cleanTarget.isEmpty, !screenIsFinished {
-                    stage.currentTarget = cleanTarget
-                    currentTargetRevision = resultRevision
-                    currentTranslationState = effectiveState
-                    stage.targetIsProvisional = false
-                    stage.currentDegraded = degraded
-                    stage.fullShownAt = RuntimeClock.now()
-                    RuntimeClock.trace("queue: #\(id) 译文迟到,原地补上 state=\(effectiveState.rawValue)")
-                } else if degraded {
-                    stage.currentDegraded = true
-                    if currentTranslationState != .verified { currentTranslationState = .failed }
-                }
-            }
-            if previousSentenceID == id && resultRevision >= previousTargetRevision
-                && resultRevision >= previousSourceRevision {
-                let prevFinished = (previousTranslationState == .translated || previousTranslationState == .verified)
-                    && resultRevision == previousTargetRevision
-                if !cleanTarget.isEmpty, !prevFinished {
-                    if stage.setPreviousTarget(cleanTarget, provisional: false, degraded: degraded) {
-                        previousTargetRevision = resultRevision
-                        previousTranslationState = effectiveState
-                        RuntimeClock.trace("queue: #\(id) 译文迟到,补到上一句")
-                    }
-                } else if degraded {
-                    stage.previousDegraded = true
-                    if previousTranslationState != .verified { previousTranslationState = .failed }
-                }
-            }
-            // 已经进了历史记录的那条也要补上译文,否则用户回看时永远是原文。
-            if !cleanTarget.isEmpty,
-               let idx = recorder.cues.lastIndex(where: { $0.sentenceID == id }),
-               (revision ?? recorder.cues[idx].revision) >= recorder.cues[idx].revision {
-                // 根因修复：草稿历史行升终稿统一走 finalizeHistory（注册 HistoryMark/写盘/记提交一次完成），
-                // 不再在这里手工把 isFinal 置 true 绕过历史标记与草稿规则。
-                if recorder.finalizeHistory(sentenceID: id, target: cleanTarget, revision: revision) {
-                    if currentSentenceID == id, let mark = recorder.cues[idx].historyMark {
-                        stage.currentHistoryMark = mark
-                    }
-                    RuntimeClock.trace("queue: #\(id) 译文迟到,回填历史记录")
-                }
-            } else if degraded,
-                      let idx = recorder.cues.lastIndex(where: { $0.sentenceID == id }) {
-                recorder.updateCueDegraded(idx, true)
-            } else if cleanTarget.isEmpty {
-                RuntimeClock.trace("queue: #\(id) 定稿译文不可用 reason=\(reason),保留现有屏显")
-            } else {
-                RuntimeClock.trace("queue: 译文迟到且无处可放(#\(id)),丢弃")
-            }
+            patchDisplayed(id: id, target: cleanTarget, revision: revision,
+                           degraded: degraded, state: effectiveState, reason: reason)
             return
         }
         let targetRevision = revision ?? pending[idx].sourceRevision
@@ -365,6 +319,72 @@ public final class SentenceQueue: ObservableObject {
         advanceQueue()
     }
 
+    /// 已显示的句子只更新自己现有的位置和历史，不重新占用当前行。
+    private func patchDisplayed(id: Int, target cleanTarget: String, revision: Int?,
+                                degraded: Bool, state effectiveState: PendingTranslationState, reason: String) {
+        let resultRevision = revision ?? (previousSentenceID == id ? previousSourceRevision : currentSourceRevision)
+        if (currentSentenceID ?? shownSentenceID) == id
+            && resultRevision >= currentTargetRevision
+            && resultRevision >= currentSourceRevision {
+            let screenIsFinished = (currentTranslationState == .translated || currentTranslationState == .verified)
+                && resultRevision == currentTargetRevision
+            if !screenIsFinished, TranslationText.isUsableTranslation(
+                source: stage.currentSource, target: cleanTarget, targetLocale: settings.targetLocale) {
+                stage.currentTarget = cleanTarget
+                currentTargetRevision = resultRevision
+                currentTranslationState = effectiveState
+                stage.targetIsProvisional = false
+                stage.currentDegraded = degraded
+                stage.fullShownAt = RuntimeClock.now()
+                RuntimeClock.trace("queue: #\(id) 译文迟到,原地补上 state=\(effectiveState.rawValue)")
+            } else if degraded {
+                stage.currentDegraded = true
+                if currentTranslationState != .verified { currentTranslationState = .failed }
+            }
+        }
+        if previousSentenceID == id && resultRevision >= previousTargetRevision
+            && resultRevision >= previousSourceRevision {
+            let prevFinished = (previousTranslationState == .translated || previousTranslationState == .verified)
+                && resultRevision == previousTargetRevision
+            if !prevFinished, TranslationText.isUsableTranslation(
+                source: stage.previousSource, target: cleanTarget, targetLocale: settings.targetLocale) {
+                if stage.setPreviousTarget(cleanTarget, provisional: false, degraded: degraded) {
+                    previousTargetRevision = resultRevision
+                    previousTranslationState = effectiveState
+                    stage.previousFullShownAt = RuntimeClock.now()
+                    RuntimeClock.trace("queue: #\(id) 译文迟到,补到上一句")
+                }
+            } else if degraded {
+                stage.previousDegraded = true
+                if previousTranslationState != .verified { previousTranslationState = .failed }
+            }
+        }
+        // 已经进了历史记录的那条也要补上译文,否则用户回看时永远是原文。
+        if !cleanTarget.isEmpty,
+           let idx = recorder.cues.lastIndex(where: { $0.sentenceID == id }),
+           (revision ?? recorder.cues[idx].revision) >= recorder.cues[idx].revision {
+            // 根因修复：草稿历史行升终稿统一走 finalizeHistory（注册 HistoryMark/写盘/记提交一次完成），
+            // 不再在这里手工把 isFinal 置 true 绕过历史标记与草稿规则。
+            if recorder.finalizeHistory(sentenceID: id, target: cleanTarget, revision: revision,
+                                        verified: effectiveState == .verified) {
+                if currentSentenceID == id, let mark = recorder.cues[idx].historyMark {
+                    stage.currentHistoryMark = mark
+                }
+                if previousSentenceID == id, let mark = recorder.cues[idx].historyMark {
+                    stage.previousHistoryMark = mark
+                }
+                RuntimeClock.trace("queue: #\(id) 译文迟到,回填历史记录")
+            }
+        } else if degraded,
+                  let idx = recorder.cues.lastIndex(where: { $0.sentenceID == id }) {
+            recorder.updateCueDegraded(idx, true)
+        } else if cleanTarget.isEmpty {
+            RuntimeClock.trace("queue: #\(id) 定稿译文不可用 reason=\(reason),保留现有屏显")
+        } else {
+            RuntimeClock.trace("queue: 译文迟到且无处可放(#\(id)),丢弃")
+        }
+    }
+
     /// 推进队首:译文就绪,或等待超过阈值(用原文先顶上)。
     public func advanceQueue() {
         guard let first = pending.first else { refreshBacklog(); return }
@@ -372,8 +392,10 @@ public final class SentenceQueue: ObservableObject {
             || RuntimeClock.now() - first.settledAt >= Self.queueTranslateTimeout
         guard ready else { refreshBacklog(); return }
 
-        // B-2/HV-32：只有显式带标旧对象才从队里丢掉；同文本新实例（新 utteranceKey）正常上屏。
-        if first.historyMark != nil {
+        // 新一版原文可能仍在识别，已失效的旧版不能重占同一句的显示位置。
+        let superseded = first.utteranceKey != nil && first.utteranceKey == stage.currentUtteranceKey
+            && currentSentenceID == first.id && currentSourceRevision > first.sourceRevision
+        if first.historyMark != nil || superseded {
             pending.removeFirst()
             refreshBacklog()
             advanceQueue()
@@ -416,7 +438,26 @@ public final class SentenceQueue: ObservableObject {
         let shownState: PendingTranslationState = hasTranslation
             ? (first.translationState == .verified ? .verified : .translated)
             : (first.translationState == .failed ? .failed : .placeholder)
-        if !hasTranslation {
+        // 换句可早于翻译完成。pushCurrentUp 已为该 id 留下草稿（即使关闭保留上一句），
+        // 不能让迟到的队首把新句挤走，或在两行同时显示同一实例。
+        if currentSentenceID != first.id,
+           previousSentenceID == first.id || recorder?.hasHistoryCue(sentenceID: first.id) == true {
+            pending.removeFirst()
+            if hasTranslation {
+                patchDisplayed(id: first.id, target: translated, revision: first.targetRevision ?? first.sourceRevision,
+                               degraded: first.degraded, state: shownState, reason: "")
+            } else {
+                dispatcher?.finishTranslate(first.source, sentenceID: first.id, revision: first.sourceRevision)
+            }
+            refreshBacklog()
+            advanceQueue()
+            return
+        }
+        // 同一版本的有效预览可以继续读，超时不能将其清空或提升为终稿。
+        let keepPreview = !hasTranslation && currentSentenceID == first.id
+            && currentTargetRevision == first.sourceRevision && stage.currentSource == first.source
+            && stage.targetIsProvisional && stage.currentTargetState.isDisplayable
+        if !hasTranslation && !keepPreview {
             RuntimeClock.trace("queue: #\(first.id) 译文未回,先用原文上屏")
         }
 
@@ -442,14 +483,14 @@ public final class SentenceQueue: ObservableObject {
         // R2-2/R2-3：译文未回/不可用时进入待翻译或失败态，绝不把原文塞进译文位。
         if hasTranslation {
             stage.currentTarget = translated
-        } else if first.translationState == .failed {
+        } else if !keepPreview && first.translationState == .failed {
             stage.markTargetFailed("定稿译文不可用")
-        } else {
+        } else if !keepPreview {
             stage.clearTargetPending()
         }
         currentSentenceID = first.id
         currentSourceRevision = first.sourceRevision
-        currentTargetRevision = hasTranslation ? (first.targetRevision ?? first.sourceRevision) : 0
+        currentTargetRevision = hasTranslation || keepPreview ? (first.targetRevision ?? first.sourceRevision) : 0
         currentTranslationState = shownState
         stage.targetIsProvisional = !hasTranslation
         // F6：过程验证定稿失败降级（原文占位或未修正结果）要让浮层/历史看见
@@ -477,10 +518,12 @@ public final class SentenceQueue: ObservableObject {
             return
         }
         let src = pending[idx].source
+        let revision = pending[idx].sourceRevision
         let t0 = RuntimeClock.now()
         let r = await engine.machineFallback(src, timeout: Self.queueMachineFallbackTimeout)
         let ms = (RuntimeClock.now() - t0) * 1000
-        guard let idx2 = pending.firstIndex(where: { $0.id == id }), pending[idx2].target == nil else {
+        guard let idx2 = pending.firstIndex(where: { $0.id == id && $0.sourceRevision == revision }),
+              pending[idx2].target == nil else {
             advanceQueue()
             return
         }

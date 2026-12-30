@@ -83,9 +83,14 @@ public final class SessionController: ObservableObject {
     /// 启动流程去重:prepare 期间 isRunning 还是 false,不加这个会被重复触发
     public var preparing = false
     public let clockStart = AudioClockStart()
+    /// 暂停累计秒数：音频采样时钟不含暂停时段，计算 ASR 延迟时必须从 wall clock 中扣除。
+    public var pausedAccumulated: Double = 0
+    public var pausedAt: Double?
     public var audioOffset: Double {
         guard let first = clockStart.date else { return RuntimeClock.now() }
-        return first.timeIntervalSince(RuntimeClock.startedAt)
+        let clockStartOffset = first.timeIntervalSince(RuntimeClock.startedAt)
+        return LatencyClock.activeAudioOffset(clockStartOffset: clockStartOffset,
+                                              pausedSeconds: pausedAccumulated)
     }
 
     /// 采集编排（采集源 / 混音 / 回声门 / 会议录音记录）
@@ -104,6 +109,27 @@ public final class SessionController: ObservableObject {
     public var watchdogLevelProvider: (() -> Float)?
     /// 可注入：桥进程意外退出后的自动重启动作（单测用；生产默认走 restartRecognitionBridge）
     public var bridgeAutoRestartAction: ((CaptureSourceTag?, String) -> Void)?
+    /// B2：桥端前瞻健康信号计数与最近一次信号（观测/复核压力使用）。
+    public private(set) var asrHealthEventCount = 0
+    public private(set) var asrHealthSlowStreak = 0
+    public private(set) var lastASRHealthAt: TimeInterval = 0
+    public private(set) var lastASRHealthDecodeMs: Double = 0
+    public private(set) var lastASRHealthBudgetMs: Double = 0
+    public private(set) var asrWatchdogRecoveries = 0
+    private var lastWatchdogRecoveryAt: TimeInterval = 0
+    /// B2 容量准入：16GB 级机器上 1.7B 降为 0.6B 的显式说明（设置里的 asrTransformerModel 不改）。
+    public private(set) var asrCapacityAdmissionNote: String?
+    /// B2：运行中前瞻健康信号触发容量降级时的测试/探针注入动作。
+    public var asrCapacityDowngradeAction: ((ASRPlan, String) -> Void)?
+    public private(set) var asrCapacityDowngraded = false
+    private var asrOverloadEvents = 0
+    private var asrOverloadWindowStart: TimeInterval = 0
+    public static let capacityDowngradeEventThreshold = 2
+    public static let capacityDowngradeWindowSeconds: TimeInterval = 60
+    /// B2：看门狗首次 4s 告警；持续无输出达 12s 才执行有界恢复（自然句间停顿 4–8s 不误重启桥），
+    /// 恢复后仍无输出每 8s 重试一次。
+    public static let watchdogRecoveryStallSeconds: Double = 12.0
+    public static let watchdogRecoveryInterval: Double = 8.0
     /// P2-6：麦克风授权检查/请求可注入（单测用；生产走系统 API）。
     public var micAuthorizationStatusProvider: () -> AVAuthorizationStatus = { MicrophoneCapture.authorizationStatus() }
     public var micAccessRequester: () async -> Bool = { await MicrophoneCapture.requestAccess() }
@@ -179,6 +205,7 @@ public final class SessionController: ObservableObject {
         asrWatchdogStage = 0
         lastWatchdogBuffers = 0
         lastWatchdogBuffersAt = now
+        lastWatchdogRecoveryAt = 0
     }
 
     /// 收到任何原始 ASR partial/final（含 history-gate 拒收前）就刷新存活时间并结束告警态。
@@ -288,11 +315,62 @@ public final class SessionController: ObservableObject {
             }
             return
         }
-        guard asrWatchdogStage == 0 else { return }
-        asrWatchdogStage = 1
-        asrWatchdogAlerts += 1
-        asrWatchdogLastAction = "alert"
-        Log.write("watchdog: 识别无输出 4s → 仅监控告警（断句恢复由状态机 reconcile 负责，不重启桥/采集）")
+        if asrWatchdogStage == 0 {
+            asrWatchdogStage = 1
+            asrWatchdogAlerts += 1
+            asrWatchdogLastAction = "alert"
+            Log.write("watchdog: 识别无输出 4s → 监控告警（持续 ≥\(Int(Self.watchdogRecoveryStallSeconds))s 将执行有界恢复）")
+        }
+        // B2：有界恢复。同步 MLX decode 卡住时断句状态机没有机会运行，必须由资源监督层重启/切换；
+        // 但 4–8s 自然停顿不重启（避免误伤），持续无输出 ≥12s 才恢复；仍无输出则每 8s 重试一次。
+        guard now - lastASROutputUptime >= Self.watchdogRecoveryStallSeconds else { return }
+        if lastWatchdogRecoveryAt == 0 || now - lastWatchdogRecoveryAt >= Self.watchdogRecoveryInterval {
+            lastWatchdogRecoveryAt = now
+            Log.write("watchdog: 识别持续无输出 ≥\(Int(Self.watchdogRecoveryStallSeconds))s → 执行有界恢复")
+            performASRWatchdogRecovery(reason: "看门狗识别持续无输出 \(Int(Self.watchdogRecoveryStallSeconds))s")
+        }
+    }
+
+    /// B2 看门狗恢复动作（资源生命周期层，不碰断句状态机）：
+    /// - autoFallback 且当前是 Transformer：立即用前瞻过载迁移切到兜底识别（SenseVoice 等），不等结果返回；
+    /// - 固定 transformer / fallbackOnly：重启当前本地识别桥（先强制结束可能卡在 decode 的旧桥，再 prepare 新桥）。
+    public func performASRWatchdogRecovery(reason: String) {
+        guard isRunning, !isPaused else { return }
+        if settings.runMode == .autoFallback, asrActivePlan.isTransformer {
+            let tr = asrSwitch.notePredictiveOverload(reason: "\(reason)（看门狗）")
+            if case .toFallback(let why) = tr {
+                RuntimeClock.trace("fallback: " + why)
+                asrProbeAt = nil
+                asrWatchdogRecoveries += 1
+                asrWatchdogLastAction = "fallback"
+                Log.write("watchdog: 已触发有界恢复 → 识别切兜底（\(settings.asrFallbackModel.label)）")
+                applyASRPlan(reason: "看门狗恢复")
+            }
+            return
+        }
+        let isLocalPlan: Bool
+        if asrActivePlan.isTransformer {
+            isLocalPlan = true
+        } else if case .fallback(let m) = asrActivePlan, m != .system {
+            isLocalPlan = true
+        } else {
+            isLocalPlan = false
+        }
+        guard isLocalPlan else {
+            // 非本地识别桥（系统识别）没有子进程可重启，保留告警即可。
+            return
+        }
+        asrWatchdogRecoveries += 1
+        asrWatchdogLastAction = "restart"
+        if let action = bridgeAutoRestartAction {
+            action(nil, reason)
+            return
+        }
+        if let local = transcriber as? LocalASRBackend {
+            // 旧桥若卡在同步 decode，SIGTERM 可能无效：先强制终止（1s 后 SIGKILL），再 prepare 新桥。
+            local.forceTerminate()
+            restartRecognitionBridge(origin: nil, reason: reason)
+        }
     }
 
     /// 诊断/探针用：向当前所有本地识别桥发 resync 指令（不参与自动看门狗恢复）。
@@ -443,6 +521,10 @@ public final class SessionController: ObservableObject {
                                 onLatency: { [weak self] ms in
                                     guard origin == nil else { return }
                                     Task { @MainActor in self?.noteASRLatency(ms) }
+                                },
+                                onHealth: { [weak self] health in
+                                    guard origin == nil else { return }
+                                    Task { @MainActor in self?.noteASRHealth(health) }
                                 })
         try await b.prepare()
         return b
@@ -511,6 +593,85 @@ public final class SessionController: ObservableObject {
                 }
             }
         }
+    }
+
+    /// B2：桥端前瞻健康信号入口。
+    /// - decode_slow（连续 ≥2 次 decode 超块预算）：autoFallback 立即切兜底（不等结果返回后的 lag）；
+    ///   transformer 固定模式只记录告警（不偷换用户选择的模型），卡死时由看门狗重启本地桥恢复。
+    /// - queue_drop（≥0.5s 音频被丢）：作为过载证据同样触发 autoFallback 前瞻切换。
+    public func noteASRHealth(_ h: ASRHealthEvent) {
+        guard isRunning, !isPaused else { return }
+        asrHealthEventCount += 1
+        lastASRHealthAt = watchdogClock()
+        switch h.kind {
+        case .decodeSlow:
+            asrHealthSlowStreak = h.consecutive
+            lastASRHealthDecodeMs = h.decodeMs
+            lastASRHealthBudgetMs = h.budgetMs
+            guard h.consecutive >= 2 else { return }
+            let reason = String(format: "识别 decode %.0fms 超过块预算 %.0fms（连续 %d 次）",
+                                h.decodeMs, h.budgetMs, h.consecutive)
+            if settings.runMode == .autoFallback, asrActivePlan.isTransformer {
+                let tr = asrSwitch.notePredictiveOverload(reason: reason)
+                if case .toFallback(let why) = tr {
+                    RuntimeClock.trace("fallback: " + why)
+                    asrProbeAt = nil
+                    RuntimeClock.trace("asr: 前瞻健康信号触发自动兜底（无需等待结果返回）")
+                    applyASRPlan(reason: "前瞻健康信号")
+                }
+            } else if settings.runMode == .transformer {
+                RuntimeClock.trace("asr: 前瞻健康信号 \(reason)（transformer 固定模式不切换兜底；容量不足时在同一 Transformer 家族降为 0.6B）")
+                if case .transformer(let m) = asrActivePlan, m == .qwen3_1_7b {
+                    noteASROverloadEventAndMaybeDowngrade(reason: reason)
+                }
+            }
+        case .queueDrop:
+            guard h.droppedMs >= 500 else { return }
+            let reason = "识别队列丢块 \(h.droppedMs)ms（来源 \(h.source)）"
+            RuntimeClock.trace("asr: 前瞻健康信号 \(reason)")
+            if settings.runMode == .autoFallback, asrActivePlan.isTransformer {
+                let tr = asrSwitch.notePredictiveOverload(reason: reason)
+                if case .toFallback(let why) = tr {
+                    RuntimeClock.trace("fallback: " + why)
+                    asrProbeAt = nil
+                    applyASRPlan(reason: "前瞻健康信号")
+                }
+            } else if settings.runMode == .transformer,
+                      case .transformer(let m) = asrActivePlan, m == .qwen3_1_7b {
+                noteASROverloadEventAndMaybeDowngrade(reason: reason)
+            }
+        }
+    }
+
+    /// B2 连续过载判定：一次瞬时抖动（如系统截图/切应用）不降级；60s 内累计 2 次前瞻过载事件才确认
+    /// 1.7B 在当前设备/负载下无实时余量并降到 0.6B（仍是 Transformer 家族，不偷换机翻）。
+    private func noteASROverloadEventAndMaybeDowngrade(reason: String) {
+        let now = watchdogClock()
+        if asrOverloadEvents == 0 || now - asrOverloadWindowStart > Self.capacityDowngradeWindowSeconds {
+            asrOverloadWindowStart = now
+            asrOverloadEvents = 0
+        }
+        asrOverloadEvents += 1
+        RuntimeClock.trace("asr: 运行容量压力计数 \(asrOverloadEvents)/\(Self.capacityDowngradeEventThreshold)（\(reason)）")
+        guard asrOverloadEvents >= Self.capacityDowngradeEventThreshold else { return }
+        applyASRCapacityDowngrade(reason: reason)
+    }
+
+    /// B2：运行中确认 1.7B 在当前设备/并发负载下无实时余量 → 在同一 Transformer 家族降为 0.6B（显式日志+界面说明）。
+    /// 不是偷换到机翻兜底，也不改设置里的原选择；下次开始会话重新按容量准入判断。
+    private func applyASRCapacityDowngrade(reason: String) {
+        guard !asrCapacityDowngraded else { return }
+        asrCapacityDowngraded = true
+        let plan = ASRPlan.transformer(.qwen3_0_6b)
+        let note = "识别运行容量降级：\(reason) → 改用 Qwen3-ASR 0.6B 保证实时字幕（设置原选择不变）"
+        asrCapacityAdmissionNote = note
+        modelNote = note
+        RuntimeClock.trace("asr: \(note)")
+        if let action = asrCapacityDowngradeAction {
+            action(plan, reason)
+            return
+        }
+        switchASR(to: plan, reason: "前瞻容量降级")
     }
 
     /// 识别侧 Transformer 每出一条结果就喂一次实测滞后；
@@ -589,6 +750,12 @@ public final class SessionController: ObservableObject {
         // 两个采集源都关：开始置灰不可交互；即使被直接调用也直接返回，不设 errorText。
         guard settings.captureSystemOn || settings.captureMicOn else { return }
         preparing = true
+        asrCapacityDowngraded = false
+        asrOverloadEvents = 0
+        asrOverloadWindowStart = 0
+        if modelNote.hasPrefix("识别运行容量降级") {
+            modelNote = ""
+        }
         errorText = nil
         permissionHint = false
         awaitingAuthorization = false
@@ -864,6 +1031,8 @@ public final class SessionController: ObservableObject {
         }
         defer { awaitingAuthorization = false }
         clockStart.reset()
+        pausedAccumulated = 0
+        pausedAt = nil
         do {
             let started = try await capture.start(at: Date())
             guard started else {
@@ -920,6 +1089,7 @@ public final class SessionController: ObservableObject {
         stage.cueStartedAt = RuntimeClock.now()
         coordinator?.commitAllLanes(final: true, keepDisplay: true)
         capture.pause(at: Date())
+        if pausedAt == nil { pausedAt = RuntimeClock.now() }
         status = "已暂停"
         inputSilentWarning = nil
         inputLevel = 0
@@ -945,6 +1115,10 @@ public final class SessionController: ObservableObject {
                 }
                 let ok = try await capture.resume(at: Date(), startedAt: self.sessionStartedAt)
                 guard ok else { self.status = "已暂停"; return }
+                if let pausedAt = self.pausedAt {
+                    self.pausedAccumulated += max(0, RuntimeClock.now() - pausedAt)
+                    self.pausedAt = nil
+                }
                 self.isPaused = false
                 self.stage.displayState = .live
                 self.resetASRWatchdog()

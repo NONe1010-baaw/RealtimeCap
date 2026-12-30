@@ -223,6 +223,26 @@ def ends_sentence(s):
     return False
 
 
+def _revised_sentence_end(committed, full, pos_map, cursor):
+    """累计解码在原位置仅改写已定稿长句的末词，返回该句的归一化终点。
+
+    不在全文搜索相似句。必须有同一位置的连续完整词锚点和明确句界，
+    不能用短共同前缀跳过新话语，也不能跨句吃掉已在增长的下一槽。
+    """
+    if cursor >= len(pos_map) or not ends_sentence(committed):
+        return None
+    old = [normalize_text(w) for w in committed.split()]
+    if len(old) < 8 or len("".join(old[:-1])) < 24 or not all(old):
+        return None
+    spans = parse_sentence_spans(full[pos_map[cursor]:])
+    if not spans or not spans[0]["complete"]:
+        return None
+    new = [normalize_text(w) for w in spans[0]["text"].split()]
+    if old[:-1] != new[:-1] or not new[-1].isalpha() or not old[-1].isalpha():
+        return None
+    return cursor + len("".join(new))
+
+
 @dataclass
 class _Slot:
     seq: int
@@ -372,7 +392,7 @@ class SentenceCutter:
     def _extract_tail(self, full):
         """跳过已定稿句（不可变、不回扫），返回未定稿尾段原文。
 
-        HV-34 RC-5：只按已定稿句的精确归一化文本锚定；不再用模糊前缀相似度把修正内容推进到末尾。
+        先按已定稿句的精确归一化文本锚定。仅允许原位置上长句末词的局部改写。
         模糊改写（如早期误定稿 Let's. 后模型给出 Let the first day.）没有精确旧句可对齐时，
         整段作为新槽输出，绝不静默吞掉。
         """
@@ -387,11 +407,18 @@ class SentenceCutter:
                 pos_map.append(idx)
         norm = "".join(norm_chars)
         cursor = 0
+        aligned = True
         for sent in self.finalized:
             target = normalize_text(sent)
             if not target:
                 continue
+            if aligned and not norm.startswith(target, cursor):
+                revised_end = _revised_sentence_end(sent, full, pos_map, cursor)
+                if revised_end is not None:
+                    cursor = revised_end
+                    continue
             idx = norm.find(target, cursor)
+            aligned = aligned and idx == cursor
             if idx < 0:
                 continue
             cursor = idx + len(target)
@@ -483,6 +510,10 @@ class SentenceCutter:
             return False
         if not self._slot_voice_ok(slot, final=True):
             return False
+        # EOF 强制收尾：没有后续音频再做稳定确认，单次解码的有效文本也必须定稿，
+        # 否则短句/较慢模型（如 1.7B，1.86s 音频只够一次解码）会在停止时整句丢失。
+        if boundary == "eof":
+            return True
         if not slot.stable_ok or slot.stable_since_decode < 0:
             return False
         if slot.stable_confirm_count < 2:
@@ -598,6 +629,12 @@ class SentenceCutter:
         s = self.slots[0]
         if not self._slot_valid_text(s) or not self._slot_voice_ok(s, final=False):
             return None
+        # 单个带句号的英文猜测可能完全落在解码器的非稳定尾部。
+        # 仅暂缓预览，保留槽位、语音证据和后续正常定稿，不按单词黑名单丢句。
+        if not s.stable_ok and s.complete and len(s.text.split()) == 1:
+            token = normalize_text(s.text)
+            if token.isascii() and token.isalpha():
+                return None
         start = max(self.last_final_audio_ms, s.audio_start_ms)
         start = min(start, audio_ms) if audio_ms >= self.last_final_audio_ms else s.audio_start_ms
         end = max(start, audio_ms)

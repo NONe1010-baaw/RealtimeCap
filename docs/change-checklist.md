@@ -235,7 +235,7 @@ swift test                  # 48 个纯逻辑单测（约 6 秒）
 | ASR 断句/静音端点（`Resources/asr_sentence_cutter.py` / `asr_bridge.py`） | Python 40 项 + `eval/run.sh` 相关场景 | 所有 final 出口走 `_can_finalize`（stable_ok + 同文确认 ≥2 次 + 声学证据）；不稳定尾部标点不定稿；短答 `Okay.` 两次确认可 final |
 | 复核调度（`ProcessReviewer` / `ProcessGateAdapter`） | `ProcessReviewSchedulingTests` + `verify-review` | 默认不无条件抽样；仅风险触发且受预算限制；过期/翻页请求不得采纳 |
 | 延迟时基（`LatencyClock` / `UtteranceMeta` / `PipelineCoordinator`） | `LatencyClockTests` + `verify-latency` | ASR 全局音频时基换算；>10s 写 `latency-anomaly` |
-| 模型路由/扫描预设（`RoutingConfig` / `ModelPackCatalog` / `SettingsStore`） | `ModelPolicyAndPackTests` + `verify-models`/`verify-settings` | 标准包默认 0.8B 官方；高精度包默认 4B 官方；无审查版独立卡片/手动选择不被覆盖 |
+| 模型路由/扫描预设（`RoutingConfig` / `ModelPackCatalog` / `SettingsStore`） | `ModelPolicyAndPackTests` + `verify-models`/`verify-settings` | 标准包默认 0.8B 官方；高精度包默认 4B 官方；自由版独立卡片/手动选择不被覆盖 |
 | 提示词或调用参数（`Resources/prompts/`） | `PromptLibraryTests` + L3 `eval/run.sh` | `PromptLibrary.version` 与 `params-<v>.json`、模板 `<v>` 一致；换版本需跑 L3 并存档对比 |
 | 模型包/发布锁（`RTModels`、`releases/models.lock.json`） | `scripts/verify-model-lock.py`（发布时 `--no-local` 外加本机实算） | 5 个包 / 13 条模型记录；sha256、manifestChecksum、bundleSizeBytes 与已安装模型一致 |
 | 发布构建 | `./build.sh` → `./package.sh` | DMG 不含模型/大体积载荷/非系统库；`releases/README.md` 登记 SHA-256；`Resources/prompts` 已拷入 App `Contents/Resources/prompts` |

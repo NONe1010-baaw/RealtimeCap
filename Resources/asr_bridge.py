@@ -43,10 +43,15 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from asr_sentence_cutter import SentenceCutter, SentenceEvent, ends_sentence  # 断句模块（句子槽状态机，见其头部注释）
-from asr_audio_timeline import (AudioInputQueue, FrameDecoder, KIND_AUDIO, KIND_GAP)  # 采集时钟/分帧/丢块队列
+from asr_audio_timeline import (AudioInputQueue, DecodeBudgetTracker, FrameDecoder, FramedAudioAssembler,
+                                KIND_AUDIO, KIND_GAP)  # 采集时钟/分帧/丢块队列/解码预算
 
 BLOCK = 3200  # 0.2 s @ 16 kHz
 BLOCK_SEC = BLOCK / 16000.0
+# B2 实时容量契约：Qwen3 流式窗口重解码成本随窗口线性增长（旧 30s 在持续对白下会让
+# 单次 decode/静音端点 finish 阻塞数秒，直接打满输入队列）。限制到 12s 上限，单句字幕语义足够，
+# 同时把最长解码时间限定在实时预算内（配合 --chunk-sec 与容量准入）。
+STREAM_MAX_CONTEXT_SEC = 12.0
 # P1-5：主循环每次只喂 0.2s（1 块），不再攒 4 块（0.8s）再解码——旧逻辑给长句平白加了
 # 0.8s 固定分块滞后，也让 1.7B/0.6B 流式分块解码的起点整体后移。读取仍由独立线程持续吞吐。
 STREAM_FEED_BLOCKS = 1
@@ -245,7 +250,7 @@ class Qwen3Backend:
         self.state = init_streaming(
             model=self.model_dir,
             chunk_size_sec=self.chunk_sec,
-            max_context_sec=30.0,
+            max_context_sec=STREAM_MAX_CONTEXT_SEC,
             language=self.lang,
             context=self.context,
         )
@@ -279,7 +284,7 @@ class Qwen3Backend:
         self.state = init_streaming(
             model=self.model_dir,
             chunk_size_sec=self.chunk_sec,
-            max_context_sec=30.0,
+            max_context_sec=STREAM_MAX_CONTEXT_SEC,
             language=self.lang,
             context=self.context,
         )
@@ -816,6 +821,14 @@ def main():
                 emit({"type": "log", "message": "cutter: audio_gap 定稿异常：%s" % e})
         _reset_stream_context(base_samples=int(next_start_sample))
         emit({
+            "type": "health",
+            "kind": "queue_drop",
+            "source": source,
+            "dropped_ms": int(gap_ms),
+            "stream_epoch": int(old_epoch),
+            "new_stream_epoch": int(stream_epoch),
+        })
+        emit({
             "type": "gap",
             "source": source,
             "stream_epoch": int(old_epoch),
@@ -834,6 +847,7 @@ def main():
     wd = (CutterWatchdog(cutter,
                          log=lambda m: emit({"type": "log", "message": "cutter: " + m}))
           if cutter is not None else None)
+    decode_budget = DecodeBudgetTracker(float(args.chunk_sec))
 
     def process_qwen_block(b, audio_ms=None, block_start_ms=None, voiced_ms=None, speech_probability=None,
                            confirming=False):
@@ -865,6 +879,13 @@ def main():
         replay_candidate = is_replay_candidate_full(
             stream_epoch, prev_epoch_full, raw_text, now_ms)
         dt = (time.monotonic() - d0) * 1000.0
+        # B2 前瞻健康信号：decode 耗时超过块预算（连续 2 次）就在结果返回前告知 App，
+        # 自动兜底不再等 ASR lag 累积到 1800ms 或 120s 长解码卡死之后才反应。
+        health = decode_budget.observe(dt, time.monotonic(), int(stream_epoch))
+        if health is not None:
+            emit(health)
+            emit({"type": "log", "message": "health: decode %.0fms 超过块预算 %.0fms（连续 %d 次），已发前瞻过载信号" % (
+                dt, decode_budget.budget_ms, decode_budget.consecutive_slow)})
         vms = epoch_voiced_ms if voiced_ms is None else int(voiced_ms)
         if confirming:
             sprob = None
@@ -997,6 +1018,16 @@ def main():
     max_queue_blocks = max(1, int(round(max(0.4, float(args.max_audio_queue_sec)) / BLOCK_SEC)))
     audio_in = AudioInputQueue(max_blocks=max_queue_blocks, batch_input=args.batch_input)
     frame_decoder = FrameDecoder(framed=bool(args.framed_stdin))
+    # 根因修复：Swift 的 framed stdin 是每音频回调 ~20ms 的小帧，必须先拼成 0.2s 块，
+    # 否则队列容量/静音时钟会被按块数/20ms 放大 10 倍（真机表现为持续 queue_drop + 上下文重置）。
+    frame_assembler = FramedAudioAssembler(BLOCK) if args.framed_stdin else None
+
+    def _enqueue_assembled(packets):
+        for pkt in packets:
+            if pkt.kind == "gap":
+                audio_in.submit_framed(KIND_GAP, 0, pkt.start_sample, pkt.n_samples, b"")
+            else:
+                audio_in.submit_framed(KIND_AUDIO, 0, pkt.start_sample, pkt.n_samples, pkt.data)
 
     def _stdin_reader():
         pending = b""
@@ -1018,7 +1049,9 @@ def main():
                     pending = bytes(frame_decoder._buf)  # 保留半帧
                     frame_decoder._buf.clear()
                     for kind, _seq, start, n, payload in frames:
-                        if kind == KIND_GAP:
+                        if frame_assembler is not None:
+                            _enqueue_assembled(frame_assembler.feed(kind, _seq, start, n, payload))
+                        elif kind == KIND_GAP:
                             audio_in.submit_framed(KIND_GAP, _seq, start, n, b"")
                         else:
                             audio_in.submit_framed(KIND_AUDIO, _seq, start, n, payload)
@@ -1028,6 +1061,8 @@ def main():
                         audio_in.submit_raw(pending[:need])
                         pending = pending[need:]
         finally:
+            if frame_assembler is not None:
+                _enqueue_assembled(frame_assembler.finish())
             audio_in.finish()
 
     threading.Thread(target=_stdin_reader, daemon=True, name="asr-stdin-reader").start()
@@ -1061,12 +1096,17 @@ def main():
             continue
         # 队列丢块区间：处理下一块前先结算 gap + 重置上下文，绝不让缺口两侧拼成一句。
         dropped = audio_in.take_gaps_before(packet.start_sample)
-        if last_processed_end_sample is not None and packet.start_sample > last_processed_end_sample:
+        discontinuity = (last_processed_end_sample is not None
+                         and packet.start_sample > last_processed_end_sample)
+        if dropped or discontinuity:
+            # 缺口合并为一次重置：首尾按绝对样本号，_handle_audio_gap 统计总跳过时长。
             gap_start = dropped[0][0] if dropped else last_processed_end_sample
-            _handle_audio_gap(gap_start, packet.start_sample, packet.start_sample,
+            if discontinuity:
+                gap_end = packet.start_sample
+            else:
+                gap_end = dropped[-1][1]
+            _handle_audio_gap(gap_start, gap_end, packet.start_sample,
                               "queue_drop" if dropped else "capture_discontinuity")
-        elif dropped:
-            _handle_audio_gap(dropped[0][0], dropped[0][1], packet.start_sample, "queue_drop")
         if packet.kind == "audio" and packet.start_sample >= 0:
             total = packet.end_sample
             # 绝对采集样本号 → 本 epoch 本地毫秒；reset 后自动从 0 开始，不再累计漂移。

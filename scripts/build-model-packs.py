@@ -11,8 +11,8 @@
 兼容旧仓库 models/ 目录（两者都没找到才报错）。
 
 包格式：zip（顶层 pack/）包含 manifest.json、checksums.sha256、models/asr/...、models/mt/...
-标准包/高精度包使用官方模型；标准包无审查版/高精度包无审查版仅含翻译/复核模型（识别仍为官方）。
-默认只构建两个无审查版下载源，标准包/高精度包需用 --only 显式指定。校验阶段严格按 ModelPackInstaller 的规则（manifest、文件哈希/大小、路径）。
+标准包/高精度包使用官方模型；标准包自由版/高精度包自由版仅含翻译/复核模型（识别仍为官方）。
+默认只构建两个自由版下载源，标准包/高精度包需用 --only 显式指定。校验阶段严格按 ModelPackInstaller 的规则（manifest、文件哈希/大小、路径）。
 """
 from __future__ import annotations
 
@@ -145,8 +145,8 @@ PACKS = {
     "standard-uncensored": {
         "packID": "realtimecap-standard-uncensored",
         "version": "1.0.0",
-        "displayName": "标准包无审查版",
-        "summary": "Qwen3.5 0.8B 无审查（翻译/复核）· 需配合标准包或高精度包提供识别模型",
+        "displayName": "标准包自由版",
+        "summary": "Qwen3.5 0.8B 自由版（翻译/复核）· 需配合标准包或高精度包提供识别模型",
         "minMemoryGB": 8,
         "supportedLanguages": ["zh", "en", "ja", "ko", "multi"],
         "tags": ["uncensored", "review"],
@@ -160,7 +160,7 @@ PACKS = {
                     "id": "mt-qwen3.5-0.8b-uncensored",
                     "role": "translation",
                     "modelID": "qwen3.5-0.8b-uncensored",
-                    "name": "Qwen3.5 0.8B 无审查",
+                    "name": "Qwen3.5 0.8B 自由版",
                     "variant": "uncensored",
                     "required": True,
                     "supportedLanguages": ["zh", "en", "ja", "ko", "multi"],
@@ -175,8 +175,8 @@ PACKS = {
     "high-precision-uncensored": {
         "packID": "realtimecap-high-precision-uncensored",
         "version": "1.0.0",
-        "displayName": "高精度包无审查版",
-        "summary": "Qwen3.5 4B 无审查（翻译/复核）· 需配合标准包或高精度包提供识别模型",
+        "displayName": "高精度包自由版",
+        "summary": "Qwen3.5 4B 自由版（翻译/复核）· 需配合标准包或高精度包提供识别模型",
         "minMemoryGB": 16,
         "supportedLanguages": ["zh", "en", "ja", "ko", "multi"],
         "tags": ["uncensored", "review"],
@@ -190,7 +190,7 @@ PACKS = {
                     "id": "mt-qwen3.5-4b-uncensored",
                     "role": "translation",
                     "modelID": "qwen3.5-4b",
-                    "name": "Qwen3.5 4B 无审查",
+                    "name": "Qwen3.5 4B 自由版",
                     "variant": "uncensored",
                     "required": True,
                     "supportedLanguages": ["zh", "en", "ja", "ko", "multi"],

@@ -114,8 +114,8 @@ public enum LLMService: String {
     case llamaServer8091 = "llama-8091"
 }
 
-/// 官方版 / 无审查版 / 翻译专用微调版：模型包与阶段选择器共用同一套标签，
-/// 不把「无审查」当作唯一推荐，官方版始终是默认主干。
+/// 官方版 / 自由版 / 翻译专用微调版：模型包与阶段选择器共用同一套标签，
+/// 不把「自由版」当作唯一推荐，官方版始终是默认主干。
 public enum ModelVariant: String, Codable, CaseIterable, Sendable {
     case official
     case uncensored
@@ -124,14 +124,14 @@ public enum ModelVariant: String, Codable, CaseIterable, Sendable {
     public var label: String {
         switch self {
         case .official: return "官方"
-        case .uncensored: return "无审查"
+        case .uncensored: return "自由版"
         case .translationTuned: return "翻译微调"
         }
     }
 }
 
 public enum TranslateTransformerModel: String, CaseIterable, Identifiable {
-    // 顺序即设置页展示顺序：官方版在前，无审查版在后（模型策略 2026-12-29）。
+    // 顺序即设置页展示顺序：官方版在前，自由版在后（模型策略 2026-12-29）。
     case qwen3_0_8b = "qwen3.5-0.8b"
     case qwen3_4b_official = "qwen3.5-4b-official"
     case qwen3_4b = "qwen3.5-4b"
@@ -142,9 +142,9 @@ public enum TranslateTransformerModel: String, CaseIterable, Identifiable {
     public var label: String {
         switch self {
         case .qwen3_0_8b: return "Qwen3.5 0.8B（官方）"
-        case .qwen3_4b: return "Qwen3.5 4B（无审查）"
+        case .qwen3_4b: return "Qwen3.5 4B（自由版）"
         case .qwen3_4b_official: return "Qwen3.5 4B（官方）"
-        case .qwen3_0_8b_uncensored: return "Qwen3.5 0.8B（无审查）"
+        case .qwen3_0_8b_uncensored: return "Qwen3.5 0.8B（自由版）"
         }
     }
 
@@ -152,9 +152,9 @@ public enum TranslateTransformerModel: String, CaseIterable, Identifiable {
     public var shortLabel: String {
         switch self {
         case .qwen3_0_8b: return "Qwen3.5 0.8B"
-        case .qwen3_4b: return "Qwen3.5 4B 无审查"
+        case .qwen3_4b: return "Qwen3.5 4B 自由版"
         case .qwen3_4b_official: return "Qwen3.5 4B 官方"
-        case .qwen3_0_8b_uncensored: return "Qwen3.5 0.8B 无审查"
+        case .qwen3_0_8b_uncensored: return "Qwen3.5 0.8B 自由版"
         }
     }
 
@@ -231,7 +231,7 @@ public enum ProcessReviewModelChoice: String, CaseIterable, Identifiable, Sendab
 
 // MARK: - 复核模型独立选择（模型策略 2026-12-29）
 //
-// 复核阶段与翻译阶段是两个独立选择项：默认官方模型，可选无审查版，互不绑定。
+// 复核阶段与翻译阶段是两个独立选择项：默认官方模型，可选自由版，互不绑定。
 // 选中模型缺失或加载失败时明确报错提示，不静默换成另一个模型。
 public enum ReviewModelPreference: String, CaseIterable, Identifiable, Sendable {
     // 顺序即验证页选择顺序；默认官方 Qwen3.5 4B（模型策略 2026-12-29）。
@@ -250,8 +250,8 @@ public enum ReviewModelPreference: String, CaseIterable, Identifiable, Sendable 
         switch self {
         case .official4b: return "Qwen3.5 4B（官方，默认）"
         case .official08b: return "Qwen3.5 0.8B（官方）"
-        case .uncensored4b: return "Qwen3.5 4B（无审查）"
-        case .uncensored08b: return "Qwen3.5 0.8B（无审查）"
+        case .uncensored4b: return "Qwen3.5 4B（自由版）"
+        case .uncensored08b: return "Qwen3.5 0.8B（自由版）"
         case .sameAsTranslation: return "与当前翻译模型相同"
         }
     }
@@ -260,8 +260,8 @@ public enum ReviewModelPreference: String, CaseIterable, Identifiable, Sendable 
         switch self {
         case .official4b: return "Qwen3.5 4B 官方"
         case .official08b: return "Qwen3.5 0.8B 官方"
-        case .uncensored4b: return "Qwen3.5 4B 无审查"
-        case .uncensored08b: return "Qwen3.5 0.8B 无审查"
+        case .uncensored4b: return "Qwen3.5 4B 自由版"
+        case .uncensored08b: return "Qwen3.5 0.8B 自由版"
         case .sameAsTranslation: return "同翻译模型"
         }
     }
@@ -301,7 +301,7 @@ public enum ReviewModelPreference: String, CaseIterable, Identifiable, Sendable 
 // MARK: - 场景预设（P1-1：看剧轻量 / 看剧高保真）
 
 /// 场景预设的模型默认：标准包仍是 0.8B；高精度包（M2/16GB 看剧·高保真）默认翻译切到 4B 官方。
-/// 低配/省电/旧机仍可手选 0.8B；无审查包是独立手动选项，不改变官方默认。
+/// 低配/省电/旧机仍可手选 0.8B；自由版包是独立手动选项，不改变官方默认。
 public enum ModelScenePreset: String, CaseIterable, Identifiable, Sendable {
     case lightweight = "lightweight"
     case highFidelity = "high-fidelity"
@@ -327,7 +327,7 @@ public enum ModelScenePreset: String, CaseIterable, Identifiable, Sendable {
         case .lightweight:
             return "轻量 0.8B：更省内存、延迟最低，适合低配/省电/旧机。"
         case .highFidelity:
-            return "高保真 4B 官方：M2/16GB 看剧默认；实测短句 P90 约 424ms（0.8B 约 128ms），错译明显更少。"
+            return "高保真 4B 官方：错译明显更少；是否标「推荐」以本机实测 P90 ≤300ms 为准（仅作手选高质量档，不自动替你改）。"
         }
     }
 
@@ -361,7 +361,7 @@ public enum ModelScenePreset: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// 内置模型包对应的默认场景：标准包→轻量 0.8B；高精度包→高保真 4B 官方。
-    /// 无审查包是独立手动选项，不返回预设（避免把官方默认覆盖成无审查）。
+    /// 自由版包是独立手动选项，不返回预设（避免把官方默认覆盖成自由版）。
     public static func packDefault(packID: String) -> ModelScenePreset? {
         switch packID {
         case "realtimecap-standard": return .lightweight
@@ -601,6 +601,17 @@ public final class AutoFallbackSwitch {
         okCount = 0
         lastFallbackAt = now
         return true
+    }
+
+    /// B2 前瞻过载信号：桥端在结果返回前就报告“连续 decode 超过块预算”或队列丢弃。
+    /// 这不依赖结果后的 lag（一次 120s 长 decode 期间没有结果可喂），直接把 transformer/probing 落到兜底。
+    public func notePredictiveOverload(reason: String, now: Date = Date()) -> Transition {
+        guard phase != .fallback else { return .none }
+        phase = .fallback
+        failCount = 0
+        okCount = 0
+        lastFallbackAt = now
+        return .toFallback("\(side) 前瞻健康信号：\(reason) → 切到兜底")
     }
 
     /// 手动切回 Transformer（useFallback(false) / 重新开始）。

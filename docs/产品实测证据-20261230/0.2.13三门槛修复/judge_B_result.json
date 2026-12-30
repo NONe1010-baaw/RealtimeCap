@@ -1,0 +1,105 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1",
+        "图2",
+        "图3",
+        "图4"
+      ],
+      "index": 0,
+      "name": "图1显示「系统语音资产（Apple 管理）」区域，列有 asr.en_US（语音识别 · 405 MB）、asr.zh_CN（语音识别 · 360 MB）等资产，说明合计 1.6 GB、已装识别语言 11 个，每一项右侧有「删除」按钮，并说明直接删除会请求管理员授权、也可打开系统设置",
+      "reason": "图1显示资产列表及删除按钮，图2显示确认弹窗，图3显示删除成功提示，图4显示系统设置页面",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 1,
+      "name": "图2弹出「删除系统语音资产？」确认框，说明「asr.en_US」约 405 MB、该目录由 macOS 管理、直接删除会弹出管理员授权，并提供「删除「asr.en_US」（需要管理员授权）」「打开系统设置清理」「取消」三个按钮",
+      "reason": "图2确认框显示删除asr.en_US需管理员授权，含三个按钮，符合预期",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图3"
+      ],
+      "index": 2,
+      "name": "图3显示绿色成功提示「已删除 1 项系统语音资产，释放约 2 MB。」，合计变为 0 MB 且显示「未检测到系统语音资产。」",
+      "reason": "图3显示绿色成功提示及0MB占用，符合删除后状态",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图4"
+      ],
+      "index": 3,
+      "name": "图4显示系统设置已打开且内容为「语言与地区」页面",
+      "reason": "图4显示系统设置页面为「语言与地区」，符合期望",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-30T11:04:36Z",
+  "durationSec": 98.771146625,
+  "evidence": [
+    {
+      "detail": "1400x321",
+      "id": "fa512560b13b0db43eabbcf39f60fbf3",
+      "kind": "image",
+      "label": "图1（03_系统语音资产列表.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/03_系统语音资产列表.png",
+      "timeSec": null
+    },
+    {
+      "detail": "810x650",
+      "id": "66ca4da78abd6044dcfef615fd3722e8",
+      "kind": "image",
+      "label": "图2（04_删除确认框.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/04_删除确认框.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x406",
+      "id": "9df831cf698e68d8ec0deefb0a7b0f32",
+      "kind": "image",
+      "label": "图3（05_删除成功.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/05_删除成功.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x910",
+      "id": "d722bc3f382442636e4e5bcb60ea0a09",
+      "kind": "image",
+      "label": "图4（07_打开系统设置原图.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/07_打开系统设置原图.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（4/4 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/4eaac911b1e352209a4b0070ed88e95a/report.md",
+  "runId": "4eaac911b1e352209a4b0070ed88e95a",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 4,
+    "total": 4,
+    "uncertain": 0
+  },
+  "title": "0.2.13 系统语音资产可查看、可确认删除、可打开系统设置",
+  "verdict": "pass"
+}

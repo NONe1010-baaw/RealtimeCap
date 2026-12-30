@@ -19,7 +19,7 @@ public enum ModelPackTag: String, Codable, CaseIterable, Hashable, Sendable {
         switch self {
         case .standard: return "标准"
         case .translationTuned: return "翻译微调"
-        case .uncensored: return "无审查"
+        case .uncensored: return "自由版"
         case .fast: return "轻量"
         case .highPrecision: return "高精度"
         case .review: return "可复核"
@@ -138,7 +138,7 @@ public struct ModelPackManifest: Codable, Equatable, Sendable {
                 throw ModelPackError.invalidManifest("组件 id 为空或重复：\(c.id)")
             }
             guard !c.modelID.isEmpty else { throw ModelPackError.invalidManifest("组件缺少 modelID：\(c.id)") }
-            // 模型策略硬约束：ASR、运行时、VAD、系统组件只允许官方原版；无审查只用于翻译/复核。
+            // 模型策略硬约束：ASR、运行时、VAD、系统组件只允许官方原版；自由版只用于翻译/复核。
             if c.variant != .official {
                 switch c.role {
                 case .asrTransformer, .asrFallback:
@@ -172,8 +172,8 @@ public struct ModelPackManifest: Codable, Equatable, Sendable {
         guard checksum == Self.canonicalChecksum(files: files) else {
             throw ModelPackError.checksumMismatch("manifest checksum 与文件列表不一致")
         }
-        // 注意：包级 variant=.uncensored 表示“含无审查翻译/复核组件”，可同时携带官方 ASR/运行时组件；
-        // 具体阶段是否官方以组件自身的 variant 为准（绝不把官方 ASR 误标成无审查）。
+        // 注意：包级 variant=.uncensored 表示“含自由版翻译/复核组件”，可同时携带官方 ASR/运行时组件；
+        // 具体阶段是否官方以组件自身的 variant 为准（绝不把官方 ASR 误标成自由版）。
     }
 
     /// checksum 定义：按 path 排序后的 "path\0sha256\n" 的 SHA-256。
@@ -223,6 +223,12 @@ public struct InstalledModelPack: Identifiable, Equatable, Sendable {
     public var isActive: Bool
     public var isLegacy: Bool
     public var isBuiltIn: Bool
+    /// 展示用名称/摘要/组件名：旧安装 manifest 中的旧称统一显示为「自由版」。
+    public var displayTitle: String { manifest.displayName.freeEditionWording }
+    public var displaySummary: String { manifest.summary.freeEditionWording }
+    public var displayComponentSummary: String {
+        manifest.components.map { $0.name.freeEditionWording }.joined(separator: " + ")
+    }
 
     public init(manifest: ModelPackManifest, rootURL: URL, installedAt: String,
                 source: String, isActive: Bool = true, isLegacy: Bool = false, isBuiltIn: Bool = false) {

@@ -1,0 +1,133 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图5",
+        "图6"
+      ],
+      "index": 0,
+      "name": "App 暂停中断场景：暂停后历史记录停在 #19「It's over.」，暂停期间没有反复刷同一句或新增重复历史；恢复后下一句 #20 只出现一次",
+      "reason": "日志显示暂停期间无重复刷句，恢复后新增唯一历史条目，测试全部通过",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图5",
+        "图6"
+      ],
+      "index": 1,
+      "name": "视频播放暂停中断场景：LIBVIO 暂停 12 秒前后 history-mark 计数保持 43 不变，日志出现 silence 连续静音重置 Qwen3 流式上下文，主窗口显示「未检测到声音」且历史末句不重复",
+      "reason": "日志显示LIBVIO暂停12秒history-mark保持43，恢复后新增唯一句，无重复",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图5",
+        "图6"
+      ],
+      "index": 2,
+      "name": "恢复播放后：watchdog 检测到输入恢复并清除未检测到声音提示；新句 history-mark #44 仅写入 1 条，译文为「他说他真想念你们。」且 Transformer 复核通过 #69",
+      "reason": "日志显示恢复后新增 history-mark #44 仅1条，译文正确，Transformer复核通过，测试全部通过",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图5",
+        "图6"
+      ],
+      "index": 3,
+      "name": "日志整体无同一句重复刷屏：暂停区间无新增 sentence-final/history-mark，恢复后新增 #44 仅一条，没有 #43 重复",
+      "reason": "日志显示恢复后仅新增#44，无#43重复，测试通过",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图6"
+      ],
+      "index": 4,
+      "name": "音频中断重复 final 护栏的 7 项 Swift 回归测试全部 PASS，Executed 7 tests, with 0 failures",
+      "reason": "7项回归测试全部通过，日志显示无重复final与历史条目，符合预期",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-30T11:28:18Z",
+  "durationSec": 680.804949583,
+  "evidence": [
+    {
+      "detail": "1400x910",
+      "id": "cd48d640fb7c4099bf2789b0749fdac7",
+      "kind": "image",
+      "label": "图1（03_app_paused.png）",
+      "path": "/tmp/rtcap-interrupt-0214/shots/03_app_paused.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x910",
+      "id": "aef3cfa1ac0feba142d592254680b98d",
+      "kind": "image",
+      "label": "图2（04_after_app_resume.png）",
+      "path": "/tmp/rtcap-interrupt-0214/shots/04_after_app_resume.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x987",
+      "id": "7a3b3ea35554465dea914f445b5aa799",
+      "kind": "image",
+      "label": "图3（05_main_paused_player.png）",
+      "path": "/tmp/rtcap-interrupt-0214/shots/05_main_paused_player.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x987",
+      "id": "49bb53703bfe5ed913efdac4612cbc64",
+      "kind": "image",
+      "label": "图4（06_main_after_resume_e03_end.png）",
+      "path": "/tmp/rtcap-interrupt-0214/shots/06_main_after_resume_e03_end.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x1078",
+      "id": "de22096f35730be0a13da4ad172e6895",
+      "kind": "image",
+      "label": "图5（evidence_log_timeline.png）",
+      "path": "/tmp/rtcap-interrupt-0214/shots/evidence_log_timeline.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x778",
+      "id": "7551a990f6700ebb71d02f655755e924",
+      "kind": "image",
+      "label": "图6（evidence_unit_tests.png）",
+      "path": "/tmp/rtcap-interrupt-0214/shots/evidence_unit_tests.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（5/5 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/f2f46a93184c650137e75c0ed1bbf333/report.md",
+  "runId": "f2f46a93184c650137e75c0ed1bbf333",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 5,
+    "total": 5,
+    "uncertain": 0
+  },
+  "title": "RealtimeCap 0.2.14 音频中断重复 final 修复验证",
+  "verdict": "pass"
+}

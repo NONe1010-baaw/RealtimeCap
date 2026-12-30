@@ -67,7 +67,7 @@ final class ModelPolicyAndPackTests: XCTestCase {
         let m = ModelPackManifest(packID: "bad-asr", version: "1.0.0", displayName: "bad",
                                   components: [c], files: [], minMemoryGB: 4)
         XCTAssertThrowsError(try m.validate()) { err in
-            XCTAssertTrue("\(err)".contains("ASR") || "\(err)".contains("无审查"))
+            XCTAssertTrue("\(err)".contains("ASR") || "\(err)".contains("自由版"))
         }
         let fb = ModelPackComponent(id: "fb", role: .asrFallback, modelID: ASRFallbackModel.senseVoice.rawValue,
                                     name: "bad-fallback", variant: .uncensored, sizeBytes: 1)
@@ -110,7 +110,7 @@ final class ModelPolicyAndPackTests: XCTestCase {
         XCTAssertEqual(ReviewModelPreference.uncensored4b.fixedModel, .qwen3_4b)
         XCTAssertEqual(ReviewModelPreference.uncensored08b.fixedModel, .qwen3_0_8b_uncensored)
         XCTAssertNil(ReviewModelPreference.sameAsTranslation.fixedModel)
-        // 旧 rawValue 保持兼容：qwen3.5-4b 仍是无审查 4B
+        // 旧 rawValue 保持兼容：qwen3.5-4b 仍是自由版 4B
         XCTAssertEqual(TranslateTransformerModel(rawValue: "qwen3.5-4b"), .qwen3_4b)
         XCTAssertEqual(TranslateTransformerModel(rawValue: "qwen3.5-4b-official"), .qwen3_4b_official)
         XCTAssertEqual(TranslateTransformerModel(rawValue: "qwen3.5-0.8b-uncensored"), .qwen3_0_8b_uncensored)
@@ -152,7 +152,7 @@ final class ModelPolicyAndPackTests: XCTestCase {
                 XCTAssertTrue("\(error)".contains("所选复核模型未安装"), "错误应明确提示缺失：\(error)")
             }
         } else {
-            // 本机意外装了 0.8B 无审查：改用未安装的官方 4B 验证同一路径
+            // 本机意外装了 0.8B 自由版：改用未安装的官方 4B 验证同一路径
             let t2 = LocalLLMTranslator(model: .qwen3_0_8b)
             t2.reviewPreferenceProvider = { .official4b }
             if !t2.preferredReviewTarget().isInstalled {
@@ -181,7 +181,7 @@ final class ModelPolicyAndPackTests: XCTestCase {
         XCTAssertFalse(r2.contains { $0.kind == .mtTransformer(.qwen3_4b_official) })
     }
 
-    // P1-1：场景预设默认（高精度包 4B 官方 / 标准包 0.8B；无审查包不覆盖官方默认）
+    // P1-1：场景预设默认（高精度包 4B 官方 / 标准包 0.8B；自由版包不覆盖官方默认）
     func testScenePresetDefaults() {
         XCTAssertEqual(ModelScenePreset.highFidelity.mtTransformer, .qwen3_4b_official)
         XCTAssertEqual(ModelScenePreset.highFidelity.asrTransformer, .qwen3_1_7b)
@@ -254,7 +254,7 @@ final class ModelPolicyAndPackTests: XCTestCase {
         try FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
         try Data("weights".utf8).write(to: bad.appendingPathComponent("config.json"))
         XCTAssertThrowsError(try makeStagedFromSource(bad)) { err in
-            XCTAssertTrue("\(err)".contains("ASR") || "\(err)".contains("官方") || "\(err)".contains("无审查"))
+            XCTAssertTrue("\(err)".contains("ASR") || "\(err)".contains("官方") || "\(err)".contains("自由版"))
         }
     }
 
@@ -386,8 +386,8 @@ final class ModelPolicyAndPackTests: XCTestCase {
         XCTAssertEqual(standard.manifest.displayName, "标准包")
         XCTAssertEqual(high.manifest.variant, .official)
         XCTAssertEqual(high.manifest.displayName, "高精度包")
-        XCTAssertEqual(standardUncensored.manifest.displayName, "标准包无审查版")
-        XCTAssertEqual(highPrecisionUncensored.manifest.displayName, "高精度包无审查版")
+        XCTAssertEqual(standardUncensored.manifest.displayName, "标准包自由版")
+        XCTAssertEqual(highPrecisionUncensored.manifest.displayName, "高精度包自由版")
         for p in [standardUncensored, highPrecisionUncensored] {
             XCTAssertEqual(p.kind, .uncensored)
             XCTAssertEqual(p.manifest.variant, .uncensored)
@@ -712,7 +712,7 @@ final class ModelPolicyAndPackTests: XCTestCase {
         let a = LocalModelFile(kind: .mtTransformer(.qwen3_4b_official), name: "4B 官方", role: "翻译", path: "", exists: false, bytes: 0)
         let b = LocalModelFile(kind: .mtTransformer(.qwen3_4b_official), name: "4B 官方", role: "翻译", path: "/x/y.gguf", exists: true, bytes: 1)
         XCTAssertEqual(a.id, b.id)
-        let c = LocalModelFile(kind: .mtTransformer(.qwen3_0_8b_uncensored), name: "0.8B 无审查", role: "翻译", path: "", exists: false, bytes: 0)
+        let c = LocalModelFile(kind: .mtTransformer(.qwen3_0_8b_uncensored), name: "0.8B 自由版", role: "翻译", path: "", exists: false, bytes: 0)
         XCTAssertNotEqual(a.id, c.id)
     }
 

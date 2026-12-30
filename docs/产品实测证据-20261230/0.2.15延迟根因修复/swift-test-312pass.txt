@@ -1,0 +1,752 @@
+Building for debugging...
+[Computing dependencies]
+[1 / 1]
+Build complete! (0.52秒)
+Test Suite 'All tests' started at 2026-12-30 21:06:05.220.
+Test Suite 'RealtimeCapTests.xctest' started at 2026-12-30 21:06:05.221.
+Test Suite 'ASRHealthContractTests' started at 2026-12-30 21:06:05.221.
+Test Case '-[RealtimeCapTests.ASRHealthContractTests testASRStreamingPolicyDeclaresRealtimeDecodeBudget]' started.
+Test Case '-[RealtimeCapTests.ASRHealthContractTests testASRStreamingPolicyDeclaresRealtimeDecodeBudget]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ASRHealthContractTests testHealthDecodeSlowEventIsParsedAndDeliveredBeforeResult]' started.
+Test Case '-[RealtimeCapTests.ASRHealthContractTests testHealthDecodeSlowEventIsParsedAndDeliveredBeforeResult]' passed (0.058 seconds).
+Test Suite 'ASRHealthContractTests' passed at 2026-12-30 21:06:05.280.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.058 (0.059) seconds
+Test Suite 'ASRTimelineTests' started at 2026-12-30 21:06:05.280.
+Test Case '-[RealtimeCapTests.ASRTimelineTests testBridgeArgumentsEnableFramedStdin]' started.
+Test Case '-[RealtimeCapTests.ASRTimelineTests testBridgeArgumentsEnableFramedStdin]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ASRTimelineTests testFramedWriterEmitsGapFrameBeforeNextAudio]' started.
+Test Case '-[RealtimeCapTests.ASRTimelineTests testFramedWriterEmitsGapFrameBeforeNextAudio]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ASRTimelineTests testFramedWriterHeaderLayoutMatchesPythonStruct]' started.
+Test Case '-[RealtimeCapTests.ASRTimelineTests testFramedWriterHeaderLayoutMatchesPythonStruct]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ASRTimelineTests testOutputSampleEstimateConverts48kTo16k]' started.
+Test Case '-[RealtimeCapTests.ASRTimelineTests testOutputSampleEstimateConverts48kTo16k]' passed (0.000 seconds).
+Test Suite 'ASRTimelineTests' passed at 2026-12-30 21:06:05.281.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'AutoFallbackSwitchTests' started at 2026-12-30 21:06:05.281.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testDefaultPolicyValues]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testDefaultPolicyValues]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testFallbackProbeIntervalAndRecovery]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testFallbackProbeIntervalAndRecovery]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testForceFallbackAndForceTransformerTransitions]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testForceFallbackAndForceTransformerTransitions]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testModelRoutingConfigDefaultsAndInvalidValuesIgnored]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testModelRoutingConfigDefaultsAndInvalidValuesIgnored]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testModelRoutingConfigLowerBoundsAccepted]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testModelRoutingConfigLowerBoundsAccepted]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testModelRoutingConfigSaveLoadRoundTrip]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testModelRoutingConfigSaveLoadRoundTrip]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testPredictiveOverloadFallsBackFromTransformerAndProbing]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testPredictiveOverloadFallsBackFromTransformerAndProbing]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testProbeFailureReturnsToFallbackAndRestartsInterval]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testProbeFailureReturnsToFallbackAndRestartsInterval]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testResetPhases]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testResetPhases]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testThresholdBoundaryAndStreakReset]' started.
+Test Case '-[RealtimeCapTests.AutoFallbackSwitchTests testThresholdBoundaryAndStreakReset]' passed (0.000 seconds).
+Test Suite 'AutoFallbackSwitchTests' passed at 2026-12-30 21:06:05.289.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.007 (0.008) seconds
+Test Suite 'CaptureAndMeetingTests' started at 2026-12-30 21:06:05.289.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testCaptureMixerFlushDrainsTail]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testCaptureMixerFlushDrainsTail]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testCaptureSettingsDefaultsCompatAndLock]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testCaptureSettingsDefaultsCompatAndLock]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testEchoGuardE1SuppressE2E3PassE4TTSRecover]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testEchoGuardE1SuppressE2E3PassE4TTSRecover]' passed (0.157 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testEchoGuardOnlyExternalNoReferenceNotSuppressedDuringTTS]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testEchoGuardOnlyExternalNoReferenceNotSuppressedDuringTTS]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMeetingRecorderFormatCollisionPauseAndBackfill]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMeetingRecorderFormatCollisionPauseAndBackfill]' passed (0.016 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMeetingRecordWriterMergedSeparatePauseStopAndFailure]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMeetingRecordWriterMergedSeparatePauseStopAndFailure]' passed (0.008 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMicrophonePrimaryMonoBufferKeepsPrimaryChannelGain]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMicrophonePrimaryMonoBufferKeepsPrimaryChannelGain]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMicrophoneRingBufferPrimaryReadAndOverflow]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMicrophoneRingBufferPrimaryReadAndOverflow]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMixerSingleBothClipDriftAndOffline]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testMixerSingleBothClipDriftAndOffline]' passed (0.012 seconds).
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testSystemAudioRingBufferInterleavedAndOverflow]' started.
+Test Case '-[RealtimeCapTests.CaptureAndMeetingTests testSystemAudioRingBufferInterleavedAndOverflow]' passed (0.001 seconds).
+Test Suite 'CaptureAndMeetingTests' passed at 2026-12-30 21:06:05.491.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.202 (0.202) seconds
+Test Suite 'EndpointSplitterTests' started at 2026-12-30 21:06:05.491.
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEndsSentencePunctuationSet]' started.
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEndsSentencePunctuationSet]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEvaluateMaxCueAgeBoundary]' started.
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEvaluateMaxCueAgeBoundary]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEvaluateQuietThresholdUsesShorterThresholdWhenEnded]' started.
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEvaluateQuietThresholdUsesShorterThresholdWhenEnded]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEvaluateTransformerThreshold]' started.
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testEvaluateTransformerThreshold]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testSentenceSilenceByASRPlan]' started.
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testSentenceSilenceByASRPlan]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testTimerLifecycle]' started.
+Test Case '-[RealtimeCapTests.EndpointSplitterTests testTimerLifecycle]' passed (0.000 seconds).
+Test Suite 'EndpointSplitterTests' passed at 2026-12-30 21:06:05.492.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'FriendsRootCauseTests' started at 2026-12-30 21:06:05.492.
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testFinishKeepsStdoutHandlerAndDeliversTailFinal]' started.
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testFinishKeepsStdoutHandlerAndDeliversTailFinal]' passed (0.071 seconds).
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testResourcePolicyDowngrades4BToSameStyle08B]' started.
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testResourcePolicyDowngrades4BToSameStyle08B]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testReviewKeyPersistsWithPrivatePermissions]' started.
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testReviewKeyPersistsWithPrivatePermissions]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testTranslatorReviewModelFollowsResourceDowngrade]' started.
+Test Case '-[RealtimeCapTests.FriendsRootCauseTests testTranslatorReviewModelFollowsResourceDowngrade]' passed (0.006 seconds).
+Test Suite 'FriendsRootCauseTests' passed at 2026-12-30 21:06:05.572.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.080 (0.080) seconds
+Test Suite 'HV34RootCauseTests' started at 2026-12-30 21:06:05.573.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testLanguageMismatchForTargetHasNoShortTextExemption]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testLanguageMismatchForTargetHasNoShortTextExemption]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testPipelineRejectsPunctuationOnlyAndRecordsMetrics]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testPipelineRejectsPunctuationOnlyAndRecordsMetrics]' passed (0.008 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testProvisionalNeverEntersHistoryOrGetsMarkWhenPushedByNewKey]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testProvisionalNeverEntersHistoryOrGetsMarkWhenPushedByNewKey]' passed (0.099 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testPushingCommittedSentenceDoesNotAppendDraftHistoryOrDuplicateCue]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testPushingCommittedSentenceDoesNotAppendDraftHistoryOrDuplicateCue]' passed (0.170 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testQueueNeverAcceptsProvisionalEvenIfCalledDirectly]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testQueueNeverAcceptsProvisionalEvenIfCalledDirectly]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testSameKeyOneHistoryRowAndDifferentKeySameTextSeparateRowsWithEvidence]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testSameKeyOneHistoryRowAndDifferentKeySameTextSeparateRowsWithEvidence]' passed (0.263 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testUtteranceMetaEvidenceFieldsRoundTripAndMetricsLine]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testUtteranceMetaEvidenceFieldsRoundTripAndMetricsLine]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testVerifyRecognitionRejectsPunctuationLowVoiceMissingDecodeEvidence]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testVerifyRecognitionRejectsPunctuationLowVoiceMissingDecodeEvidence]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testVerifySegmentationRejectsBadFragmentsButNotRealShortSentence]' started.
+Test Case '-[RealtimeCapTests.HV34RootCauseTests testVerifySegmentationRejectsBadFragmentsButNotRealShortSentence]' passed (0.000 seconds).
+Test Suite 'HV34RootCauseTests' passed at 2026-12-30 21:06:06.119.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.545 (0.546) seconds
+Test Suite 'HistoryMarkTests' started at 2026-12-30 21:06:06.119.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testCueRecorderMarksHistoryAndBlocksDuplicate]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testCueRecorderMarksHistoryAndBlocksDuplicate]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testFingerprintNormalization]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testFingerprintNormalization]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testHandleMainGateAndMixedBlock]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testHandleMainGateAndMixedBlock]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testMeetingRecordWriterMarkColumn]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testMeetingRecordWriterMarkColumn]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testNormalExitEndSessionDeletesHistoryFile]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testNormalExitEndSessionDeletesHistoryFile]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testProcessSegGateHistoryFilter]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testProcessSegGateHistoryFilter]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testRecognitionLaneGate]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testRecognitionLaneGate]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testRegisterExistingRowsBackfillsMarks]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testRegisterExistingRowsBackfillsMarks]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testSentenceQueueGateAndMixedBlockWithoutProcessVerification]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testSentenceQueueGateAndMixedBlockWithoutProcessVerification]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testSpeechOutputRejectsMarkedText]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testSpeechOutputRejectsMarkedText]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testStoreRegisterStrictShortAndMixedBlock]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testStoreRegisterStrictShortAndMixedBlock]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.HistoryMarkTests testSubtitleStagePureProjectionAndAdmissionAllowsOwnMark]' started.
+Test Case '-[RealtimeCapTests.HistoryMarkTests testSubtitleStagePureProjectionAndAdmissionAllowsOwnMark]' passed (0.006 seconds).
+Test Suite 'HistoryMarkTests' passed at 2026-12-30 21:06:06.154.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.033 (0.035) seconds
+Test Suite 'HistoryReplayTests' started at 2026-12-30 21:06:06.154.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testAdmissionAcceptsFreshAndSameTextNewOccurrences]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testAdmissionAcceptsFreshAndSameTextNewOccurrences]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testAdmissionRejectsReplayCandidateAndOverlappingInterval]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testAdmissionRejectsReplayCandidateAndOverlappingInterval]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testHandleMainDropsReplayCandidateAndAllowsSameTextNewInstance]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testHandleMainDropsReplayCandidateAndAllowsSameTextNewInstance]' passed (0.007 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testOversizedFinalCapsSixAndRejectsReplayCandidate]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testOversizedFinalCapsSixAndRejectsReplayCandidate]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testProcessSegGateAcceptsNewInstanceAndDropsReplayFlood]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testProcessSegGateAcceptsNewInstanceAndDropsReplayFlood]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testSameOccurrenceRejectedAndMarkedOldObjectRejected]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testSameOccurrenceRejectedAndMarkedOldObjectRejected]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testSentenceQueueUsesUtteranceKeyInsteadOfFuzzyHistoryDedup]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testSentenceQueueUsesUtteranceKeyInsteadOfFuzzyHistoryDedup]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testStrictShortRepeatedUtteranceAcceptedAsNewInstance]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testStrictShortRepeatedUtteranceAcceptedAsNewInstance]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.HistoryReplayTests testUnmarkedPreviousCuesDoNotBlockNewSession]' started.
+Test Case '-[RealtimeCapTests.HistoryReplayTests testUnmarkedPreviousCuesDoNotBlockNewSession]' passed (0.003 seconds).
+Test Suite 'HistoryReplayTests' passed at 2026-12-30 21:06:06.194.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.037 (0.040) seconds
+Test Suite 'InterruptionRepeatFinalTests' started at 2026-12-30 21:06:06.194.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testGuardEvidenceRules]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testGuardEvidenceRules]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testLaneNewEpochSilentRepeatDroppedAndNextSentenceAccepted]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testLaneNewEpochSilentRepeatDroppedAndNextSentenceAccepted]' passed (0.007 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNewEpochSilentRepeatedFinalIsDropped]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNewEpochSilentRepeatedFinalIsDropped]' passed (0.095 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNextDifferentSentenceAfterDroppedRepeatStillAccepted]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNextDifferentSentenceAfterDroppedRepeatStillAccepted]' passed (0.215 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testRealRepeatAfterPauseStillAccepted]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testRealRepeatAfterPauseStillAccepted]' passed (0.166 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSameEpochTinyDisjointRepeatedFinalIsDropped]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSameEpochTinyDisjointRepeatedFinalIsDropped]' passed (0.090 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSystemNoMetaDisjointTinyRepeatIsDropped]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSystemNoMetaDisjointTinyRepeatIsDropped]' passed (0.088 seconds).
+Test Suite 'InterruptionRepeatFinalTests' passed at 2026-12-30 21:06:06.858.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.663 (0.665) seconds
+Test Suite 'LatencyClockTests' started at 2026-12-30 21:06:06.858.
+Test Case '-[RealtimeCapTests.LatencyClockTests testAnomalyThresholdTenSeconds]' started.
+Test Case '-[RealtimeCapTests.LatencyClockTests testAnomalyThresholdTenSeconds]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.LatencyClockTests testAsrLatencyUsesSameMonotonicClock]' started.
+Test Case '-[RealtimeCapTests.LatencyClockTests testAsrLatencyUsesSameMonotonicClock]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.LatencyClockTests testGlobalRangeClampsInvalidInputs]' started.
+Test Case '-[RealtimeCapTests.LatencyClockTests testGlobalRangeClampsInvalidInputs]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.LatencyClockTests testGlobalRangeRestoresEpochBaseAcrossReset]' started.
+Test Case '-[RealtimeCapTests.LatencyClockTests testGlobalRangeRestoresEpochBaseAcrossReset]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.LatencyClockTests testPausedDurationIsExcludedFromAudioOffset]' started.
+Test Case '-[RealtimeCapTests.LatencyClockTests testPausedDurationIsExcludedFromAudioOffset]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.LatencyClockTests testUtteranceMetaGlobalComputedProperties]' started.
+Test Case '-[RealtimeCapTests.LatencyClockTests testUtteranceMetaGlobalComputedProperties]' passed (0.000 seconds).
+Test Suite 'LatencyClockTests' passed at 2026-12-30 21:06:06.863.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.005) seconds
+Test Suite 'LiquidGlassStyleTests' started at 2026-12-30 21:06:06.863.
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testBackgroundKindThreeChoicesUnchanged]' started.
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testBackgroundKindThreeChoicesUnchanged]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testLiquidGlassOpacityMapsToTintConcentration]' started.
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testLiquidGlassOpacityMapsToTintConcentration]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testNewUserDefaults]' started.
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testNewUserDefaults]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testOldUserStyleNotForcedToNewDefaults]' started.
+Test Case '-[RealtimeCapTests.LiquidGlassStyleTests testOldUserStyleNotForcedToNewDefaults]' passed (0.001 seconds).
+Test Suite 'LiquidGlassStyleTests' passed at 2026-12-30 21:06:06.865.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'LlamaServerSupervisorTests' started at 2026-12-30 21:06:06.865.
+Test Case '-[RealtimeCapTests.LlamaServerSupervisorTests testCleanupSkipsLiveExcludedPIDAndDropsMissingPID]' started.
+Test Case '-[RealtimeCapTests.LlamaServerSupervisorTests testCleanupSkipsLiveExcludedPIDAndDropsMissingPID]' passed (0.010 seconds).
+Test Case '-[RealtimeCapTests.LlamaServerSupervisorTests testLedgerStoresOnlyKeyHashAndPermissions0600]' started.
+Test Case '-[RealtimeCapTests.LlamaServerSupervisorTests testLedgerStoresOnlyKeyHashAndPermissions0600]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.LlamaServerSupervisorTests testMatcherRejectsExternal8088AndAcceptsExactOwned]' started.
+Test Case '-[RealtimeCapTests.LlamaServerSupervisorTests testMatcherRejectsExternal8088AndAcceptsExactOwned]' passed (0.000 seconds).
+Test Suite 'LlamaServerSupervisorTests' passed at 2026-12-30 21:06:06.877.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.012 (0.012) seconds
+Test Suite 'ModelPolicyAndPackTests' started at 2026-12-30 21:06:06.877.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testASRManifestMustBeOfficial]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testASRManifestMustBeOfficial]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testBuiltInCatalogMatchesModelStrategy]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testBuiltInCatalogMatchesModelStrategy]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testBuiltInDownloadWithoutSourceFailsExplicitly]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testBuiltInDownloadWithoutSourceFailsExplicitly]' passed (0.061 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testBundledModelsLinkJSONExistsAndCoversBuiltInPacks]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testBundledModelsLinkJSONExistsAndCoversBuiltInPacks]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDirectoryPackStageInstallAndChecksumTamper]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDirectoryPackStageInstallAndChecksumTamper]' passed (0.048 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDownloadBuiltInFilesDownloadsBuildsManifestAndInstalls]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDownloadBuiltInFilesDownloadsBuildsManifestAndInstalls]' passed (0.106 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDownloadLinkSupportsMultiFileConfig]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDownloadLinkSupportsMultiFileConfig]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDownloadURLReadsModelsLinkJSON]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testDownloadURLReadsModelsLinkJSON]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testExportDereferencesInternalSymlinksAndRejectsEscaping]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testExportDereferencesInternalSymlinksAndRejectsEscaping]' passed (0.152 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testExportThenImportRoundTripZip]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testExportThenImportRoundTripZip]' passed (0.213 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testExtraUndeclaredFileRejected]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testExtraUndeclaredFileRejected]' passed (0.009 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testFallbackActivationSwitchesHandlerAndGuardsRunning]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testFallbackActivationSwitchesHandlerAndGuardsRunning]' passed (0.079 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testFallbackPackIsFallbackOnlyAndNotRemovable]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testFallbackPackIsFallbackOnlyAndNotRemovable]' passed (0.076 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testLegacyAssetsDirectoryStillDiscoveredAndReadOnly]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testLegacyAssetsDirectoryStillDiscoveredAndReadOnly]' passed (0.025 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testLocalModelFileIDsUniqueAndIndependentOfMissingPath]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testLocalModelFileIDsUniqueAndIndependentOfMissingPath]' passed (0.011 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testLocalModelFilesRelevantUsesNewReviewPreference]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testLocalModelFilesRelevantUsesNewReviewPreference]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testManifestRejectsTraversalAndBadHash]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testManifestRejectsTraversalAndBadHash]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testOfflineAssetFormatterZeroShowsZero]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testOfflineAssetFormatterZeroShowsZero]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testOnboardingDecisionInputsAndDismissedFlag]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testOnboardingDecisionInputsAndDismissedFlag]' passed (0.025 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testPathSafetyResolve]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testPathSafetyResolve]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testPlainFolderImportAutoManifestAndASRUncensoredRejected]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testPlainFolderImportAutoManifestAndASRUncensoredRejected]' passed (0.009 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testReviewAndTranslationSelectionsAreIndependent]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testReviewAndTranslationSelectionsAreIndependent]' passed (0.007 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testReviewMissingModelThrowsInsteadOfSilentFallback]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testReviewMissingModelThrowsInsteadOfSilentFallback]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testReviewPreferenceDefaultsAndEncoding]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testReviewPreferenceDefaultsAndEncoding]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testRuntimeInPackInstallsToRuntimeRoot]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testRuntimeInPackInstallsToRuntimeRoot]' passed (0.014 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testScenePresetDefaults]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testScenePresetDefaults]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testStoreInstallMultipleVersionsRollbackRemoveAndHistory]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testStoreInstallMultipleVersionsRollbackRemoveAndHistory]' passed (0.256 seconds).
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testUnsafeSymlinkRejected]' started.
+Test Case '-[RealtimeCapTests.ModelPolicyAndPackTests testUnsafeSymlinkRejected]' passed (0.005 seconds).
+Test Suite 'ModelPolicyAndPackTests' passed at 2026-12-30 21:06:07.996.
+	 Executed 28 tests, with 0 failures (0 unexpected) in 1.116 (1.118) seconds
+Test Suite 'P02TranslationBudgetTests' started at 2026-12-30 21:06:07.996.
+Test Case '-[RealtimeCapTests.P02TranslationBudgetTests testDegenerateRepetitionCatchesLoopsButNotNormalSpeech]' started.
+Test Case '-[RealtimeCapTests.P02TranslationBudgetTests testDegenerateRepetitionCatchesLoopsButNotNormalSpeech]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.P02TranslationBudgetTests testPreviewSourceCapsAt80AndKeepsRecentClause]' started.
+Test Case '-[RealtimeCapTests.P02TranslationBudgetTests testPreviewSourceCapsAt80AndKeepsRecentClause]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.P02TranslationBudgetTests testSplitForFinalCovers70_120_300CharsWithoutLoss]' started.
+Test Case '-[RealtimeCapTests.P02TranslationBudgetTests testSplitForFinalCovers70_120_300CharsWithoutLoss]' passed (0.000 seconds).
+Test Suite 'P02TranslationBudgetTests' passed at 2026-12-30 21:06:07.997.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'ProcessFixTests' started at 2026-12-30 21:06:07.997.
+Test Case '-[RealtimeCapTests.ProcessFixTests testAbbreviationsDoNotSplitSentences]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testAbbreviationsDoNotSplitSentences]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testAdoptReviewUpdatesLaneCaptionAndClearsDegraded]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testAdoptReviewUpdatesLaneCaptionAndClearsDegraded]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testBestResultMarksDegraded]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testBestResultMarksDegraded]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testDegradedFlagPropagatesToCueAndOverlayContent]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testDegradedFlagPropagatesToCueAndOverlayContent]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testEndpointRules]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testEndpointRules]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testFloodSegmentationObserveOnlyNoTruncation]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testFloodSegmentationObserveOnlyNoTruncation]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testFloodSplitTotalMatchesSplitCount]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testFloodSplitTotalMatchesSplitCount]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testLlamaLogPathIsPrivate]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testLlamaLogPathIsPrivate]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testMachineRetranslateStrictSkipsCache]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testMachineRetranslateStrictSkipsCache]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testQueueTimeoutNotDegradedWhenProcessVerificationOff]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testQueueTimeoutNotDegradedWhenProcessVerificationOff]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testRecordKindsAreCountedSeparately]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testRecordKindsAreCountedSeparately]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testRepeatedSegmentationDoesNotFoldRealRepeats]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testRepeatedSegmentationDoesNotFoldRealRepeats]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testReviewPromptRequiresNumbersAndHasExamples]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testReviewPromptRequiresNumbersAndHasExamples]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testReviewReplyCleansLabelPrefix]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testReviewReplyCleansLabelPrefix]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testReviewReplyLabelWithoutColonAndMultiline]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testReviewReplyLabelWithoutColonAndMultiline]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testSixAndSevenSentencesSplitWithoutCap]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testSixAndSevenSentencesSplitWithoutCap]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessFixTests testTwoSentencesSplitLexicon]' started.
+Test Case '-[RealtimeCapTests.ProcessFixTests testTwoSentencesSplitLexicon]' passed (0.000 seconds).
+Test Suite 'ProcessFixTests' passed at 2026-12-30 21:06:08.010.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.012 (0.013) seconds
+Test Suite 'ProcessReviewSchedulingTests' started at 2026-12-30 21:06:08.010.
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testHighFidelityBudgetRatioStillCapsBurst]' started.
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testHighFidelityBudgetRatioStillCapsBurst]' passed (0.007 seconds).
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testReviewBudgetCapsAtQuarterByDefault]' started.
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testReviewBudgetCapsAtQuarterByDefault]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testRiskTriggeredReviewOnly]' started.
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testRiskTriggeredReviewOnly]' passed (0.009 seconds).
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testSchedulingDoesNotBlockMainTranslationPath]' started.
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testSchedulingDoesNotBlockMainTranslationPath]' passed (0.074 seconds).
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testStaleOrExpiredRequestIsNotSentNorAdopted]' started.
+Test Case '-[RealtimeCapTests.ProcessReviewSchedulingTests testStaleOrExpiredRequestIsNotSentNorAdopted]' passed (0.297 seconds).
+Test Suite 'ProcessReviewSchedulingTests' passed at 2026-12-30 21:06:08.397.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.387 (0.387) seconds
+Test Suite 'PromptLibraryTests' started at 2026-12-30 21:06:08.397.
+Test Case '-[RealtimeCapTests.PromptLibraryTests testAllTemplatesExistAndResolvePlaceholders]' started.
+Test Case '-[RealtimeCapTests.PromptLibraryTests testAllTemplatesExistAndResolvePlaceholders]' passed (0.012 seconds).
+Test Case '-[RealtimeCapTests.PromptLibraryTests testTranslatorPromptsMatchResources]' started.
+Test Case '-[RealtimeCapTests.PromptLibraryTests testTranslatorPromptsMatchResources]' passed (0.011 seconds).
+Test Case '-[RealtimeCapTests.PromptLibraryTests testVersionAndParams]' started.
+Test Case '-[RealtimeCapTests.PromptLibraryTests testVersionAndParams]' passed (0.000 seconds).
+Test Suite 'PromptLibraryTests' passed at 2026-12-30 21:06:08.421.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+Test Suite 'R2RootCauseTests' started at 2026-12-30 21:06:08.421.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testAlternatePreservedAndReviewerReceivesSecondOpinion]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testAlternatePreservedAndReviewerReceivesSecondOpinion]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testEchoGuardAdaptiveResidualSuppressesLoudEchoAndPassesNearEndNoise]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testEchoGuardAdaptiveResidualSuppressesLoudEchoAndPassesNearEndNoise]' passed (0.105 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testReviewPreferenceLegacyDefaultMigratesOnceButExplicitChoicePersists]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testReviewPreferenceLegacyDefaultMigratesOnceButExplicitChoicePersists]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testRuntimeUsageFallbackOnlyUsesOnlyFallbackPack]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testRuntimeUsageFallbackOnlyUsesOnlyFallbackPack]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testRuntimeUsageMarksOnlySelectedPacksAndFallbackStandby]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testRuntimeUsageMarksOnlySelectedPacksAndFallbackStandby]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testShortUtteranceConsistencyJudgeVariants]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testShortUtteranceConsistencyJudgeVariants]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testShortUtteranceRiskIsUniversalOnMultipleVariants]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testShortUtteranceRiskIsUniversalOnMultipleVariants]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testStageNeverDisplaysSourceOrLeakedTargetAndStopsClean]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testStageNeverDisplaysSourceOrLeakedTargetAndStopsClean]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.R2RootCauseTests testTargetStateValidatorRejectsSourcePlaceholderAndLeak]' started.
+Test Case '-[RealtimeCapTests.R2RootCauseTests testTargetStateValidatorRejectsSourcePlaceholderAndLeak]' passed (0.000 seconds).
+Test Suite 'R2RootCauseTests' passed at 2026-12-30 21:06:08.541.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.119 (0.120) seconds
+Test Suite 'RepeatUtteranceTests' started at 2026-12-30 21:06:08.541.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testDualLaneRepeatedSentenceWritesSeparateMarks]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testDualLaneRepeatedSentenceWritesSeparateMarks]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testOldMarkedCueRejectedOnReentry]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testOldMarkedCueRejectedOnReentry]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testOnceUponATimeContinuationDoesNotSelfRejectOrAlias]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testOnceUponATimeContinuationDoesNotSelfRejectOrAlias]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testProcessVerifierDoesNotCollapsePunctuatedRepeatedSentences]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testProcessVerifierDoesNotCollapsePunctuatedRepeatedSentences]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testRepeatedLongSentenceTwiceAndAfterPause]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testRepeatedLongSentenceTwiceAndAfterPause]' passed (0.254 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testRepeatedLyricChorusThreeTimesAndVariantsAllShown]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testRepeatedLyricChorusThreeTimesAndVariantsAllShown]' passed (0.468 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testRepeatedShortSentenceThreeTimesAndAfterPauseAllShownWithNewMarks]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testRepeatedShortSentenceThreeTimesAndAfterPauseAllShownWithNewMarks]' passed (0.383 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testSameUtteranceKeyDuplicateFinalRejected]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testSameUtteranceKeyDuplicateFinalRejected]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testSilenceSixtySecondHistoryReplayZeroFlood]' started.
+Test Case '-[RealtimeCapTests.RepeatUtteranceTests testSilenceSixtySecondHistoryReplayZeroFlood]' passed (0.115 seconds).
+Test Suite 'RepeatUtteranceTests' passed at 2026-12-30 21:06:09.775.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.233 (1.234) seconds
+Test Suite 'ReviewResourceLifecycleTests' started at 2026-12-30 21:06:09.775.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testAdmissionRejectsNewIndependent4BUnderLowMemory]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testAdmissionRejectsNewIndependent4BUnderLowMemory]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testAdmissionRequiresSixGBForNewIndependent4B]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testAdmissionRequiresSixGBForNewIndependent4B]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testAmpleMemoryKeepsOnlyTheActive4BPort]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testAmpleMemoryKeepsOnlyTheActive4BPort]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testDowngradeDecisionIsMemoizedAtPolicyLayerButReconcileIsIdempotent]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testDowngradeDecisionIsMemoizedAtPolicyLayerButReconcileIsIdempotent]' passed (0.009 seconds).
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testDowngradeReconcilesToNoIndependentReviewPort]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testDowngradeReconcilesToNoIndependentReviewPort]' passed (0.007 seconds).
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testIdleShutdownOnlyScheduledForSeparateReviewServer]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testIdleShutdownOnlyScheduledForSeparateReviewServer]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testResident4BHasHysteresisBetweenSpawnAndKeepThresholds]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testResident4BHasHysteresisBetweenSpawnAndKeepThresholds]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testSameAsTranslationPrefersSharedAndReleasesIndependentServer]' started.
+Test Case '-[RealtimeCapTests.ReviewResourceLifecycleTests testSameAsTranslationPrefersSharedAndReleasesIndependentServer]' passed (0.001 seconds).
+Test Suite 'ReviewResourceLifecycleTests' passed at 2026-12-30 21:06:09.802.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.026 (0.028) seconds
+Test Suite 'RootCauseFullChainTests' started at 2026-12-30 21:06:09.802.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testDialogueMismatchRiskAndStructuredReviewParsing]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testDialogueMismatchRiskAndStructuredReviewParsing]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testFinalDeadlineIsIndependentFromPreviewDeadline]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testFinalDeadlineIsIndependentFromPreviewDeadline]' passed (0.006 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testFinalizeHistoryReplacesWithShorterCorrectTranslationNoLengthHeuristic]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testFinalizeHistoryReplacesWithShorterCorrectTranslationNoLengthHeuristic]' passed (0.010 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testFinalWithContextDoesNotReuseContextlessPreviewRaw]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testFinalWithContextDoesNotReuseContextlessPreviewRaw]' passed (0.044 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testLLMGatePrioritizesFinalOverPreview]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testLLMGatePrioritizesFinalOverPreview]' passed (0.043 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testLocalASRBridgeArgumentsIncludeContextAndMixedLanguagePolicy]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testLocalASRBridgeArgumentsIncludeContextAndMixedLanguagePolicy]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testMultiLineCleanDoesNotTruncateFirstLine]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testMultiLineCleanDoesNotTruncateFirstLine]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testProvisionalScreenNeverRequestsFinalTranslation]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testProvisionalScreenNeverRequestsFinalTranslation]' passed (0.087 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testQueueTimeoutPlaceholderIsDraftWithoutMarkUntilFinalTranslation]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testQueueTimeoutPlaceholderIsDraftWithoutMarkUntilFinalTranslation]' passed (0.011 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testReviewerWaitsLongerThanHalfSecondForTranslatorSlot]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testReviewerWaitsLongerThanHalfSecondForTranslatorSlot]' passed (0.909 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testReviewPassesContextAndDoesNotExpireColdStartWithTTL]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testReviewPassesContextAndDoesNotExpireColdStartWithTTL]' passed (0.190 seconds).
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testRouteChangeInvalidatesJobsAndPreviewCache]' started.
+Test Case '-[RealtimeCapTests.RootCauseFullChainTests testRouteChangeInvalidatesJobsAndPreviewCache]' passed (0.016 seconds).
+Test Suite 'RootCauseFullChainTests' passed at 2026-12-30 21:06:11.123.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 1.319 (1.321) seconds
+Test Suite 'RootCausePerformanceAccuracyTests' started at 2026-12-30 21:06:11.123.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testContextPromptIsBoundedAndRequestContractDefaults]' started.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testContextPromptIsBoundedAndRequestContractDefaults]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testDraftHistoryRowIsNotTreatedAsFinalAndFinalizeUpgradesIt]' started.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testDraftHistoryRowIsNotTreatedAsFinalAndFinalizeUpgradesIt]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testNeutralNumericSentenceIsShownAsTranslatedNotPlaceholder]' started.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testNeutralNumericSentenceIsShownAsTranslatedNotPlaceholder]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testNeutralTextAndLanguageContract]' started.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testNeutralTextAndLanguageContract]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testNewRevisionCancelsSupersededJob]' started.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testNewRevisionCancelsSupersededJob]' passed (0.223 seconds).
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testReviewNoOpCountsAsPass]' started.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testReviewNoOpCountsAsPass]' passed (0.224 seconds).
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testStaleReviewCannotOverwriteNewerHistoryCue]' started.
+Test Case '-[RealtimeCapTests.RootCausePerformanceAccuracyTests testStaleReviewCannotOverwriteNewerHistoryCue]' passed (0.001 seconds).
+Test Suite 'RootCausePerformanceAccuracyTests' passed at 2026-12-30 21:06:11.579.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.455 (0.456) seconds
+Test Suite 'RootCausePhaseTests' started at 2026-12-30 21:06:11.579.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB2AdmissionServiceUsesOccurrenceAndReplayFlag]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB2AdmissionServiceUsesOccurrenceAndReplayFlag]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB2DisplayAdmissionIsPureProjection]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB2DisplayAdmissionIsPureProjection]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB3AudioInputStateMachineTransitionsAndVoiceProcessingOncePerConfiguring]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB3AudioInputStateMachineTransitionsAndVoiceProcessingOncePerConfiguring]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4AutoFallbackWarmupStateResetsOnModelChange]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4AutoFallbackWarmupStateResetsOnModelChange]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4FinalizeSentenceEmptyNormalRetryThenStrictAndFallbackGuard]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4FinalizeSentenceEmptyNormalRetryThenStrictAndFallbackGuard]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4LocalTranslatorReviewModelFollowsChoice]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4LocalTranslatorReviewModelFollowsChoice]' passed (0.007 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4ProcessVerificationLogPersistsReviewModelChoice]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4ProcessVerificationLogPersistsReviewModelChoice]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4ReviewModelResolutionMatrix]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4ReviewModelResolutionMatrix]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4VerificationPolicyFallbackGuardAndSegmentationShortWord]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB4VerificationPolicyFallbackGuardAndSegmentationShortWord]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB5LoopbackReviewKeyRandomPerProcess]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB5LoopbackReviewKeyRandomPerProcess]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB5MeetingFilesAndFoldersPermissions]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB5MeetingFilesAndFoldersPermissions]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB5OnlineConsentGateBlocksWithoutConsent]' started.
+Test Case '-[RealtimeCapTests.RootCausePhaseTests testB5OnlineConsentGateBlocksWithoutConsent]' passed (0.001 seconds).
+Test Suite 'RootCausePhaseTests' passed at 2026-12-30 21:06:11.597.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.018 (0.018) seconds
+Test Suite 'RuntimeInstallerTests' started at 2026-12-30 21:06:11.597.
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testBundledModelsLinkJSONContainsRuntimeConfig]' started.
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testBundledModelsLinkJSONContainsRuntimeConfig]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testMakeVenvRelocatableCreatesRelativeLinksAndConfig]' started.
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testMakeVenvRelocatableCreatesRelativeLinksAndConfig]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testRuntimeLinksRejectsInvalidChecksumAndMissingEntry]' started.
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testRuntimeLinksRejectsInvalidChecksumAndMissingEntry]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testRuntimePathsFindsAppInstalledLayoutAndSourceLabel]' started.
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testRuntimePathsFindsAppInstalledLayoutAndSourceLabel]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testSystemAssetCleanerWhitelistAndTempRootDeletion]' started.
+Test Case '-[RealtimeCapTests.RuntimeInstallerTests testSystemAssetCleanerWhitelistAndTempRootDeletion]' passed (0.002 seconds).
+Test Suite 'RuntimeInstallerTests' passed at 2026-12-30 21:06:11.607.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.009 (0.010) seconds
+Test Suite 'SentenceQueueTests' started at 2026-12-30 21:06:11.607.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testAdvanceQueueSkipsAlreadyCommittedHead]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testAdvanceQueueSkipsAlreadyCommittedHead]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testAutoFallbackTimeoutWaitsForMachineFallbackThenDegrades]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testAutoFallbackTimeoutWaitsForMachineFallbackThenDegrades]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testBacklogAlphaDropsAboveThresholdAndRestores]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testBacklogAlphaDropsAboveThresholdAndRestores]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testCompletePendingRevisionChecksAndFIFOOrder]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testCompletePendingRevisionChecksAndFIFOOrder]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testCueTextMatchesSameCue]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testCueTextMatchesSameCue]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testCueTextNormalizedAndNearDuplicate]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testCueTextNormalizedAndNearDuplicate]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testEnqueueDedupeAndIDReuse]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testEnqueueDedupeAndIDReuse]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testEnqueueWithPresetTargetShowsImmediately]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testEnqueueWithPresetTargetShowsImmediately]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testIsRepeatedSettled]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testIsRepeatedSettled]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testLateTranslationBackfillsShownSentenceAndCopiesToPrevious]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testLateTranslationBackfillsShownSentenceAndCopiesToPrevious]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testNoteCommittedAndRecentWindow]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testNoteCommittedAndRecentWindow]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testResetIDsForScreenClear]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testResetIDsForScreenClear]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testShortPrefixRewriteApiRemoved]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testShortPrefixRewriteApiRemoved]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.SentenceQueueTests testTimeoutUsesPendingPlaceholderNotSourceInTransformerMode]' started.
+Test Case '-[RealtimeCapTests.SentenceQueueTests testTimeoutUsesPendingPlaceholderNotSourceInTransformerMode]' passed (0.002 seconds).
+Test Suite 'SentenceQueueTests' passed at 2026-12-30 21:06:11.630.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.022 (0.023) seconds
+Test Suite 'SentenceSegmenterTests' started at 2026-12-30 21:06:11.630.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testGateProcessSegGateDoesNotSplitDeferOrFold]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testGateProcessSegGateDoesNotSplitDeferOrFold]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testLexiconVectorsMatchBridge]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testLexiconVectorsMatchBridge]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testNewSentenceKeyStartsNewRowAndSameTextRepeatsAllowed]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testNewSentenceKeyStartsNewRowAndSameTextRepeatsAllowed]' passed (0.164 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testNormalLongSingleSentenceIsNotOversized]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testNormalLongSingleSentenceIsNotOversized]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testOriginalReproLetsNotFinalizedBeforeRewrite]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testOriginalReproLetsNotFinalizedBeforeRewrite]' passed (0.088 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testOriginalReproSameSentenceRevisionUpdatesSameHistoryRow]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testOriginalReproSameSentenceRevisionUpdatesSameHistoryRow]' passed (0.095 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testOversizedMultiSentenceFinalKeepsAllSentences]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testOversizedMultiSentenceFinalKeepsAllSentences]' passed (0.649 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testShortIncomingDifferentKeyIsNewSentenceNotMerged]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testShortIncomingDifferentKeyIsNewSentenceNotMerged]' passed (0.092 seconds).
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testUtteranceKeyIdentityIgnoresAudioRangeAndOverlapUsesIt]' started.
+Test Case '-[RealtimeCapTests.SentenceSegmenterTests testUtteranceKeyIdentityIgnoresAudioRangeAndOverlapUsesIt]' passed (0.000 seconds).
+Test Suite 'SentenceSegmenterTests' passed at 2026-12-30 21:06:12.720.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.090 (1.091) seconds
+Test Suite 'SessionWatchdogTests' started at 2026-12-30 21:06:12.720.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testBridgeUnexpectedExitAutoRestartAndDebounce]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testBridgeUnexpectedExitAutoRestartAndDebounce]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testHistoryGateLogThrottledPerFingerprint]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testHistoryGateLogThrottledPerFingerprint]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testPredictiveDecodeSlowTriggersAutoFallbackOnlyInAutoMode]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testPredictiveDecodeSlowTriggersAutoFallbackOnlyInAutoMode]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testPreviousAdmissionRejectsBeforeDisplayAndStageIsPureProjection]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testPreviousAdmissionRejectsBeforeDisplayAndStageIsPureProjection]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testRawASRResultBeforeHistoryGateCountsAsAlive]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testRawASRResultBeforeHistoryGateCountsAsAlive]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testWatchdogAlertsAt4sAndPerformsBoundedRecovery]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testWatchdogAlertsAt4sAndPerformsBoundedRecovery]' passed (0.006 seconds).
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testWatchdogIgnoredWhenSilentOrBuffersStalled]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testWatchdogIgnoredWhenSilentOrBuffersStalled]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testWatchdogRecoverySwitchesFallbackInAutoMode]' started.
+Test Case '-[RealtimeCapTests.SessionWatchdogTests testWatchdogRecoverySwitchesFallbackInAutoMode]' passed (0.004 seconds).
+Test Suite 'SessionWatchdogTests' passed at 2026-12-30 21:06:12.744.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.023 (0.023) seconds
+Test Suite 'SettingsStoreTests' started at 2026-12-30 21:06:12.744.
+Test Case '-[RealtimeCapTests.SettingsStoreTests testDefaultsOnFreshUserDefaults]' started.
+Test Case '-[RealtimeCapTests.SettingsStoreTests testDefaultsOnFreshUserDefaults]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.SettingsStoreTests testInitialTranslationModeCompatibility]' started.
+Test Case '-[RealtimeCapTests.SettingsStoreTests testInitialTranslationModeCompatibility]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.SettingsStoreTests testLanguagePairMappingAndSwapEligibility]' started.
+Test Case '-[RealtimeCapTests.SettingsStoreTests testLanguagePairMappingAndSwapEligibility]' passed (0.006 seconds).
+Test Case '-[RealtimeCapTests.SettingsStoreTests testPersistenceAndChangeCallbacks]' started.
+Test Case '-[RealtimeCapTests.SettingsStoreTests testPersistenceAndChangeCallbacks]' passed (0.016 seconds).
+Test Case '-[RealtimeCapTests.SettingsStoreTests testRoutingPersistPreservesNonUIFields]' started.
+Test Case '-[RealtimeCapTests.SettingsStoreTests testRoutingPersistPreservesNonUIFields]' passed (0.005 seconds).
+Test Suite 'SettingsStoreTests' passed at 2026-12-30 21:06:12.776.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.031 (0.032) seconds
+Test Suite 'Stage1RootCauseTests' started at 2026-12-30 21:06:12.776.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP01AdmissionBeginSessionAcceptsSameBridgeKeyShape]' started.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP01AdmissionBeginSessionAcceptsSameBridgeKeyShape]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP01CoordinatorBeginListeningSessionChangesIdentityAndAcceptsReplay]' started.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP01CoordinatorBeginListeningSessionChangesIdentityAndAcceptsReplay]' passed (0.006 seconds).
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP02DraftThenLateFinalizeKeepsSingleHistoryRowAndLogLine]' started.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP02DraftThenLateFinalizeKeepsSingleHistoryRowAndLogLine]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP02DraftWithNilSentenceIDUsesUtteranceKeyAndAdoptsSentenceIDLater]' started.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP02DraftWithNilSentenceIDUsesUtteranceKeyAndAdoptsSentenceIDLater]' passed (0.006 seconds).
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP02SameTextDifferentUtterancesNeverMergeAndLegacySentenceIDStillDedupes]' started.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP02SameTextDifferentUtterancesNeverMergeAndLegacySentenceIDStillDedupes]' passed (0.009 seconds).
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP13EmptyStageCopyFollowsLifecycleNotAlwaysStartGuide]' started.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP13EmptyStageCopyFollowsLifecycleNotAlwaysStartGuide]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP13LatencySummaryUsesLastFinalMetricsAndResetsOnSessionChange]' started.
+Test Case '-[RealtimeCapTests.Stage1RootCauseTests testP13LatencySummaryUsesLastFinalMetricsAndResetsOnSessionChange]' passed (0.009 seconds).
+Test Suite 'Stage1RootCauseTests' passed at 2026-12-30 21:06:12.814.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.037 (0.038) seconds
+Test Suite 'Stage2RootCauseTests' started at 2026-12-30 21:06:12.815.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testAwaitingAuthorizationCopyAndStartState]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testAwaitingAuthorizationCopyAndStartState]' passed (0.150 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCanRewriteScreenBoundaryAndZeroTimestamp]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCanRewriteScreenBoundaryAndZeroTimestamp]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCaptureStatsInputLevelNormalization]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testCaptureStatsInputLevelNormalization]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testFinalCancelsOnlyInflightPreviewAndCancellationAtMostTwo]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testFinalCancelsOnlyInflightPreviewAndCancellationAtMostTwo]' passed (0.341 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testInputSilenceWarningAfterEightSecondsAndClearsOnRecovery]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testInputSilenceWarningAfterEightSecondsAndClearsOnRecovery]' passed (0.023 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testLongSentenceCoalescesToOneInFlightPlusOneQueuedWithoutCancelling]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testLongSentenceCoalescesToOneInFlightPlusOneQueuedWithoutCancelling]' passed (0.769 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testPartialPreviewDecisionThresholds]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testPartialPreviewDecisionThresholds]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testProgressivePreviewScreenUpdatesCappedAtThreePerSentence]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testProgressivePreviewScreenUpdatesCappedAtThreePerSentence]' passed (0.298 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionLaneCaptionUsesFullShownAtWindow]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionLaneCaptionUsesFullShownAtWindow]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionNeverRewritesPushedPreviousLine]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionNeverRewritesPushedPreviousLine]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionRewritesCurrentWithinWindowButHistoryOnlyAfterWindow]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testReviewAdoptionRewritesCurrentWithinWindowButHistoryOnlyAfterWindow]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testShortUtteranceConsistencyCalibration]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testShortUtteranceConsistencyCalibration]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testUtteranceMetaCarriesDecodeMsForLatencyDiagnostics]' started.
+Test Case '-[RealtimeCapTests.Stage2RootCauseTests testUtteranceMetaCarriesDecodeMsForLatencyDiagnostics]' passed (0.000 seconds).
+Test Suite 'Stage2RootCauseTests' passed at 2026-12-30 21:06:14.406.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.590 (1.592) seconds
+Test Suite 'Stage3QualityTests' started at 2026-12-30 21:06:14.406.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testBackendGenerationEpochBasePreventsSecondRoundCollision]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testBackendGenerationEpochBasePreventsSecondRoundCollision]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage3QualityTests testChineseAnnotationRemainsUsableAndReviewable]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testChineseAnnotationRemainsUsableAndReviewable]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.Stage3QualityTests testDispatcherContextCarriesSourceOnlyAndSingleLetterEnglishIsRejected]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testDispatcherContextCarriesSourceOnlyAndSingleLetterEnglishIsRejected]' passed (0.008 seconds).
+Test Case '-[RealtimeCapTests.Stage3QualityTests testDispatcherFinalRequestCarriesGlossaryAndReviewContextSnapshot]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testDispatcherFinalRequestCarriesGlossaryAndReviewContextSnapshot]' passed (0.008 seconds).
+Test Case '-[RealtimeCapTests.Stage3QualityTests testMultiSentenceLongFinalWithPunctuationIsOversized]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testMultiSentenceLongFinalWithPunctuationIsOversized]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage3QualityTests testPromptsContainTerminologyAndASRQualityRules]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testPromptsContainTerminologyAndASRQualityRules]' passed (0.008 seconds).
+Test Case '-[RealtimeCapTests.Stage3QualityTests testProperNounGlossaryExtractsMaddieAndSkipsSentenceStartStopwords]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testProperNounGlossaryExtractsMaddieAndSkipsSentenceStartStopwords]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.Stage3QualityTests testTerminologyContextPutsGlossaryFirstAndKeepsBudget]' started.
+Test Case '-[RealtimeCapTests.Stage3QualityTests testTerminologyContextPutsGlossaryFirstAndKeepsBudget]' passed (0.001 seconds).
+Test Suite 'Stage3QualityTests' passed at 2026-12-30 21:06:14.433.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.027 (0.027) seconds
+Test Suite 'SubtitleExperienceRootFixTests' started at 2026-12-30 21:06:14.434.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testBadgeMetricsReserveSpaceAboveText]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testBadgeMetricsReserveSpaceAboveText]' passed (0.053 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testBadgeMetricsVariantsAndAutoWidth]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testBadgeMetricsVariantsAndAutoWidth]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testClearOnScreenClearsActivePreviewAndRestoresOverlaySetting]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testClearOnScreenClearsActivePreviewAndRestoresOverlaySetting]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testContentUpdateDuringCommittedHoldReschedulesExpiry]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testContentUpdateDuringCommittedHoldReschedulesExpiry]' passed (2.346 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testDualLaneBackfillDuringHoldReschedulesLaneExpiry]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testDualLaneBackfillDuringHoldReschedulesLaneExpiry]' passed (2.336 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testDualLaneKeepDisplayHoldExpiresAndClearsCaption]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testDualLaneKeepDisplayHoldExpiresAndClearsCaption]' passed (1.964 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testInactiveLaneBackfillKeepsActiveLaneAndLaneIdentity]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testInactiveLaneBackfillKeepsActiveLaneAndLaneIdentity]' passed (0.006 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testPreviewEndOrderAndRestoreOverlaySetting]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testPreviewEndOrderAndRestoreOverlaySetting]' passed (0.329 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testSameSourceNewSentenceIsNotOverwrittenByStaleLaneUpdate]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testSameSourceNewSentenceIsNotOverwrittenByStaleLaneUpdate]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testScreenBindingPolicyIgnoresMouseAndMigratesOnRemoval]' started.
+Test Case '-[RealtimeCapTests.SubtitleExperienceRootFixTests testScreenBindingPolicyIgnoresMouseAndMigratesOnRemoval]' passed (0.001 seconds).
+Test Suite 'SubtitleExperienceRootFixTests' passed at 2026-12-30 21:06:21.481.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 7.045 (7.048) seconds
+Test Suite 'SubtitleStageTests' started at 2026-12-30 21:06:21.481.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testClearOnScreenResetsStateAndCallbacksInOrder]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testClearOnScreenResetsStateAndCallbacksInOrder]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPreviewModeIsExclusiveAndNeverMixesWithLive]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPreviewModeIsExclusiveAndNeverMixesWithLive]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPreviewOverlayShowsSampleAndAutoClears]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPreviewOverlayShowsSampleAndAutoClears]' passed (0.273 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPreviewSignalsPreviewingSoOverlayRaisesAboveSettings]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPreviewSignalsPreviewingSoOverlayRaisesAboveSettings]' passed (0.272 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPushOverlayContentOnFieldChangesAndBacklogAlpha]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testPushOverlayContentOnFieldChangesAndBacklogAlpha]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testRepeatedPreviewKeepsLatestPreviewUntilItsOwnDeadline]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testRepeatedPreviewKeepsLatestPreviewUntilItsOwnDeadline]' passed (0.398 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testReschedulingHoldInvalidatesPreviousTimer]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testReschedulingHoldInvalidatesPreviousTimer]' passed (3.344 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testScheduleHoldClearsOnExpiry]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testScheduleHoldClearsOnExpiry]' passed (1.928 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testShowOverlayPushesContentThenStyleThenShows]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testShowOverlayPushesContentThenStyleThenShows]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testTargetIsProvisionalUsesInjectedClockForFullShownAt]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testTargetIsProvisionalUsesInjectedClockForFullShownAt]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.SubtitleStageTests testToggleOverlayFlipsSetting]' started.
+Test Case '-[RealtimeCapTests.SubtitleStageTests testToggleOverlayFlipsSetting]' passed (0.005 seconds).
+Test Suite 'SubtitleStageTests' passed at 2026-12-30 21:06:27.723.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 6.238 (6.242) seconds
+Test Suite 'TranslationContractTests' started at 2026-12-30 21:06:27.723.
+Test Case '-[RealtimeCapTests.TranslationContractTests testEmptyAndFailureOutcomeDisplayability]' started.
+Test Case '-[RealtimeCapTests.TranslationContractTests testEmptyAndFailureOutcomeDisplayability]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.TranslationContractTests testEmptyResultDoesNotClearExistingUsablePendingTranslation]' started.
+Test Case '-[RealtimeCapTests.TranslationContractTests testEmptyResultDoesNotClearExistingUsablePendingTranslation]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.TranslationContractTests testQueueStatesPendingPlaceholderFailedTranslatedVerified]' started.
+Test Case '-[RealtimeCapTests.TranslationContractTests testQueueStatesPendingPlaceholderFailedTranslatedVerified]' passed (0.005 seconds).
+Test Case '-[RealtimeCapTests.TranslationContractTests testSameRevisionScreenTranslationNotOverwrittenByDuplicateFinal]' started.
+Test Case '-[RealtimeCapTests.TranslationContractTests testSameRevisionScreenTranslationNotOverwrittenByDuplicateFinal]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.TranslationContractTests testSuspiciousShortIsFlagOnlyNotRejection]' started.
+Test Case '-[RealtimeCapTests.TranslationContractTests testSuspiciousShortIsFlagOnlyNotRejection]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.TranslationContractTests testTranslationStatesRawValues]' started.
+Test Case '-[RealtimeCapTests.TranslationContractTests testTranslationStatesRawValues]' passed (0.000 seconds).
+Test Suite 'TranslationContractTests' passed at 2026-12-30 21:06:27.739.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.014 (0.015) seconds
+Test Suite 'TranslationLanguageContractTests' started at 2026-12-30 21:06:27.739.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testCueRecorderRejectsLeakedBackfillAndFinalize]' started.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testCueRecorderRejectsLeakedBackfillAndFinalize]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testDispatcherPreviewAndFinalNeverDeliverLeakedTranslation]' started.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testDispatcherPreviewAndFinalNeverDeliverLeakedTranslation]' passed (0.003 seconds).
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testGateFinalizeRejectsLeakEvenWhenVerificationToggleOff]' started.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testGateFinalizeRejectsLeakEvenWhenVerificationToggleOff]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testLanguageContractTableAndSharedInvariant]' started.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testLanguageContractTableAndSharedInvariant]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testProgressiveGateAlsoRejectsLeakedLanguage]' started.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testProgressiveGateAlsoRejectsLeakedLanguage]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testPromptsExplicitlyForbidSourceLanguageLeak]' started.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testPromptsExplicitlyForbidSourceLanguageLeak]' passed (0.004 seconds).
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testReviewerRejectsLeakedLanguageCorrection]' started.
+Test Case '-[RealtimeCapTests.TranslationLanguageContractTests testReviewerRejectsLeakedLanguageCorrection]' passed (0.001 seconds).
+Test Suite 'TranslationLanguageContractTests' passed at 2026-12-30 21:06:27.757.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.017 (0.018) seconds
+Test Suite 'TranslationSingleFlightTests' started at 2026-12-30 21:06:27.757.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testConcurrentPreviewAndFinalShareSingleInFlightRequest]' started.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testConcurrentPreviewAndFinalShareSingleInFlightRequest]' passed (0.033 seconds).
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testDifferentRevisionsAreSeparateJobs]' started.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testDifferentRevisionsAreSeparateJobs]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testEngineFailureIsNotCachedAndCanRetry]' started.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testEngineFailureIsNotCachedAndCanRetry]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testFinalThenPreviewReusesCachedOutcome]' started.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testFinalThenPreviewReusesCachedOutcome]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testJobKeyStableForSentenceRevisionAndFallbackText]' started.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testJobKeyStableForSentenceRevisionAndFallbackText]' passed (0.000 seconds).
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testPreviewThenFinalSharesSingleEngineCall]' started.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testPreviewThenFinalSharesSingleEngineCall]' passed (0.001 seconds).
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testRevisionAndStateReplacementRules]' started.
+Test Case '-[RealtimeCapTests.TranslationSingleFlightTests testRevisionAndStateReplacementRules]' passed (0.000 seconds).
+Test Suite 'TranslationSingleFlightTests' passed at 2026-12-30 21:06:27.793.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.036 (0.036) seconds
+Test Suite 'UnifiedLLMDispatchTests' started at 2026-12-30 21:06:27.793.
+Test Case '-[RealtimeCapTests.UnifiedLLMDispatchTests testCancelledWaiterDoesNotConsumeGateSlot]' started.
+Test Case '-[RealtimeCapTests.UnifiedLLMDispatchTests testCancelledWaiterDoesNotConsumeGateSlot]' passed (0.052 seconds).
+Test Case '-[RealtimeCapTests.UnifiedLLMDispatchTests testGateReleasesHighestPriorityFinalBeforePreviewAndReview]' started.
+Test Case '-[RealtimeCapTests.UnifiedLLMDispatchTests testGateReleasesHighestPriorityFinalBeforePreviewAndReview]' passed (0.097 seconds).
+Test Case '-[RealtimeCapTests.UnifiedLLMDispatchTests testReviewUsesSharedGateOnlyWhenSharingTranslationServer]' started.
+Test Case '-[RealtimeCapTests.UnifiedLLMDispatchTests testReviewUsesSharedGateOnlyWhenSharingTranslationServer]' passed (0.002 seconds).
+Test Suite 'UnifiedLLMDispatchTests' passed at 2026-12-30 21:06:27.945.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.151 (0.152) seconds
+Test Suite 'RealtimeCapTests.xctest' passed at 2026-12-30 21:06:27.945.
+	 Executed 312 tests, with 0 failures (0 unexpected) in 22.680 (22.724) seconds
+Test Suite 'All tests' passed at 2026-12-30 21:06:27.946.
+	 Executed 312 tests, with 0 failures (0 unexpected) in 22.680 (22.725) seconds
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

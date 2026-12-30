@@ -32,6 +32,8 @@ public struct ModelManagementView<Model: AppFacade>: View {
     @ObservedObject private var store: ModelPackStore
     @State private var exportItem: ModelPackTransferItem?
     @State private var showExporter = false
+    @State private var pendingSystemAsset: OfflineAssetPack?
+    @State private var showSystemAssetCleanup = false
 
     public init(model: Model) {
         self._model = ObservedObject(wrappedValue: model)
@@ -98,7 +100,27 @@ public struct ModelManagementView<Model: AppFacade>: View {
         } message: { row in
             Text("将移除「\(row.name)」所属模型包版本 \(row.version ?? "") 的全部文件。旧模型目录不会被移动或删除；此操作不可撤销。")
         }
-        .task { await store.refreshAsync() }
+        .confirmationDialog("删除系统语音资产？", isPresented: $showSystemAssetCleanup, presenting: pendingSystemAsset) { pack in
+            Button("删除「\(pack.title)」（需要管理员授权）", role: .destructive) {
+                let target = pack
+                pendingSystemAsset = nil
+                Task { _ = await store.deleteSystemAssets([target]) }
+            }
+            Button("打开系统设置清理") {
+                pendingSystemAsset = nil
+                SystemAssetCleaner.openSystemSettings()
+            }
+            Button("取消", role: .cancel) { pendingSystemAsset = nil }
+        } message: { pack in
+            Text("「\(pack.title)」约 \(OfflineAssetSummary.mbText(pack.bytes))。该目录由 macOS 管理，直接删除会弹出管理员授权；也可以打开系统设置 › 语言与地区 清理。")
+        }
+        .onChange(of: showSystemAssetCleanup) { _, shown in
+            if !shown { pendingSystemAsset = nil }
+        }
+        .task {
+            await store.refreshAsync()
+            await store.refreshSystemAssets()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("模型与运行时")
     }
@@ -242,7 +264,7 @@ public struct ModelManagementView<Model: AppFacade>: View {
         let isFallback = pack.manifest.packID == ModelPackCatalog.fallbackPackID
         return VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(pack.manifest.displayName).font(.headline)
+                Text(pack.manifest.displayName.freeEditionWording).font(.headline)
                 Text(pack.manifest.version).font(.caption).foregroundStyle(.secondary)
                 if let usage = store.runtimeUsage.usageLabel(for: pack) {
                     tagBadge(usage, color: usage.hasPrefix("正在使用") ? .green : .orange)
@@ -267,7 +289,7 @@ public struct ModelManagementView<Model: AppFacade>: View {
                         .font(.caption)
                 }
             }
-            Text(pack.manifest.summary)
+            Text(pack.manifest.summary.freeEditionWording)
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) {
@@ -279,7 +301,7 @@ public struct ModelManagementView<Model: AppFacade>: View {
             }
             .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 6) {
-                if pack.manifest.variant == .uncensored { tagBadge("无审查", color: .orange) } else { tagBadge("官方", color: .blue) }
+                if pack.manifest.variant == .uncensored { tagBadge("自由版", color: .orange) } else { tagBadge("官方", color: .blue) }
                 ForEach(pack.manifest.tags, id: \.self) { t in tagBadge(t.label, color: .secondary) }
                 Spacer(minLength: 0)
             }
@@ -316,7 +338,7 @@ public struct ModelManagementView<Model: AppFacade>: View {
                     .frame(width: 18)
                 Text(row.name).font(.body)
                 Text(row.role.label).font(.caption).foregroundStyle(.secondary)
-                if row.variant == .uncensored { tagBadge("无审查", color: .orange) } else { tagBadge("官方", color: .blue) }
+                if row.variant == .uncensored { tagBadge("自由版", color: .orange) } else { tagBadge("官方", color: .blue) }
                 ForEach(row.tags.filter { $0 != .uncensored }, id: \.self) { t in tagBadge(t.label, color: .secondary) }
                 Spacer(minLength: 8)
                 Text(row.statusText)
@@ -387,17 +409,17 @@ public struct ModelManagementView<Model: AppFacade>: View {
         let active = ui.onboardingActivePackID == pack.id
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(pack.title).font(.headline)
-                if pack.isRecommended { tagBadge("推荐", color: .blue) }
-                if pack.kind == .uncensored { tagBadge("无审查", color: .orange) }
+                Text(pack.title.freeEditionWording).font(.headline)
+                if pack.isRecommended { tagBadge("推荐安装", color: .blue) }
+                if pack.kind == .uncensored { tagBadge("自由版", color: .orange) }
                 if pack.kind == .fallback { tagBadge("不下载权重", color: .secondary) }
                 Spacer(minLength: 8)
                 if installed { tagBadge("已安装", color: .green) }
             }
-            Text(pack.manifest.summary)
+            Text(pack.manifest.summary.freeEditionWording)
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(pack.componentSummary)
+            Text(pack.componentSummary.freeEditionWording)
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 14) {
                 Text("下载大小 \(pack.totalSizeText)")
@@ -500,32 +522,210 @@ public struct ModelManagementView<Model: AppFacade>: View {
 
     // MARK: - 运行时
 
+    private var runtimeControlsDisabled: Bool {
+        store.isRunning || store.phase.isBusy || store.isRuntimeBusy || store.systemAssetBusy
+    }
+
+    private var missingRuntimeCount: Int {
+        store.runtimeRows.filter { !$0.installed }.count
+    }
+
     @ViewBuilder
     private var runtimeTab: some View {
-        Text("运行时位于 Application Support/RealtimeCap/Runtime 或内嵌 App / ~/LocalEngines。视图只读取状态。")
-            .font(.caption).foregroundStyle(.secondary)
-        ForEach(store.runtimeRows) { r in
+        Text("运行时由 App 自动下载并安装到 Application Support/RealtimeCap/Runtime，无需命令行，也无需提前安装 Python 或 llama-server；已有的旧运行时继续可用。")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 10) {
+            Button("一键安装运行时（Python + llama.cpp）") {
+                Task { _ = await store.installAllRuntime() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(runtimeControlsDisabled || missingRuntimeCount == 0)
+            if missingRuntimeCount == 0 {
+                Label("运行时已齐备", systemImage: "checkmark.circle.fill")
+                    .font(.callout).foregroundStyle(.green)
+            } else {
+                Text("还需安装 \(missingRuntimeCount) 项")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            Spacer(minLength: 8)
+            Button("重新检查") {
+                Task {
+                    await store.refreshAsync(invalidatingSizes: true)
+                    await store.refreshSystemAssets()
+                }
+            }
+            .disabled(store.phase.isBusy || store.isRuntimeBusy)
+        }
+        .padding(10)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+        if let u = store.runtimeInstall {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Image(systemName: r.installed ? "checkmark.circle.fill" : "xmark.circle")
-                        .foregroundStyle(r.installed ? .green : .orange)
-                    Text(r.name).font(.body.weight(.medium))
-                    Spacer(minLength: 8)
-                    Text(r.installed ? (r.inUse ? "正在使用" : "已安装 · 未使用") : "未安装")
-                        .font(.caption)
-                        .foregroundStyle(r.installed ? (r.inUse ? Color.primary : .secondary) : .orange)
+                    ProgressView().controlSize(.small)
+                    Text("\(u.component.label) · \(u.detail)")
+                        .font(.callout)
+                        .lineLimit(2)
                 }
-                Text(r.detail).font(.callout).foregroundStyle(.secondary)
-                HStack(spacing: 12) {
-                    Text("版本 \(r.version)")
-                    Text("大小 \(r.sizeText)")
-                    if !r.source.isEmpty { Text("来源 \(r.source)") }
+                if let p = u.progress {
+                    ProgressView(value: min(max(p, 0), 1)).progressViewStyle(.linear)
                 }
-                .font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.opacity(0.08)))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("正在安装运行时：\(u.detail)")
         }
+        if let msg = store.runtimeInstallMessage {
+            Label(msg, systemImage: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(.green)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let err = store.runtimeInstallError {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(err, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("请确认网络可访问 github.com / pypi.org 后重试；也可导入带运行时的离线包。")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.red.opacity(0.07)))
+        }
+
+        ForEach(store.runtimeRows) { r in
+            runtimeRowCard(r)
+        }
+
+        Divider().padding(.vertical, 4)
+        systemAssetsSection
+    }
+
+    private func runtimeComponent(for row: ModelRuntimeRow) -> RuntimeComponent? {
+        switch row.id {
+        case "python": return .python
+        case "llama": return .llama
+        default: return nil
+        }
+    }
+
+    private func runtimeRowCard(_ r: ModelRuntimeRow) -> some View {
+        let comp = runtimeComponent(for: r)
+        let installingThis = store.runtimeInstall?.component == comp
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: r.installed ? "checkmark.circle.fill" : "xmark.circle")
+                    .foregroundStyle(r.installed ? .green : .orange)
+                Text(r.name).font(.body.weight(.medium))
+                Spacer(minLength: 8)
+                Text(r.installed ? (r.inUse ? "正在使用" : "已安装 · 未使用") : "未安装")
+                    .font(.caption)
+                    .foregroundStyle(r.installed ? (r.inUse ? Color.primary : .secondary) : .orange)
+                if let comp {
+                    Button(r.installed ? "重新安装" : "安装") {
+                        Task { _ = await store.installRuntime(comp) }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(runtimeControlsDisabled)
+                    .accessibilityLabel("\(r.installed ? "重新安装" : "安装")\(r.name)")
+                }
+            }
+            Text(r.detail).font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Text("版本 \(r.version)")
+                Text("大小 \(r.sizeText)")
+                if !r.source.isEmpty { Text("来源 \(r.source)") }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            if installingThis {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(store.runtimeInstall?.detail ?? "安装中…")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        }
+        .padding(10)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var systemAssetsSection: some View {
+        let summary = store.systemAssetSummary
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("系统语音资产（Apple 管理）").font(.subheadline.weight(.semibold))
+                Spacer(minLength: 8)
+                if store.systemAssetBusy {
+                    ProgressView().controlSize(.small)
+                }
+                Button("打开系统设置") { SystemAssetCleaner.openSystemSettings() }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+            }
+            Text("Apple Speech 下载到本机的识别/翻译资产。App 可直接查看占用并删除；直接删除系统目录会请求管理员授权，也可以一键打开系统设置 › 语言与地区。")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Text("合计 \(OfflineAssetSummary.mbText(summary.totalBytes))")
+                Text("已装识别语言 \(summary.installedLocales.count) 个")
+                if !summary.installedLocales.isEmpty {
+                    Text(summary.installedLocales.prefix(6).joined(separator: " / "))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.caption).foregroundStyle(.secondary)
+
+            if summary.packs.isEmpty {
+                Text("未检测到系统语音资产。").font(.callout).foregroundStyle(.secondary)
+            } else {
+                ForEach(summary.packs) { pack in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: pack.kind == .speech ? "waveform" : "character.bubble")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pack.title.freeEditionWording).font(.callout)
+                            Text("\(pack.kind == .speech ? "语音识别" : (pack.kind == .translation ? "翻译" : "公共组件")) · \(OfflineAssetSummary.mbText(pack.bytes))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Button("删除") {
+                            pendingSystemAsset = pack
+                            showSystemAssetCleanup = true
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(store.isRunning || store.systemAssetBusy || store.isRuntimeBusy)
+                        .accessibilityLabel("删除 \(pack.title)")
+                    }
+                    .padding(8)
+                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
+            if let msg = store.systemAssetMessage {
+                Label(msg, systemImage: "checkmark.circle.fill")
+                    .font(.caption).foregroundStyle(.green)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let err = store.systemAssetError {
+                Label(err, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("系统语音资产管理")
     }
 
     // MARK: - 离线包

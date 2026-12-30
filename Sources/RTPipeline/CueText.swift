@@ -13,6 +13,15 @@ import RTStyle
 
 public enum CueText {
 
+    /// 同一实例追加内容可沿用前缀预览，识别器改写已有词时原译文不再对应。
+    public static func canExtendPreview(from old: String, to new: String) -> Bool {
+        if old == new { return true }
+        let trim = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+        let prefix = old.trimmingCharacters(in: trim)
+        guard !prefix.isEmpty else { return false }
+        return new.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil
+    }
+
     /// C：历史标记统一指纹（复用 RTModel.HistoryMark 的归一化 + SHA-256，确保全项目同口径）。
     public static func historyFingerprint(_ s: String) -> String {
         HistoryMark.fingerprint(s)

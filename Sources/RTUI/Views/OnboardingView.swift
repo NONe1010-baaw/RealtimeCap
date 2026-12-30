@@ -71,10 +71,36 @@ public struct OnboardingView<Model: AppFacade>: View {
                 .accessibilityLabel("本机状态")
 
                 if !hasRuntime {
-                    Text("未检测到完整的本地推理运行时：可先启用仅兜底包（系统语音资产 + 本机机翻语言包，不下载权重）。标准包 / 高精度包需要先装好运行时。")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("未检测到完整的本地推理运行时。可点下方按钮由 App 自动安装 Python 识别运行时与 llama.cpp 翻译运行时，无需命令行；也可以先启用仅兜底包（系统语音资产 + 本机机翻语言包，不下载权重）。")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            Button("一键安装运行时（Python + llama.cpp）") {
+                                Task { _ = await store.installAllRuntime() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(store.phase.isBusy || store.isRuntimeBusy)
+                            if let u = store.runtimeInstall {
+                                ProgressView().controlSize(.small)
+                                Text(u.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        if let err = store.runtimeInstallError {
+                            Text(err).font(.caption).foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let msg = store.runtimeInstallMessage {
+                            Label(msg, systemImage: "checkmark.circle.fill")
+                                .font(.caption).foregroundStyle(.green)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.orange.opacity(0.08)))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("安装本地推理运行时")
                 }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 215), spacing: 12, alignment: .top)],

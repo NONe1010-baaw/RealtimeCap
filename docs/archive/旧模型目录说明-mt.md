@@ -2,13 +2,13 @@
 
 来源：`~/LocalEngines/models/`（2026-12-27 实测用的同一份文件）。
 这几档是方案 §3.3 里的「本机 AI」翻译后端，和 `../asr/` 是一对：识别 → 翻译。
-**现行策略（0.2.2 模型包）：翻译/复核默认官方版（`qwen3.5-4b-official` 高精度包 / `qwen3.5-0.8b` 标准包）；无审查版 `qwen3.5-4b-abliterated` 为独立可选档，不默认、不静默替换。**
+**现行策略（0.2.2 模型包）：翻译/复核默认官方版（`qwen3.5-4b-official` 高精度包 / `qwen3.5-0.8b` 标准包）；自由版版 `qwen3.5-4b-abliterated` 为独立可选档，不默认、不静默替换。**
 
 | 档位 | 目录 | 磁盘 | 模型文件 | 实测（M2 16GB） |
 |---|---|---|---|---|
 | 轻 | `qwen3.5-0.8b/` | 1.0GB | `Qwen3.5-0.8B-Q4_K_M-nothink.gguf`（关思考版，Modelfile 用的就是它）、`Qwen3.5-0.8B-Q4_K_M.gguf`（原版） | 整句 0.12–0.19s，内存 341MB；`three thirty` 3/3 漏成「下午三点」，必须带数字兜底 |
 | 官方 4B（默认） | `qwen3.5-4b-official/` | 2.5GB | `Qwen3.5-4B-Q4_K_M.gguf` | 官方版，高精度模型包组件 |
-| 无审查 4B（可选） | `qwen3.5-4b-abliterated/` | 2.9GB | `Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf` + `Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf` | 整句 0.43–0.99s，6 句 3 轮全对；建议 2K 上下文（Modelfile 里写的是 32768，跑翻译时改小） |
+| 自由版 4B（可选） | `qwen3.5-4b-abliterated/` | 2.9GB | `Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf` + `Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf` | 整句 0.43–0.99s，6 句 3 轮全对；建议 2K 上下文（Modelfile 里写的是 32768，跑翻译时改小） |
 
 提示词（实测最短可用）：
 `你是实时字幕翻译器。把用户输入的一句话翻译成自然、口语化的简体中文。只输出译文，不要解释，不要加引号。`

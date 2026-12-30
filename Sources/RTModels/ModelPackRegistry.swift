@@ -222,7 +222,7 @@ public enum ModelPackScan {
                         : componentPath(pack: pack, component: c)
                 let installed = pack.manifest.packID == "realtimecap-fallback" || (path != nil && FileManager.default.fileExists(atPath: path!))
                 covered.insert(key)
-                rows.append(ModelAssetRow(id: key, modelID: c.modelID, name: c.name, role: c.role,
+                rows.append(ModelAssetRow(id: key, modelID: c.modelID, name: c.name.freeEditionWording, role: c.role,
                                           variant: c.variant, tags: c.tags, supportedLanguages: c.supportedLanguages,
                                           license: c.license, sizeBytes: c.sizeBytes,
                                           minMemoryGB: c.minMemoryGB ?? pack.manifest.minMemoryGB,
@@ -376,6 +376,12 @@ public enum ModelPackScan {
     }
 
     static func runtimeRootOwning(_ binary: URL) -> URL {
+        // 新运行时布局：Runtime/<组件目录>/...；整目录算一个运行时占用，避免漏算同目录的 Python base 或 dylib。
+        if let r = binary.path.range(of: "/Runtime/") {
+            let base = String(binary.path[..<r.upperBound])
+            let rest = binary.path[r.upperBound...].split(separator: "/").first.map(String.init) ?? ""
+            if !rest.isEmpty { return URL(fileURLWithPath: base + rest, isDirectory: true) }
+        }
         var u = binary.deletingLastPathComponent()
         if u.lastPathComponent == "bin" { u = u.deletingLastPathComponent() }
         return u
@@ -383,7 +389,13 @@ public enum ModelPackScan {
 
     static func runtimeSource(_ binary: URL) -> String {
         if let r = Bundle.main.resourceURL, binary.path.hasPrefix(r.path) { return "内嵌 App" }
-        if binary.path.contains("Library/Application Support/RealtimeCap") { return "模型包安装" }
+        if let r = binary.path.range(of: "/Runtime/") {
+            // 运行时页一键安装的目录名固定为 python-3.12 / llama-b<rev>；其余属于离线模型包解出的 runtime/。
+            let name = binary.path[r.upperBound...].split(separator: "/").first.map(String.init) ?? ""
+            if name.hasPrefix("python-") || name.hasPrefix("llama-") { return "App 内安装" }
+            if binary.path.contains("Application Support/RealtimeCap") { return "模型包安装" }
+        }
+        if binary.path.contains("Application Support/RealtimeCap") { return "模型包安装" }
         if binary.path.contains("LocalEngines") { return "~/LocalEngines" }
         return "环境变量"
     }

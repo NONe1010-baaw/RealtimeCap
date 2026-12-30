@@ -1,0 +1,578 @@
+{
+  "entries" : {
+    "recognition|qwen3-asr-0.6b" : {
+      "modelFileFingerprint" : "fbae2d3f3e5f33f64f55deee22787bf5e4a531fb9be19846e81b48712203cf7c",
+      "modelID" : "qwen3-asr-0.6b",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:00:54Z",
+        "modelID" : "qwen3-asr-0.6b",
+        "p50Ms" : 143.67252588272095,
+        "p90Ms" : 154.34205532073975,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 145.42198181152344
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 154.34205532073975
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 141.18897914886475
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 144.0889835357666
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 140.733003616333
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 168.79403591156006
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 132.25603103637695
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 143.1601047515869
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 143.2560682296753
+          },
+          {
+            "modelID" : "qwen3-asr-0.6b",
+            "ms" : 147.64893054962158
+          }
+        ],
+        "stage" : "recognition"
+      },
+      "stage" : "recognition"
+    },
+    "recognition|qwen3-asr-1.7b" : {
+      "modelFileFingerprint" : "b3f3b926e37db6e993097d8663b2b3d074874ef986046df3e4af8e3feb985b98",
+      "modelID" : "qwen3-asr-1.7b",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:01:28Z",
+        "modelID" : "qwen3-asr-1.7b",
+        "p50Ms" : 447.79497385025024,
+        "p90Ms" : 449.8460292816162,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 444.18203830718994
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 449.22006130218506
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 448.0229616165161
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 453.7529945373535
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 448.15897941589355
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 435.0379705429077
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 447.5669860839844
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 442.57402420043945
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 442.1800374984741
+          },
+          {
+            "modelID" : "qwen3-asr-1.7b",
+            "ms" : 449.8460292816162
+          }
+        ],
+        "stage" : "recognition"
+      },
+      "stage" : "recognition"
+    },
+    "review|qwen3.5-0.8b" : {
+      "modelFileFingerprint" : "907299486bcf6aa6ccaaef5ed483487621af7a6c3c4499a014fcad13f8052588",
+      "modelID" : "qwen3.5-0.8b",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:02:11Z",
+        "modelID" : "qwen3.5-0.8b",
+        "p50Ms" : 179.1425347328186,
+        "p90Ms" : 186.50496006011963,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 179.3299913406372
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 173.41208457946777
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 182.78098106384277
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 175.82595348358154
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 178.955078125
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 186.36298179626465
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 186.50496006011963
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 190.67203998565674
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 160.27498245239258
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 160.99607944488525
+          }
+        ],
+        "stage" : "review"
+      },
+      "stage" : "review"
+    },
+    "review|qwen3.5-0.8b-uncensored" : {
+      "modelFileFingerprint" : "d6d9c3b037de263104028c016c30e410f7408e494648ecd15d7b86c40d017caa",
+      "modelID" : "qwen3.5-0.8b-uncensored",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:02:19Z",
+        "modelID" : "qwen3.5-0.8b-uncensored",
+        "p50Ms" : 35.782039165496826,
+        "p90Ms" : 36.35096549987793,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 36.579012870788574
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 36.35096549987793
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 35.79401969909668
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 35.86995601654053
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 36.244988441467285
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 35.77005863189697
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 33.88106822967529
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 33.13601016998291
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 32.8289270401001
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 32.93001651763916
+          }
+        ],
+        "stage" : "review"
+      },
+      "stage" : "review"
+    },
+    "review|qwen3.5-4b" : {
+      "modelFileFingerprint" : "a03baa7a084de8849bdc4bf028d8536a6d4b10bf62fd52b1596c7584cd4883cc",
+      "modelID" : "qwen3.5-4b",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:02:17Z",
+        "modelID" : "qwen3.5-4b",
+        "p50Ms" : 119.81755495071411,
+        "p90Ms" : 121.72508239746094,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 121.04606628417969
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 122.77507781982422
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 120.11802196502686
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 119.85599994659424
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 119.35698986053467
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 119.77910995483398
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 119.346022605896
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 119.73690986633301
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 121.72508239746094
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 119.70293521881104
+          }
+        ],
+        "stage" : "review"
+      },
+      "stage" : "review"
+    },
+    "review|qwen3.5-4b-official" : {
+      "modelFileFingerprint" : "2308389fa8ee554f5b6ca632443c091caa00042654f67c207cd3597d0417a8a3",
+      "modelID" : "qwen3.5-4b-official",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:02:08Z",
+        "modelID" : "qwen3.5-4b-official",
+        "p50Ms" : 116.35756492614746,
+        "p90Ms" : 119.47298049926758,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 118.54410171508789
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 115.43595790863037
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 115.65399169921875
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 116.52708053588867
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 119.47298049926758
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 120.12600898742676
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 118.65603923797607
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 115.92292785644531
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 115.60797691345215
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 116.18804931640625
+          }
+        ],
+        "stage" : "review"
+      },
+      "stage" : "review"
+    },
+    "translation|qwen3.5-0.8b" : {
+      "modelFileFingerprint" : "907299486bcf6aa6ccaaef5ed483487621af7a6c3c4499a014fcad13f8052588",
+      "modelID" : "qwen3.5-0.8b",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:01:31Z",
+        "modelID" : "qwen3.5-0.8b",
+        "p50Ms" : 129.66454029083252,
+        "p90Ms" : 192.24393367767334,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 143.60308647155762
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 205.21700382232666
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 130.87999820709229
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 128.31604480743408
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 128.44908237457275
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 192.24393367767334
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 128.3499002456665
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 128.36098670959473
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 118.25001239776611
+          },
+          {
+            "modelID" : "qwen3.5-0.8b",
+            "ms" : 191.85900688171387
+          }
+        ],
+        "stage" : "translation"
+      },
+      "stage" : "translation"
+    },
+    "translation|qwen3.5-0.8b-uncensored" : {
+      "modelFileFingerprint" : "d6d9c3b037de263104028c016c30e410f7408e494648ecd15d7b86c40d017caa",
+      "modelID" : "qwen3.5-0.8b-uncensored",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:02:02Z",
+        "modelID" : "qwen3.5-0.8b-uncensored",
+        "p50Ms" : 128.26550006866455,
+        "p90Ms" : 141.28291606903076,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 141.28291606903076
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 131.55508041381836
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 141.99590682983398
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 124.97591972351074
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 134.4660520553589
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 134.02700424194336
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 124.15897846221924
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 114.01104927062988
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 113.96205425262451
+          },
+          {
+            "modelID" : "qwen3.5-0.8b-uncensored",
+            "ms" : 113.38996887207031
+          }
+        ],
+        "stage" : "translation"
+      },
+      "stage" : "translation"
+    },
+    "translation|qwen3.5-4b" : {
+      "modelFileFingerprint" : "a03baa7a084de8849bdc4bf028d8536a6d4b10bf62fd52b1596c7584cd4883cc",
+      "modelID" : "qwen3.5-4b",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:01:59Z",
+        "modelID" : "qwen3.5-4b",
+        "p50Ms" : 478.3344864845276,
+        "p90Ms" : 514.1209363937378,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 478.2559871673584
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 478.4129858016968
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 474.2898941040039
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 514.1209363937378
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 474.4929075241089
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 520.2610492706299
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 490.090012550354
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 477.87797451019287
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 512.328028678894
+          },
+          {
+            "modelID" : "qwen3.5-4b",
+            "ms" : 472.8410243988037
+          }
+        ],
+        "stage" : "translation"
+      },
+      "stage" : "translation"
+    },
+    "translation|qwen3.5-4b-official" : {
+      "modelFileFingerprint" : "2308389fa8ee554f5b6ca632443c091caa00042654f67c207cd3597d0417a8a3",
+      "modelID" : "qwen3.5-4b-official",
+      "result" : {
+        "isValid" : true,
+        "machineFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+        "measuredAt" : "2026-12-30T14:01:45Z",
+        "modelID" : "qwen3.5-4b-official",
+        "p50Ms" : 566.9685006141663,
+        "p90Ms" : 612.6099824905396,
+        "sampleCount" : 10,
+        "samples" : [
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 568.1489706039429
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 566.864013671875
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 565.5989646911621
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 642.6379680633545
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 567.0729875564575
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 612.6099824905396
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 585.2049589157104
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 565.9959316253662
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 565.7460689544678
+          },
+          {
+            "modelID" : "qwen3.5-4b-official",
+            "ms" : 566.3840770721436
+          }
+        ],
+        "stage" : "translation"
+      },
+      "stage" : "translation"
+    }
+  },
+  "hardwareFingerprint" : "Mac14,2|Apple M2|16GB|macOS 27.3.1|app 0.2.16|rule 1",
+  "ruleVersion" : 1,
+  "schemaVersion" : 1,
+  "updatedAt" : "2026-12-30T14:02:19Z"
+}

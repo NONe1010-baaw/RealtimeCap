@@ -31,6 +31,7 @@ public protocol AppFacade: ObservableObject {
     var settingsUI: SettingsUIState { get }
     var workbenchUI: WorkbenchUIState { get }
     var modelPackStore: ModelPackStore { get }
+    var recommendation: ModelRecommendationCenter { get }
     var verify: VerifyCenter { get }
     var models: LocalModelManager { get }
     var processVerification: ProcessVerificationLog { get }

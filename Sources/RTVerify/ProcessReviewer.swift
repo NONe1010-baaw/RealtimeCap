@@ -483,6 +483,7 @@ public final class ProcessReviewer {
     /// 像解释不像译文：常见说明性措辞，或 OK 开头的长句。
     public static func looksLikeExplanation(_ s: String) -> Bool {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if TranslationText.subtitleContent(t) != t { return true }
         let low = t.lowercased()
         if low.hasPrefix("ok"), t.count > 6 { return true }
         let markers = [

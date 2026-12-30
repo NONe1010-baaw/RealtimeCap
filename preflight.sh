@@ -55,7 +55,8 @@ ver = m.group(1)
 params = json.loads((root / f"params-{ver}.json").read_text())
 assert params.get("version") == ver, "params version mismatch"
 required = ["translate-zh", "translate-strict-zh", "translate-zh-other", "translate-other",
-            "translate-strict-other", "review-zh", "review-other"]
+            "translate-strict-other", "translate-literal-zh", "translate-literal-other",
+            "translate-literal-zh-other", "review-zh", "review-other"]
 for base in required:
     f = root / f"{base}-{ver}.txt"
     assert f.is_file() and f.read_text().strip(), f"缺少/空模板 {f}"
@@ -70,7 +71,7 @@ fi
 echo
 
 echo "-- ASR 断句/静音门控 Python 单测 --"
-if ( cd "$(dirname "$0")" && PYTHONPATH=Resources python3 -m unittest Tests/Python/test_asr_sentence_cutter.py Tests/Python/test_repeat_utterance.py Tests/Python/test_hv34_rate_and_hallucination.py Tests/Python/test_root_cause_bridge.py > /tmp/preflight-python.log 2>&1 ); then
+if ( cd "$(dirname "$0")" && PYTHONPATH=Resources python3 -m unittest Tests/Python/test_asr_sentence_cutter.py Tests/Python/test_caption_revisions.py Tests/Python/test_repeat_utterance.py Tests/Python/test_hv34_rate_and_hallucination.py Tests/Python/test_root_cause_bridge.py > /tmp/preflight-python.log 2>&1 ); then
   echo "  [PASS] $(grep -E 'Ran [0-9]+ tests' /tmp/preflight-python.log | tail -1)"
 else
   echo "  [FAIL] Python 单测失败，见 /tmp/preflight-python.log"

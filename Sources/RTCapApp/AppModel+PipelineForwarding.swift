@@ -57,6 +57,8 @@ extension AppModel {
     var audioOffset: Double { pipeline.session.audioOffset }
 
     func start() {
+        // 用户开始字幕会话：未完成的模型测速立即取消并释放临时服务，不抢资源。
+        recommendation.cancelBenchmark()
         // 缺模型时先拦在启动前并说明去哪里装，不静默换模型或改运行模式。
         pipeline.session.asrIssue = nil
         if let issue = preStartModelIssue() {

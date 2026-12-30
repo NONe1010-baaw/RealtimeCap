@@ -313,7 +313,7 @@ public enum ModelPackInstaller {
                 let name = isDir ? d.lastPathComponent : d.deletingPathExtension().lastPathComponent
                 let lowerName = name.lowercased()
                 if lowerName.contains("uncensored") || lowerName.contains("abliterated") {
-                    throw ModelPackError.invalidManifest("ASR 模型仅允许官方原版，拒绝无审查版本：\(name)")
+                    throw ModelPackError.invalidManifest("ASR 模型仅允许官方原版，拒绝自由版模型：\(name)")
                 }
                 let (fs, sz) = try collectFiles(root: dir, sub: isDir ? "models/asr/\(d.lastPathComponent)" : "models/asr/\(d.lastPathComponent)")
                 files += fs

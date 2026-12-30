@@ -58,12 +58,12 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
-    /// 系统提示词（总纲 §5：资源文件 `Resources/prompts/translate-zh-v1.txt`，版本号 `PromptLibrary.version`）。
+    /// 系统提示词（总纲 §5：资源文件 `Resources/prompts/translate-zh-<version>.txt`，版本号 `PromptLibrary.version`）。
     public static var systemPrompt: String {
         PromptLibrary.raw("translate-zh-\(PromptLibrary.version).txt")
     }
 
-    /// 数字/时间校验没过时的更严格重试提示词（`Resources/prompts/translate-strict-zh-v1.txt`）。
+    /// 数字/时间校验没过时的更严格重试提示词（`Resources/prompts/translate-strict-zh-<version>.txt`）。
     public static var strictPrompt: String {
         PromptLibrary.raw("translate-strict-zh-\(PromptLibrary.version).txt")
     }
@@ -95,7 +95,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
-    /// 按目标语言生成系统提示词（资源模板 `translate-zh-other-v1.txt` / `translate-other-v1.txt`）。
+    /// 按目标语言生成系统提示词（资源模板 `translate-zh-other-<version>.txt` / `translate-other-<version>.txt`）。
     public static func systemPrompt(target: String) -> String {
         if target == "zh-Hans" { return systemPrompt }
         let name = targetLanguageName(target)
@@ -108,7 +108,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         ])
     }
 
-    /// 数字/时间校验没过时的更严格重试提示词（资源模板 `translate-strict-other-v1.txt`）。
+    /// 数字/时间校验没过时的更严格重试提示词（资源模板 `translate-strict-other-<version>.txt`）。
     public static func strictPrompt(target: String) -> String {
         if target == "zh-Hans" { return strictPrompt }
         return PromptLibrary.template("translate-strict-other-\(PromptLibrary.version).txt", vars: [
@@ -300,7 +300,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     }
 
     private func requestKey(_ request: TranslationRequest) -> String {
-        "\(self.model.rawValue)\u{1F}\(request.targetLocale.isEmpty ? targetLocale : request.targetLocale)\u{1F}\(request.context)\u{1F}\(request.text)"
+        "\(self.model.rawValue)\u{1F}\(request.coversFullSource)\u{1F}\(request.targetLocale.isEmpty ? targetLocale : request.targetLocale)\u{1F}\(request.context)\u{1F}\(request.text)"
     }
 
     private func cacheLookup(_ text: String) -> String? {
@@ -464,7 +464,8 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
-    /// 极短句第二译文（直译提示）：不写缓存、不参与单飞，优先级低；失败抛错由上层忽略。
+    /// 极短句第二译文（直译提示）：不写缓存、不参与单飞，优先级最低；失败抛错由上层忽略。
+    /// B3：与复核同属后台质量检查 → 走 `.review` 优先级统一闸门；不再触发“翻译开始”钩子去取消复核。
     public func translateLiteral(_ text: String) async throws -> (String, Double) {
         let t0 = Date()
         let sim = Self.simulatedLatencyMs
@@ -473,15 +474,12 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             return (Self.simulatedOutput, Date().timeIntervalSince(t0) * 1000)
         }
         try Task.checkCancellation()
-        fireTranslationStart()
-        bumpBusy(1)
-        defer { bumpBusy(-1) }
-        try await gate.acquire(priority: .preview)
+        try await gate.acquire(priority: .review)
         do {
             Self.countRequest()
             try await Self.ensureServer(for: model)
             let target = targetLocale
-            let out = Self.clean(try await call(model: model, text: text,
+            let out = Self.clean(try await call(model: model, text: TranslationInput.normalizeAmounts(text),
                                                 prompt: Self.literalPrompt(target: target),
                                                 temperature: PromptLibrary.params.translation.temperature,
                                                 maxTokens: PromptLibrary.params.translation.maxTokens))
@@ -513,7 +511,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             try await Self.ensureServer(for: model)
             Log.write("llm: 定稿严格重译（绕过翻译缓存，strictPrompt） \(String(text.prefix(24)))")
             let target = targetLocale
-            let out = Self.clean(try await call(model: model, text: text,
+            let out = Self.clean(try await call(model: model, text: TranslationInput.normalizeAmounts(text),
                                                 prompt: Self.strictPrompt(target: target),
                                                 temperature: PromptLibrary.params.strictRetry.temperature,
                                                 maxTokens: PromptLibrary.params.strictRetry.maxTokens(forTextLength: text.count)))
@@ -594,7 +592,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     private func performNetworkSingle(_ request: TranslationRequest, target: String,
                                       preview: Bool, partInfo: String?) async throws -> String {
-        let text = preview ? Self.previewSource(request.text) : request.text
+        let text = TranslationInput.normalizeAmounts(preview ? Self.previewSource(request.text) : request.text)
         let prompt = Self.systemPromptWithContext(Self.systemPrompt(target: target), context: request.context)
         let cap = preview ? Self.previewTokenCap : Self.finalTokenCap
         let initial = preview
@@ -726,10 +724,14 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     /// 旧复核选择来源（读 UserDefaults `processReviewModel`；单测/探针可注入覆盖，保留兼容）。
     public var reviewChoiceProvider: () -> ProcessReviewModelChoice = { ProcessReviewModelChoice.load() }
 
-    /// 新模型策略：复核阶段独立选择官方/无审查模型（默认官方）；未注入时给旧探针走旧解析。
+    /// 新模型策略：复核阶段独立选择官方/自由版模型（默认官方）；未注入时给旧探针走旧解析。
     public var reviewPreferenceProvider: (() -> ReviewModelPreference?)? = nil
     /// 资源保护快照来源（单测/探针可注入；生产走 ReviewResourcePolicy.cachedSnapshot）。
     public var reviewResourceSnapshotProvider: (() -> ReviewResourceSnapshot)? = nil
+    /// 复核服务生命周期测试钩子：非 nil 时只记录期望保留的复核端口（nil=释放全部复核服务）与原因，不真实停进程。
+    public var reviewServerReconcileHandler: ((Int?, String) -> Void)? = nil
+    /// 复核服务即将被资源生命周期停掉时回调（接线层用于取消在途复核）。
+    public var reviewWillStopHandler: (() -> Void)? = nil
     private static let downgradeLogLock = NSLock()
     private static var lastDowngradeLogNote = ""
 
@@ -763,23 +765,78 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                                          downgradeReason: nil, unavailableReason: nil)
         }
         let snap = reviewResourceSnapshotProvider?() ?? ReviewResourcePolicy.cachedSnapshot()
-        let eff = ReviewResourcePolicy.effectiveTarget(base: base, translationModel: model, snapshot: snap)
+        let resident: Bool
+        if ReviewResourcePolicy.isBigModel(base.model) {
+            resident = Self.isSpawnedPort(Self.port(for: base.model))
+        } else {
+            resident = false
+        }
+        let eff = ReviewResourcePolicy.effectiveTarget(base: base, translationModel: model, snapshot: snap,
+                                                      currentlyResident: resident)
         if eff.didDowngrade, let reason = eff.downgradeReason {
             let note = "\(eff.downgradedFrom?.label ?? "4B")→\(eff.target.model.label)（\(reason)）"
+            let dedupeKey = "\(eff.downgradedFrom?.label ?? "4B")→\(eff.target.model.label)"
             Self.downgradeLogLock.lock()
-            let shouldLog = note != Self.lastDowngradeLogNote
-            if shouldLog { Self.lastDowngradeLogNote = note }
+            let shouldLog = dedupeKey != Self.lastDowngradeLogNote
+            if shouldLog { Self.lastDowngradeLogNote = dedupeKey }
             Self.downgradeLogLock.unlock()
             if shouldLog {
                 TranslationEngine.writeLog("procverify: 资源保护自动降级复核模型 \(note)；可用内存 \(String(format: "%.2f", snap.availableGB))GB")
             }
         }
+        // 根因修复（B1）：降级/复核目标不再是独立 4B 时，立即释放已拉起的 4B 复核服务并取消续期；
+        // 不变量：8090/8089 独立复核服务存在 ⇔ 当前 effective target 确实是该独立服务。
+        reconcileReviewResidency(eff)
         return eff
+    }
+
+    /// 幂等对账当前复核服务驻留状态：保留当前有效独立复核目标对应的端口，停掉其他复核端口。
+    /// 由 effectiveReviewTarget() 与管线周期巡检共同调用（不依赖“下一次复核”或空闲 180s 才发现降级）。
+    private let reconcileLock = NSLock()
+    private var lastReconcileAt: TimeInterval = 0
+    public func reconcileReviewResources(force: Bool = false) {
+        guard usesPreferenceStrategy else { return }
+        let now = Date().timeIntervalSince1970
+        reconcileLock.lock()
+        let due = force || (now - lastReconcileAt >= 2.0)
+        if due { lastReconcileAt = now }
+        reconcileLock.unlock()
+        guard due else { return }
+        _ = effectiveReviewTarget()
+    }
+
+    private func reconcileReviewResidency(_ eff: EffectiveReviewTarget) {
+        let desired: TranslateTransformerModel? = {
+            guard eff.target.isInstalled, !eff.target.sharesTranslationServer else { return nil }
+            return eff.target.model
+        }()
+        let desiredPort = desired.map { Self.port(for: $0) }
+        let reason: String
+        if let reason0 = eff.downgradeReason {
+            reason = "资源保护降级复核模型（\(reason0)）"
+        } else if eff.target.sharesTranslationServer {
+            reason = "复核改用共享服务（\(eff.target.model.label)）"
+        } else {
+            reason = "复核模型 \(eff.target.model.label)"
+        }
+        if let hook = reviewServerReconcileHandler {
+            if desiredPort == nil { reviewWillStopHandler?() }
+            hook(desiredPort, reason)
+        } else {
+            if Self.hasSpawnedReviewServers(except: desiredPort) { reviewWillStopHandler?() }
+            Self.shutdownReviewServers(except: desiredPort, reason: reason)
+        }
     }
 
     /// 复核实际使用的模型（含资源保护自动降级 4B→同风格 0.8B）。
     public var reviewModel: TranslateTransformerModel {
         usesPreferenceStrategy ? effectiveReviewTarget().target.model : reviewResolution.model
+    }
+
+    /// 用户当前选择的复核模型（不随瞬时内存压力变化）：用于设置页“当前复核”展示与选择独立性契约。
+    /// 实际执行仍以 `effectiveReviewTarget()` 为准，避免把容量降级写成用户改了设置。
+    public var configuredReviewModel: TranslateTransformerModel {
+        usesPreferenceStrategy ? preferredReviewTarget().model : reviewResolution.model
     }
 
     /// 复核是否与翻译共用同一个 llama-server（共用时翻译开始要取消在途复核；独立服务端则互不打断）。
@@ -790,10 +847,8 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     /// 复核用系统提示词（按当前目标语言填语言名；F1 强化：明确只输出 OK 或修正译文）。
     public static func reviewSystemPrompt(target: String) -> String {
         let lang = targetLanguageName(target)
-        // v2 复核协议：OK / FIX: 译文 / UNSURE；v1 模板保留兼容但新链路走结构化输出。
-        let file = lang.contains("中文")
-            ? "review-zh-v2.txt"
-            : "review-other-v2.txt"
+        let base = lang.contains("中文") ? "review-zh" : "review-other"
+        let file = "\(base)-\(PromptLibrary.version).txt"
         return PromptLibrary.template(file, vars: ["language": lang])
     }
 
@@ -821,7 +876,6 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     public func review(source: String, translation: String, context: String = "",
                        alternate: String = "") async throws -> (raw: String, ms: Double) {
         if Self.simulatedLatencyMs > 0 { throw ReviewError.simMode }
-        Self.scheduleReviewIdleShutdown()
         let rm: TranslateTransformerModel
         let separate: Bool
         if usesPreferenceStrategy {
@@ -837,12 +891,19 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             separate = !resolution.sharesTranslationServer
         }
         if separate {
+            // 根因修复（B1）：只有本次真正要使用独立复核服务时才续期它的空闲计时器；
+            // 降级到共享 0.8B 时不得再给 4B 续命（旧实现放在解析模型之前，导致 4B 永不释放）。
+            if Self.shouldScheduleReviewIdleShutdown(separate: separate) {
+                Self.scheduleReviewIdleShutdown()
+            }
             do {
                 try await Self.ensureServer(for: rm)
             } catch {
                 throw ReviewError.notReady("\(rm.label) 服务未就绪：\(error)")
             }
         } else {
+            // 共享翻译服务时，若当前模型解析已经不是独立目标，立即对账释放旧 4B（幂等）。
+            if usesPreferenceStrategy { reconcileReviewResources() }
             let port = Self.port(for: rm)
             guard await Self.portReady(port, timeout: 1.0) else {
                 throw ReviewError.notReady(usesPreferenceStrategy
@@ -854,12 +915,35 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         let target = targetLocale
         let maxTokens = PromptLibrary.params.review.maxTokens(forTextLength: translation.count)
         let t0 = Date()
-        let raw = try await call(model: rm,
-                                 text: Self.reviewUserMessage(source: source, translation: translation,
-                                                              context: context, alternate: alternate),
-                                 prompt: Self.reviewSystemPrompt(target: target),
-                                 temperature: PromptLibrary.params.review.temperature, maxTokens: maxTokens)
-        return (raw, Date().timeIntervalSince(t0) * 1000)
+        // B3 统一调度契约：复核若与翻译共享同一个 llama-server（降级到 0.8B），必须与主翻译/预览/
+        // 直译/严格重译共用同一个 LLMGate，以 .review 最低优先级排队；绝不绕过闸门直接打共享端口。
+        let priority = Self.reviewGatePriority(sharesTranslationServer: !separate)
+        var acquiredSharedGate = false
+        if let priority {
+            try await gate.acquire(priority: priority)
+            acquiredSharedGate = true
+            if Task.isCancelled {
+                await gate.release()
+                throw CancellationError()
+            }
+        }
+        do {
+            let raw = try await call(model: rm,
+                                     text: Self.reviewUserMessage(source: source, translation: translation,
+                                                                  context: context, alternate: alternate),
+                                     prompt: Self.reviewSystemPrompt(target: target),
+                                     temperature: PromptLibrary.params.review.temperature, maxTokens: maxTokens)
+            if acquiredSharedGate { await gate.release() }
+            return (raw, Date().timeIntervalSince(t0) * 1000)
+        } catch {
+            if acquiredSharedGate { await gate.release() }
+            throw error
+        }
+    }
+
+    /// 统一闸门优先级契约：共享翻译服务时必须走 .review（最低）；独立复核服务端由 ProcessReviewer 串行。
+    internal static func reviewGatePriority(sharesTranslationServer: Bool) -> TranslationPriority? {
+        sharesTranslationServer ? .review : nil
     }
 
     // MARK: 数字 / 时间确定性校验
@@ -877,6 +961,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     /// 只做「有没有」的确定性检查，不判语序 —— 宁可宽松放过，也不误报正常译文。
     /// 不通过返回一句原因（写日志用）；通过返回 nil。
     public static func numberMismatch(source: String, translation: String) -> String? {
+        let source = TranslationInput.normalizeAmounts(source)
         let ns = source as NSString
         let t = translation
         guard let timeRe = try? NSRegularExpression(pattern: #"(\d{1,2})[:：](\d{2})"#) else { return nil }
@@ -1050,9 +1135,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         let lines = t.split(whereSeparator: { $0 == "\n" || $0 == "\r" })
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        if lines.count > 1 { return lines.joined(separator: " ") }
-        if let first = lines.first { return first }
-        return t
+        return TranslationText.subtitleContent(lines.joined(separator: " "))
     }
 
     // MARK: 本机 llama-server 管理
@@ -1375,6 +1458,17 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     @discardableResult
     private static func spawnIfNeeded(for model: TranslateTransformerModel) throws -> Process? {
         let port = Self.port(for: model)
+        // 根因修复（B1）：独立 4B 复核服务启动前做容量准入；低内存/低电量/≤8GB 机器不再新拉起 4B，
+        // 即使调用方仍持有旧的 4B 目标，也必须先重新解析到降级目标。
+        lock.lock()
+        let translationModel = currentTranslationModel
+        lock.unlock()
+        if model != translationModel, ReviewResourcePolicy.isBigModel(model) {
+            let snap = ReviewResourcePolicy.cachedSnapshot(forceRefresh: true)
+            if let reason = ReviewResourcePolicy.admissionFailure(for: model, translationModel: translationModel, snapshot: snap) {
+                throw LLMError.serverNotReady(reason)
+            }
+        }
         lock.lock()
         defer { lock.unlock() }
         if spawned[port]?.isRunning == true { return nil }
@@ -1421,6 +1515,9 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     /// 清理本进程自己拉起、却没能在期限内就绪的 llama-server，并记下原因。
     /// 复核空闲 N 秒自动停 4B 服务端（每次复核开始重新计时；P2-3）。
+    /// 复核空闲计时契约：只有实际使用独立复核服务的目标才续期；共享翻译服务（降级 0.8B）绝不续期 4B idle。
+    internal static func shouldScheduleReviewIdleShutdown(separate: Bool) -> Bool { separate }
+
     private static func scheduleReviewIdleShutdown() {
         lock.lock()
         reviewIdleGeneration += 1
@@ -1440,25 +1537,53 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         DispatchQueue.main.asyncAfter(deadline: .now() + reviewIdleTimeout, execute: item)
     }
 
+    internal static func hasSpawnedReviewServers(except desiredPort: Int?) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let translationPort = port(for: currentTranslationModel)
+        let reviewPorts = [port8089, port8090, port8091, port8088]
+        return reviewPorts.contains { p in
+            p != translationPort && p != desiredPort && spawned[p]?.isRunning == true
+        }
+    }
+
+    /// B1 容量迟滞判断：该端口上是否已有本应用拉起的服务在运行（决定 4B 用启动门槛还是驻留门槛）。
+    internal static func isSpawnedPort(_ targetPort: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return spawned[targetPort]?.isRunning == true
+    }
+
     /// 退出应用 / 关闭复核 / 切到非 Transformer 通道 / 空闲超时时，停掉本进程为复核拉起的 4B 服务端。
     /// 不碰用户原本就在跑的 0.8B 服务；若当前翻译模型本身是 4B（共用 8089），也不能停（翻译还要用）。
     public static func shutdownReviewServer(reason: String = "退出应用") {
+        shutdownReviewServers(except: nil, reason: reason)
+    }
+
+    /// 只保留 `desiredPort`（当前有效独立复核目标）的复核服务，其余复核端口全部停掉并释放。
+    /// `desiredPort == nil` 表示当前复核不再需要任何独立服务（降级/共享/关闭）→ 取消空闲计时并停全部复核端口。
+    internal static func shutdownReviewServers(except desiredPort: Int?, reason: String) {
         lock.lock()
-        reviewIdleGeneration += 1
-        reviewIdleWorkItem?.cancel()
-        reviewIdleWorkItem = nil
         let translationPort = port(for: currentTranslationModel)
-        var reviewPorts = [port8089, port8090, port8091].filter { $0 != translationPort }
-        // 资源保护把 4B 复核降为 0.8B 时，8088 可能是本应用为复核拉起的服务；
-        // 当前翻译模型不是 0.8B 系列时一并按空闲/关闭释放（用户自己的外部 8088 不在 spawned 表，不会被碰）。
-        if translationPort != port8088 { reviewPorts.append(port8088) }
-        if port8089 == translationPort {
-            TranslationEngine.writeLog("llm: 4B 服务当前兼作翻译通道，保留 port=\(port8089)（\(reason)）")
+        var reviewPorts = [port8089, port8090, port8091, port8088].filter {
+            $0 != translationPort && $0 != desiredPort
+        }
+        if desiredPort == nil {
+            reviewIdleGeneration += 1
+            reviewIdleWorkItem?.cancel()
+            reviewIdleWorkItem = nil
         }
         var toStop: [(Int, Process)] = []
         for port in reviewPorts {
             if let p = spawned.removeValue(forKey: port) { toStop.append((port, p)) }
         }
+        if !toStop.isEmpty {
+            // 切换/释放后旧 idle 计时不能按旧时限误停新保留的复核服务。
+            reviewIdleGeneration += 1
+            reviewIdleWorkItem?.cancel()
+            reviewIdleWorkItem = nil
+        }
+        reviewPorts.removeAll()
         lock.unlock()
         for (port, p) in toStop {
             let pid = p.processIdentifier
@@ -1469,7 +1594,8 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
                 if p.isRunning { kill(pid, SIGKILL) }
             }
-            TranslationEngine.writeLog("llm: 停止 4B 复核服务 port=\(port) pid=\(pid)（\(reason)）")
+            let name = (port == port8089 || port == port8090) ? "4B 复核服务" : "复核服务"
+            TranslationEngine.writeLog("llm: 停止 \(name) port=\(port) pid=\(pid)（\(reason)）")
         }
     }
 

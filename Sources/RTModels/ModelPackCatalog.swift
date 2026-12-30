@@ -39,14 +39,14 @@ public enum ModelPackCatalog {
                 displayName: "标准包", summary: "Qwen3-ASR 0.6B 官方 + Qwen3.5 0.8B 官方 · 适合大多数 Mac",
                 components: [
                     ModelPackComponent(id: "asr-qwen3-asr-0.6b", role: .asrTransformer, modelID: ASRTransformerModel.qwen3_0_6b.rawValue,
-                                       name: "Qwen3-ASR 0.6B", variant: .official, sizeBytes: 801_000_000,
+                                       name: "Qwen3-ASR 0.6B", variant: .official, sizeBytes: 708_236_945,
                                        supportedLanguages: ["zh", "en", "ja", "ko", "yue", "multi"], tags: [.standard, .fast],
                                        license: "Apache-2.0", relativePath: "models/asr/\(ASRTransformerModel.qwen3_0_6b.dirName)", minMemoryGB: 8),
                     ModelPackComponent(id: "mt-qwen3.5-0.8b", role: .translation, modelID: TranslateTransformerModel.qwen3_0_8b.rawValue,
-                                       name: "Qwen3.5 0.8B 官方", variant: .official, sizeBytes: 1_040_000_000,
+                                       name: "Qwen3.5 0.8B 官方", variant: .official, sizeBytes: 508_104_960,
                                        supportedLanguages: ["zh", "en", "ja", "ko", "multi"], tags: [.standard, .fast, .review],
                                        license: "Qwen License", relativePath: "models/mt/qwen3.5-0.8b", minMemoryGB: 4),
-                ], files: [], totalSize: 1_841_000_000, minMemoryGB: 8,
+                ], files: [], totalSize: 1_216_341_905, minMemoryGB: 8,
                 supportedLanguages: ["zh", "en", "ja", "ko", "yue", "multi"],
                 license: "Apache-2.0 / Qwen License", tags: [.standard, .fast], variant: .official),
             isRecommended: true)
@@ -57,14 +57,14 @@ public enum ModelPackCatalog {
                 displayName: "高精度包", summary: "Qwen3-ASR 1.7B 官方 + Qwen3.5 4B 官方（翻译/复核）· 需要 16GB+ 内存",
                 components: [
                     ModelPackComponent(id: "asr-qwen3-asr-1.7b", role: .asrTransformer, modelID: ASRTransformerModel.qwen3_1_7b.rawValue,
-                                       name: "Qwen3-ASR 1.7B", variant: .official, sizeBytes: 2_000_000_000,
+                                       name: "Qwen3-ASR 1.7B", variant: .official, sizeBytes: 1_603_081_617,
                                        supportedLanguages: ["zh", "en", "ja", "ko", "yue", "multi"], tags: [.highPrecision],
                                        license: "Apache-2.0", relativePath: "models/asr/\(ASRTransformerModel.qwen3_1_7b.dirName)", minMemoryGB: 16),
                     ModelPackComponent(id: "mt-qwen3.5-4b-official", role: .translation, modelID: TranslateTransformerModel.qwen3_4b_official.rawValue,
-                                       name: "Qwen3.5 4B 官方", variant: .official, sizeBytes: 2_800_000_000,
+                                       name: "Qwen3.5 4B 官方", variant: .official, sizeBytes: 2_590_430_368,
                                        supportedLanguages: ["zh", "en", "ja", "ko", "multi"], tags: [.highPrecision, .review],
                                        license: "Qwen License", relativePath: "models/mt/qwen3.5-4b-official", minMemoryGB: 8),
-                ], files: [], totalSize: 4_800_000_000, minMemoryGB: 16,
+                ], files: [], totalSize: 4_193_511_985, minMemoryGB: 16,
                 supportedLanguages: ["zh", "en", "ja", "ko", "yue", "multi"],
                 license: "Apache-2.0 / Qwen License", tags: [.highPrecision, .review], variant: .official),
             isRecommended: false)
@@ -72,13 +72,13 @@ public enum ModelPackCatalog {
             id: standardUncensoredPackID, kind: .uncensored,
             manifest: ModelPackManifest(
                 packID: standardUncensoredPackID, version: "1.0.0",
-                displayName: "标准包无审查版", summary: "Qwen3.5 0.8B 无审查（翻译/复核）· 需配合标准包或高精度包提供识别模型",
+                displayName: "标准包自由版", summary: "Qwen3.5 0.8B 自由版（翻译/复核）· 需配合标准包或高精度包提供识别模型",
                 components: [
                     ModelPackComponent(id: "mt-qwen3.5-0.8b-uncensored", role: .translation, modelID: TranslateTransformerModel.qwen3_0_8b_uncensored.rawValue,
-                                       name: "Qwen3.5 0.8B 无审查", variant: .uncensored, sizeBytes: 1_058_593_857,
+                                       name: "Qwen3.5 0.8B 自由版", variant: .uncensored, sizeBytes: 503_091_488,
                                        supportedLanguages: ["zh", "en", "ja", "ko", "multi"], tags: [.uncensored, .review],
                                        license: "Qwen License", relativePath: "models/mt/qwen3.5-0.8b-abliterated", minMemoryGB: 4),
-                ], files: [], totalSize: 1_058_593_857, minMemoryGB: 8,
+                ], files: [], totalSize: 503_091_488, minMemoryGB: 8,
                 supportedLanguages: ["zh", "en", "ja", "ko", "multi"],
                 license: "Qwen License", tags: [.uncensored, .review], variant: .uncensored),
             isRecommended: false)
@@ -86,13 +86,13 @@ public enum ModelPackCatalog {
             id: highPrecisionUncensoredPackID, kind: .uncensored,
             manifest: ModelPackManifest(
                 packID: highPrecisionUncensoredPackID, version: "1.0.0",
-                displayName: "高精度包无审查版", summary: "Qwen3.5 4B 无审查（翻译/复核）· 需配合标准包或高精度包提供识别模型",
+                displayName: "高精度包自由版", summary: "Qwen3.5 4B 自由版（翻译/复核）· 需配合标准包或高精度包提供识别模型",
                 components: [
                     ModelPackComponent(id: "mt-qwen3.5-4b-uncensored", role: .translation, modelID: TranslateTransformerModel.qwen3_4b.rawValue,
-                                       name: "Qwen3.5 4B 无审查", variant: .uncensored, sizeBytes: 3_074_409_779,
+                                       name: "Qwen3.5 4B 自由版", variant: .uncensored, sizeBytes: 2_923_316_640,
                                        supportedLanguages: ["zh", "en", "ja", "ko", "multi"], tags: [.uncensored, .review],
                                        license: "Qwen License", relativePath: "models/mt/qwen3.5-4b-abliterated", minMemoryGB: 8),
-                ], files: [], totalSize: 3_074_409_779, minMemoryGB: 16,
+                ], files: [], totalSize: 2_923_316_640, minMemoryGB: 16,
                 supportedLanguages: ["zh", "en", "ja", "ko", "multi"],
                 license: "Qwen License", tags: [.uncensored, .review], variant: .uncensored),
             isRecommended: false)

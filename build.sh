@@ -28,6 +28,9 @@ rm -rf "$APP/Contents/Resources/prompts"
 cp -R Resources/prompts "$APP/Contents/Resources/prompts"
 # 模型下载链接配置（不把链接写死在程序里）
 cp Resources/models_link.json "$APP/Contents/Resources/models_link.json"
+# 本机模型测速固定音频样本（2026-12-30 自动推荐）
+rm -rf "$APP/Contents/Resources/benchmark"
+cp -R Resources/benchmark "$APP/Contents/Resources/benchmark"
 
 # 设置页预览照片(如已生成/提供)
 if [ -f Resources/preview-landscape.jpeg ]; then

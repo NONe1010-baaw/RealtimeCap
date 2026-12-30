@@ -45,23 +45,77 @@ extension ModelsLinkEntry: Decodable {
     }
 }
 
+/// 运行时下载条目（Python 引导器 / llama.cpp 压缩包），同样只从 models_link.json 读取。
+public struct RuntimeLinkEntry: Codable, Equatable, Sendable {
+    public var url: String
+    public var sha256: String?
+
+    public init(url: String, sha256: String? = nil) {
+        self.url = url
+        self.sha256 = sha256
+    }
+}
+
+public struct RuntimeLinkConfig: Codable, Equatable, Sendable {
+    public var uv: RuntimeLinkEntry?
+    public var llama: RuntimeLinkEntry?
+    public var pythonVersion: String?
+    public var pythonPackages: [String]?
+
+    public init(uv: RuntimeLinkEntry? = nil, llama: RuntimeLinkEntry? = nil,
+                pythonVersion: String? = nil, pythonPackages: [String]? = nil) {
+        self.uv = uv
+        self.llama = llama
+        self.pythonVersion = pythonVersion
+        self.pythonPackages = pythonPackages
+    }
+}
+
 public struct ModelsLinkConfig: Decodable, Equatable, Sendable {
     public var schemaVersion: Int?
     public var models: [String: ModelsLinkEntry]
+    public var runtime: RuntimeLinkConfig?
 
-    public init(schemaVersion: Int? = 1, models: [String: ModelsLinkEntry]) {
+    public init(schemaVersion: Int? = 1, models: [String: ModelsLinkEntry],
+                runtime: RuntimeLinkConfig? = nil) {
         self.schemaVersion = schemaVersion
         self.models = models
+        self.runtime = runtime
     }
 
-    private enum CodingKeys: String, CodingKey { case schemaVersion, models }
+    private enum CodingKeys: String, CodingKey { case schemaVersion, models, runtime }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion)
         models = try c.decode([String: ModelsLinkEntry].self, forKey: .models)
+        runtime = try c.decodeIfPresent(RuntimeLinkConfig.self, forKey: .runtime)
     }
 
+}
+
+/// 运行时下载配置解析结果：缺配置/缺条目/链接非法都给出明确原因，不假装可下载。
+public enum RuntimeLinksResolution: Equatable, Sendable {
+    case configured(RuntimeLinkConfig)
+    case missingConfig
+    case invalidConfig(String)
+    case missingEntry(String)
+    case invalidEntry(String)
+
+    public var config: RuntimeLinkConfig? {
+        if case .configured(let c) = self { return c }
+        return nil
+    }
+
+    public var failureReason: String {
+        switch self {
+        case .configured: return ""
+        case .missingConfig: return "找不到 models_link.json 配置文件"
+        case .invalidConfig(let detail): return detail
+        case .missingEntry(let key): return "models_link.json 的 runtime 中缺少 \(key)"
+        case .invalidEntry(let detail): return detail
+        }
+    }
 }
 
 public enum ModelLinkResolution: Equatable, Sendable {
@@ -177,6 +231,39 @@ public enum ModelLinksConfigLoader {
             }
             return .configuredFiles(out)
         }
+    }
+
+    /// 读取运行时配置（引导器 uv / llama.cpp 压缩包）。链接与校验和都来自 models_link.json。
+    public static func runtimeLinks(bundle: Bundle = .main) -> RuntimeLinksResolution {
+        guard let configURL = configURL(bundle: bundle) else { return .missingConfig }
+        let data: Data
+        do { data = try Data(contentsOf: configURL) } catch {
+            return .invalidConfig("无法读取 \(configURL.path)：\(error.localizedDescription)")
+        }
+        let config: ModelsLinkConfig
+        do { config = try JSONDecoder().decode(ModelsLinkConfig.self, from: data) } catch {
+            return .invalidConfig("JSON 解析失败：\(error.localizedDescription)")
+        }
+        if let version = config.schemaVersion, version != supportedSchemaVersion {
+            return .invalidConfig("不支持的 schemaVersion=\(version)（当前支持 \(supportedSchemaVersion)）")
+        }
+        guard let runtime = config.runtime else { return .missingEntry("runtime") }
+        let baseDir = configURL.deletingLastPathComponent()
+        for (key, entry) in [("runtime.uv", runtime.uv), ("runtime.llama", runtime.llama)] {
+            guard let entry else { return .missingEntry(key) }
+            let trimmed = entry.url.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, parseURL(trimmed, relativeTo: baseDir) != nil else {
+                return .invalidEntry("\(key) 的下载链接无效：\(trimmed)")
+            }
+            if let hash = entry.sha256, !hash.isEmpty, !isSHA256Hex(hash) {
+                return .invalidEntry("\(key) 的 sha256 格式无效：\(hash)")
+            }
+        }
+        return .configured(runtime)
+    }
+
+    private static func isSHA256Hex(_ s: String) -> Bool {
+        s.count == 64 && s.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) || ("A"..."F").contains($0) }
     }
 
     /// 支持 http(s)://、file://、`~/...`、绝对路径，以及相对于配置文件所在目录的路径。

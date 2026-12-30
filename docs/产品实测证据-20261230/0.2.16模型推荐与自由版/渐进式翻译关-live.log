@@ -1,0 +1,167 @@
+[21:59:38] app launched
+[21:59:38] engine: routing: runMode=auto_fallback mtModel=qwen3.5-0.8b thresholdMs=1800 failStreak=3 recoverStreak=3 trialIntervalSec=15
+[21:59:39] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[21:59:39] menu: 应用菜单 = ["关于实时翻译持续负载测试", "---", "设置…", "---", "隐藏实时翻译持续负载测试", "隐藏其他", "全部显示", "---", "退出实时翻译持续负载测试"]
+[21:59:39] engine: watch: isReady -> ready
+[21:59:39] window: 主窗口迁移为 1080x720
+[21:59:39] engine: Transformer 预热失败
+[21:59:39] engine: 预热完成 30ms(out=好的)
+[21:59:40] remote: probe failed 在线翻译需先确认：识别文本将发送到第三方翻译服务（腾讯 / 有道 / MyMemory）
+[21:59:40] fallback: 兜底机翻通道未就绪（继续用 Transformer；触发兜底时译文会失败并报错）
+[21:59:40] llm: llama-server 已拉起 port=8088 pid=31187 model=qwen3.5-0.8b
+[21:59:42] llm: preview sourcePrefix=「ok」 len=2 budget=96 bumped=false finishReason=stop 
+[21:59:42] mt: probe ok qwen3.5-0.8b 1389ms
+[21:59:42] asr: prepare begin plan=transformer/qwen3-asr-0.6b locale=en-US
+[21:59:42] asr: 本地识别就绪 Qwen3-ASR 0.6B 加载 149ms
+[21:59:42] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+[21:59:42] tap: 排除 1 个进程 [128]
+[21:59:42] tap: 系统音频已启动 48000Hz 2ch 8B/frame
+[21:59:42] capture: 源已启动 电脑内部=开 抗干扰=开
+[21:59:42] capture: 会话开始 采集=电脑内部 识别=合并成一路 会议=关 profile=mix
+[21:59:42] procverify: 资源保护自动降级复核模型 Qwen3.5 4B（官方）→Qwen3.5 0.8B（官方）（可用内存 5.30GB（4B 独立复核启动需 ≥6GB））；可用内存 5.30GB
+[21:59:50] sentence-final: key=epoch2000000#seq1 rev=5 audio=[600,7400] boundary=punctuation_stable
+[21:59:50] queue: 入队 #1 len=29 pending=1
+[21:59:50] cue: 提交 src=[That jus] raw=[] dst=[] suppressed=false prov=true
+[21:59:50] cue: That just cost me four bucks =>  | asr=208ms mt=0ms
+[21:59:50] cue: 历史行 #0 final=0 draft=1 mark=-
+[21:59:50] hold: 顶上去 prev=
+[21:59:50] llm: final sourcePrefix=「That just cost me four bucks.」 len=29 budget=96 bumped=false finishReason=stop 
+[21:59:50] queue: #1 译文就绪 pending=1 state=translated degraded=0
+[21:59:50] lat: #1 定稿→上屏 167ms translated=1 pending=0 degraded=0
+[21:59:50] cue: 提交 src=[That jus] raw=[这钱花了我四美元] dst=[这钱花了我四美元] suppressed=false prov=false
+[21:59:50] cue: That just cost me four bucks => 这钱花了我四美元。 | asr=223ms mt=0ms
+[21:59:50] history-mark: #1 原文=[That just cost me four b] 来源=- 行=0 指纹=a814f4c759bf keySeq=1
+[21:59:50] cue: 历史行 #0 原位更新 final=1 draft=0 mark=1
+[21:59:50] speech=: 定稿补念 9 字(整句 9,已念 0)
+[21:59:50] hold: 停留 2.73s mode=auto chars=9
+[21:59:50] 补翻: 135ms 29 字 → 9 字 state=translated status=translated
+[21:59:50] hold: 顶上去 prev=这钱花了我四美元。
+[21:59:52] sentence-final: key=epoch2000000#seq2 rev=4 audio=[7400,10000] boundary=punctuation_stable
+[21:59:52] queue: 入队 #3 len=65 pending=1
+[21:59:52] cue: 提交 src=[But list] raw=[] dst=[] suppressed=false prov=true
+[21:59:52] cue: But listen, I just wanted to =>  | asr=152ms mt=0ms
+[21:59:52] cue: 历史行 #1 final=0 draft=1 mark=-
+[21:59:52] hold: 顶上去 prev=
+[21:59:53] llm: final sourcePrefix=「But listen, I just wanted to see」 len=65 budget=162 bumped=false finishReason=stop 
+[21:59:53] queue: #3 译文就绪 pending=1 state=translated degraded=0
+[21:59:53] lat: #3 定稿→上屏 626ms translated=1 pending=0 degraded=0
+[21:59:53] cue: 提交 src=[But list] raw=[但听我说，我只是] dst=[但听我说，我只是] suppressed=false prov=false
+[21:59:53] cue: But listen, I just wanted to => 但听我说，我只是想看看那个女性和医生怎么样。 | asr=295ms mt=0ms
+[21:59:53] history-mark: #2 原文=[But listen, I just wante] 来源=- 行=1 指纹=27019677785e keySeq=2
+[21:59:53] cue: 历史行 #1 原位更新 final=1 draft=0 mark=2
+[21:59:53] speech=: 定稿补念 22 字(整句 22,已念 0)
+[21:59:53] hold: 停留 4.35s mode=auto chars=22
+[21:59:53] 补翻: 595ms 65 字 → 22 字 state=translated status=translated
+[21:59:53] hold: 顶上去 prev=但听我说，我只是想看看那个女性和医生怎么
+[21:59:55] sentence-final: key=epoch2000000#seq3 rev=4 audio=[10000,12400] boundary=punctuation_stable
+[21:59:55] queue: 入队 #5 len=54 pending=1
+[21:59:55] cue: 提交 src=[Oh, they] raw=[] dst=[] suppressed=false prov=true
+[21:59:55] cue: Oh, they're having a great t =>  | asr=145ms mt=0ms
+[21:59:55] cue: 历史行 #2 final=0 draft=1 mark=-
+[21:59:55] hold: 顶上去 prev=
+[21:59:55] llm: final sourcePrefix=「Oh, they're having a great time 」 len=54 budget=140 bumped=false finishReason=stop 
+[21:59:55] queue: #5 译文就绪 pending=1 state=translated degraded=0
+[21:59:55] lat: #5 定稿→上屏 544ms translated=1 pending=0 degraded=0
+[21:59:55] cue: 提交 src=[Oh, they] raw=[哦，他们正玩得开] dst=[哦，他们正玩得开] suppressed=false prov=false
+[21:59:55] cue: Oh, they're having a great t => 哦，他们正玩得开心呢。 | asr=159ms mt=0ms
+[21:59:55] history-mark: #3 原文=[Oh, they're having a gre] 来源=- 行=2 指纹=daaa4a5d91c0 keySeq=3
+[21:59:55] cue: 历史行 #2 原位更新 final=1 draft=0 mark=3
+[21:59:55] speech=: 定稿补念 11 字(整句 11,已念 0)
+[21:59:55] hold: 停留 2.98s mode=auto chars=11
+[21:59:55] 补翻: 516ms 54 字 → 11 字 state=translated status=translated
+[21:59:57] sentence-final: key=epoch2000000#seq4 rev=2 audio=[12400,14400] boundary=punctuation_stable
+[21:59:57] hold: 顶上去 prev=哦，他们正玩得开心呢。
+[21:59:57] queue: 入队 #7 len=28 pending=1
+[21:59:57] cue: 提交 src=[Everyone] raw=[] dst=[] suppressed=false prov=true
+[21:59:57] cue: Everyone has always told me. =>  | asr=179ms mt=0ms
+[21:59:57] cue: 历史行 #3 final=0 draft=1 mark=-
+[21:59:57] hold: 顶上去 prev=
+[21:59:57] llm: final sourcePrefix=「Everyone has always told me.」 len=28 budget=96 bumped=false finishReason=stop 
+[21:59:57] queue: #7 译文就绪 pending=1 state=translated degraded=0
+[21:59:57] lat: #7 定稿→上屏 473ms translated=1 pending=0 degraded=0
+[21:59:57] cue: 提交 src=[Everyone] raw=[每个人都说。] dst=[每个人都说。] suppressed=false prov=false
+[21:59:57] cue: Everyone has always told me. => 每个人都说。 | asr=194ms mt=0ms
+[21:59:57] history-mark: #4 原文=[Everyone has always told] 来源=- 行=3 指纹=5b3fab52a6a9 keySeq=4
+[21:59:57] cue: 历史行 #3 原位更新 final=1 draft=0 mark=4
+[21:59:57] speech=: 定稿补念 6 字(整句 6,已念 0)
+[21:59:57] hold: 停留 2.35s mode=auto chars=6
+[21:59:57] 补翻: 443ms 28 字 → 6 字 state=translated status=translated
+[21:59:58] sentence-final: key=epoch2000000#seq5 rev=3 audio=[14400,15400] boundary=punctuation_stable
+[21:59:58] hold: 顶上去 prev=每个人都说。
+[21:59:58] queue: 入队 #9 len=14 pending=1
+[21:59:58] cue: 提交 src=[You're a] raw=[] dst=[] suppressed=false prov=true
+[21:59:58] cue: You're a shoe. =>  | asr=175ms mt=0ms
+[21:59:58] cue: 历史行 #4 final=0 draft=1 mark=-
+[21:59:58] hold: 顶上去 prev=
+[21:59:58] llm: final sourcePrefix=「You're a shoe.」 len=14 budget=96 bumped=false finishReason=stop 
+[21:59:58] queue: #9 译文就绪 pending=1 state=translated degraded=0
+[21:59:58] lat: #9 定稿→上屏 424ms translated=1 pending=0 degraded=0
+[21:59:58] cue: 提交 src=[You're a] raw=[你穿着鞋子。] dst=[你穿着鞋子。] suppressed=false prov=false
+[21:59:58] cue: You're a shoe. => 你穿着鞋子。 | asr=191ms mt=0ms
+[21:59:58] history-mark: #5 原文=[You're a shoe.] 来源=- 行=4 指纹=77386d5e2da6 keySeq=5
+[21:59:58] cue: 历史行 #4 原位更新 final=1 draft=0 mark=5
+[21:59:58] speech=: 定稿补念 6 字(整句 6,已念 0)
+[21:59:58] hold: 停留 2.35s mode=auto chars=6
+[21:59:58] 补翻: 396ms 14 字 → 6 字 state=translated status=translated
+[21:59:59] sentence-final: key=epoch2000000#seq6 rev=1 audio=[15400,16400] boundary=punctuation_stable
+[21:59:59] hold: 顶上去 prev=你穿着鞋子。
+[21:59:59] queue: 入队 #11 len=14 pending=1
+[21:59:59] cue: 提交 src=[You're a] raw=[] dst=[] suppressed=false prov=true
+[21:59:59] cue: You're a shoe. =>  | asr=183ms mt=0ms
+[21:59:59] cue: 历史行 #5 final=0 draft=1 mark=-
+[21:59:59] hold: 顶上去 prev=
+[21:59:59] llm: final sourcePrefix=「You're a shoe.」 len=14 budget=96 bumped=false finishReason=stop 
+[21:59:59] queue: #11 译文就绪 pending=1 state=translated degraded=0
+[21:59:59] lat: #11 定稿→上屏 440ms translated=1 pending=0 degraded=0
+[21:59:59] cue: 提交 src=[You're a] raw=[你穿着鞋。] dst=[你穿着鞋。] suppressed=false prov=false
+[21:59:59] cue: You're a shoe. => 你穿着鞋。 | asr=197ms mt=0ms
+[21:59:59] history-mark: #6 原文=[You're a shoe.] 来源=- 行=5 指纹=77386d5e2da6 keySeq=6
+[21:59:59] cue: 历史行 #5 原位更新 final=1 draft=0 mark=6
+[21:59:59] speech=: 定稿补念 5 字(整句 5,已念 0)
+[21:59:59] hold: 停留 2.23s mode=auto chars=5
+[21:59:59] 补翻: 417ms 14 字 → 5 字 state=translated status=translated
+[22:00:00] sentence-final: key=epoch2000000#seq7 rev=0 audio=[16400,17400] boundary=punctuation_stable
+[22:00:00] hold: 顶上去 prev=你穿着鞋。
+[22:00:00] queue: 入队 #13 len=14 pending=1
+[22:00:00] cue: 提交 src=[You're a] raw=[] dst=[] suppressed=false prov=true
+[22:00:00] cue: You're a shoe. =>  | asr=155ms mt=0ms
+[22:00:00] cue: 历史行 #6 final=0 draft=1 mark=-
+[22:00:00] hold: 顶上去 prev=
+[22:00:00] llm: final sourcePrefix=「You're a shoe.」 len=14 budget=96 bumped=false finishReason=stop 
+[22:00:00] queue: #13 译文就绪 pending=1 state=translated degraded=0
+[22:00:00] lat: #13 定稿→上屏 438ms translated=1 pending=0 degraded=0
+[22:00:00] cue: 提交 src=[You're a] raw=[你穿的是鞋。] dst=[你穿的是鞋。] suppressed=false prov=false
+[22:00:00] cue: You're a shoe. => 你穿的是鞋。 | asr=171ms mt=0ms
+[22:00:00] history-mark: #7 原文=[You're a shoe.] 来源=- 行=6 指纹=77386d5e2da6 keySeq=7
+[22:00:00] cue: 历史行 #6 原位更新 final=1 draft=0 mark=7
+[22:00:00] speech=: 定稿补念 6 字(整句 6,已念 0)
+[22:00:00] hold: 停留 2.35s mode=auto chars=6
+[22:00:00] 补翻: 409ms 14 字 → 6 字 state=translated status=translated
+[22:00:00] hold: 顶上去 prev=你穿的是鞋。
+[22:00:01] sentence-final: key=epoch2000000#seq10 rev=1 audio=[17800,19000] boundary=punctuation_stable
+[22:00:01] history-gate: 拒收 [PipelineCoordinator.handleMain] reason=replaySameInterval [Kinda.]
+[22:00:01] admission: 拒收 [PipelineCoordinator.handleMain] reason=replaySameInterval text=[Kinda.] key=epoch2000000#seq10
+[22:00:01] cue: provisional 换句丢弃，不入历史 [You're a shoe.]
+[22:00:01] hold: 顶上去 prev=
+[22:00:03] sentence-final: key=epoch2000000#seq11 rev=1 audio=[19000,20400] boundary=punctuation_stable
+[22:00:03] queue: 入队 #16 len=43 pending=1
+[22:00:03] cue: 提交 src=[But I've] raw=[] dst=[] suppressed=false prov=true
+[22:00:03] cue: But I've just been having wa =>  | asr=213ms mt=0ms
+[22:00:03] cue: 历史行 #7 final=0 draft=1 mark=-
+[22:00:03] hold: 顶上去 prev=
+[22:00:03] llm: final sourcePrefix=「But I've just been having way to」 len=43 budget=118 bumped=false finishReason=stop 
+[22:00:03] queue: #16 译文就绪 pending=1 state=translated degraded=0
+[22:00:03] lat: #16 定稿→上屏 596ms translated=1 pending=0 degraded=0
+[22:00:03] cue: 提交 src=[But I've] raw=[但刚才玩得正高兴] dst=[但刚才玩得正高兴] suppressed=false prov=false
+[22:00:03] cue: But I've just been having wa => 但刚才玩得正高兴呢。 | asr=182ms mt=0ms
+[22:00:03] history-mark: #8 原文=[But I've just been havin] 来源=- 行=7 指纹=0e81f023000a keySeq=11
+[22:00:03] cue: 历史行 #7 原位更新 final=1 draft=0 mark=8
+[22:00:04] speech=: 定稿补念 10 字(整句 10,已念 0)
+[22:00:04] hold: 停留 2.85s mode=auto chars=10
+[22:00:04] 补翻: 570ms 43 字 → 10 字 state=translated status=translated
+[22:00:05] app: 收到终止信号 15，走正常退出清理
+[22:00:05] llm: 退出清理本次拉起的 llama-server port=8088 pid=31187（应用退出）
+[22:00:05] stop: 停止采集(原因:应用退出)
+[22:00:05] hold: 停留 2.85s mode=auto chars=10
+[22:00:05] cue: 同句重复定稿原位更新(10 字)
+[22:00:05] subtitlelog: endSession 删除会话流水

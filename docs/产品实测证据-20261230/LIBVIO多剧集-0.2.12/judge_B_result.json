@@ -1,0 +1,97 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1 显示 17:42:13 暂停且录音暂停写入，17:42:46 继续且录音继续写入、会议=开",
+      "reason": "图1日志显示17:42:13暂停、17:42:46继续，会议=开，录音状态与ASR延迟均符合预期",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 1,
+      "name": "图1 显示继续后 ASR 延迟 818/497/1108/826/707 ms 且 latency-anomaly 0 次、无 22 秒以上虚假延迟",
+      "reason": "图1显示继续后ASR延迟818/497/1108/826/707ms且latency-anomaly 0次，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 2,
+      "name": "图1 显示会议记录.txt 与录音.wav 已保存及路径",
+      "reason": "图1日志明确显示会议文件已保存至指定路径，含会议记录.txt与录音.wav",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 3,
+      "name": "图2 显示收到终止信号 15 后退出清理 8088 与 8090 两个 llama-server，并停止采集",
+      "reason": "图2显示收到终止信号15后关闭8088与8090 llama-server，停止采集，无残留",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 4,
+      "name": "图2 显示终止后无 RealtimeCap/asr_bridge/llama-server 残留、8088/8090 无监听",
+      "reason": "图2显示SIGTERM后无残留，lsof验证8088/8090无监听",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-30T09:59:59Z",
+  "durationSec": 136.729688875,
+  "evidence": [
+    {
+      "detail": "1400x896",
+      "id": "16324cae1eb263f705c62e8256cffd89",
+      "kind": "image",
+      "label": "图1（05_pause_resume_meeting.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/LIBVIO多剧集-0.2.12/05_pause_resume_meeting.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x684",
+      "id": "70b1859db8fc752c4192852b405b600e",
+      "kind": "image",
+      "label": "图2（06_clean_exit.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/LIBVIO多剧集-0.2.12/06_clean_exit.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（5/5 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/b5b4241a2dcd720668901d5319f6c032/report.md",
+  "runId": "b5b4241a2dcd720668901d5319f6c032",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 5,
+    "total": 5,
+    "uncertain": 0
+  },
+  "title": "LIBVIO实测-暂停继续、会议模式与退出清理（0.2.12）",
+  "verdict": "pass"
+}

@@ -17,7 +17,11 @@ extension SettingsView {
 
             Section {
                 Toggle("显示译文", isOn: $store.style.showTarget)
-                Toggle("显示原文", isOn: $store.style.showSource)
+                Toggle("原文字幕", isOn: $store.style.showSource)
+                Toggle("渐进式翻译", isOn: $model.settings.progressiveTranslationOn)
+                Text("渐进式翻译：识别到半句就先出预览译文，定稿后再替换；关闭后只在整句定稿后翻译。原文字幕：字幕中同时显示识别原文，与译文各自独立显示。")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("外观") {

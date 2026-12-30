@@ -207,6 +207,19 @@ class SlotStabilityTests(unittest.TestCase):
         self.assertTrue(all(e.boundary_reason in ("eof", "punctuation_stable") for e in evs))
         self.assertEqual(len({e.seq for e in evs}), len(evs))
 
+    def test_finish_eof_finalizes_single_decode_valid_slot_without_stability_confirmation(self):
+        # 回归：1.7B 在 1.86s 固定测速音频上只完成一次有效解码（无后续块做稳定确认）；
+        # 停止/EOF 时必须把这条有效文本定稿，不能整句丢弃。
+        c = SentenceCutter()
+        text = "Train leaves in five minutes."
+        f, _ = c.feed(text, audio_ms=1860, block_start_ms=0, decode_id=1,
+                      stable_text=text, voiced_ms=1600, speech_probability=0.94)
+        self.assertEqual(f, [])
+        evs = c.finish(full=text, audio_ms=1860, decode_id=1,
+                       stable_text=text, voiced_ms=1600, speech_probability=0.94)
+        self.assertEqual([e.text for e in evs], [text])
+        self.assertEqual(evs[0].boundary_reason, "eof")
+
     def test_reset_epoch_and_seq_monotonic(self):
         c = SentenceCutter()
         def drive_once():

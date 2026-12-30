@@ -83,6 +83,80 @@ def encode_frame(kind: int, seq: int, start_sample: int, n_samples: int, payload
                              int(n_samples) & 0xFFFFFFFF) + payload
 
 
+class FramedAudioAssembler:
+    """把 Swift framed stdin 的任意小块（通常约 20ms/341 样本）重组成 0.2s 解码块。
+
+    根因（2026-12-30 真机 LIBVIO 实测）：Swift `drain()` 每收到一个 AVAudioPCMBuffer
+    （48k→16k 后约 320–341 样本）就写一帧；桥端之前直接把每帧当 0.2s 块送进
+    `AudioInputQueue(max_blocks=10)` 与 `SilenceGate(block_sec=0.2)`：
+      * 队列容量实际只有 10×~0.02s=0.2s，一次 0.5–0.7s 解码就必丢块并重置上下文；
+      * SilenceGate 把每个 20ms 帧按 0.2s 计时，静音时钟快 10 倍。
+    这里按绝对样本号拼成固定 3200 样本（0.2s）块，缺口（gap/不连续）先冲洗残留块，
+    保证桥端解码/门控的所有 0.2s 假设与真实输入一致。
+    """
+
+    def __init__(self, block_samples: int = 3200):
+        self.block_samples = max(1, int(block_samples))
+        self._block_bytes = self.block_samples * 4
+        self._buf = bytearray()
+        self._start = 0
+        self._expected = None
+
+    def _flush_partial(self):
+        if not self._buf:
+            return []
+        n = len(self._buf) // 4
+        if n <= 0:
+            self._buf.clear()
+            return []
+        pkt = AudioPacket("audio", int(self._start), int(self._start + n), bytes(self._buf))
+        self._buf.clear()
+        self._start += n
+        self._expected = self._start
+        return [pkt]
+
+    def _reset_pending(self):
+        self._buf.clear()
+        self._expected = None
+
+    def feed(self, kind: int, seq: int, start_sample: int, n_samples: int,
+             payload: bytes = b"") -> List[AudioPacket]:
+        """输入一帧，返回按顺序可入队的 0.2s 块/收尾块/gap 包。"""
+        out: List[AudioPacket] = []
+        start = int(start_sample)
+        n = int(n_samples)
+        if kind == KIND_GAP:
+            out.extend(self._flush_partial())
+            if n > 0:
+                out.append(AudioPacket("gap", start, start + n, b""))
+            self._reset_pending()
+            return out
+        if len(payload) != n * 4:
+            raise ValueError("audio frame payload %d != n_samples*4 %d" % (len(payload), n * 4))
+        if n <= 0:
+            return out
+        # 与上一帧不连续（或队列刚被重置）→ 先把未满 0.2s 的尾巴送出，避免跨缺口拼接。
+        if self._buf and self._expected is not None and start != self._expected:
+            out.extend(self._flush_partial())
+            self._reset_pending()
+        if not self._buf:
+            self._start = start
+        self._expected = start + n
+        self._buf.extend(payload)
+        while len(self._buf) >= self._block_bytes:
+            block = bytes(self._buf[:self._block_bytes])
+            del self._buf[:self._block_bytes]
+            out.append(AudioPacket("audio", int(self._start),
+                                   int(self._start + self.block_samples), block))
+            self._start += self.block_samples
+        return out
+
+    def finish(self) -> List[AudioPacket]:
+        out = self._flush_partial()
+        self._reset_pending()
+        return out
+
+
 _DONE = object()
 
 
@@ -199,3 +273,42 @@ class AudioInputQueue:
     def pending_gaps(self) -> List[Tuple[int, int]]:
         with self._lock:
             return list(self._dropped)
+
+class DecodeBudgetTracker:
+    """B2 实时容量契约：跟踪每次 decode 是否超过块预算，并在连续超预算时产出前瞻健康事件。
+
+    - 结果返回前的“预测性过载”信号：不用等 ASR lag 累积；
+    - 连续 ``slow_streak`` 次 decode_ms > budget_ms 才发一次 decode_slow；低于预算即清零；
+    - 同一事件按 ``emit_interval_sec`` 节流，避免每块刷屏；
+    - 纯逻辑，可单测；桥端主循环直接调用并 emit。
+    """
+
+    def __init__(self, chunk_sec: float, slow_streak: int = 2, emit_interval_sec: float = 1.0):
+        self.chunk_sec = max(0.05, float(chunk_sec))
+        self.budget_ms = self.chunk_sec * 1000.0
+        self.slow_streak = max(1, int(slow_streak))
+        self.emit_interval_sec = max(0.0, float(emit_interval_sec))
+        self.consecutive_slow = 0
+        self.last_emit_at = None
+
+    def observe(self, decode_ms: float, now_monotonic: float, stream_epoch: int = 0) -> Optional[dict]:
+        """喂一次 decode 耗时；需要发健康事件时返回 dict，否则 None。"""
+        if decode_ms > self.budget_ms:
+            self.consecutive_slow += 1
+            if self.consecutive_slow < self.slow_streak:
+                return None
+            if (self.last_emit_at is not None
+                    and now_monotonic - self.last_emit_at < self.emit_interval_sec):
+                return None
+            self.last_emit_at = now_monotonic
+            return {
+                "type": "health",
+                "kind": "decode_slow",
+                "decode_ms": round(float(decode_ms), 1),
+                "budget_ms": round(self.budget_ms, 1),
+                "consecutive": int(self.consecutive_slow),
+                "chunk_sec": self.chunk_sec,
+                "stream_epoch": int(stream_epoch),
+            }
+        self.consecutive_slow = 0
+        return None

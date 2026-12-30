@@ -18,6 +18,13 @@ public enum LatencyClock {
         max(0, now - audioOffset - rangeEnd) * 1000
     }
 
+    /// 暂停/继续后的音频时基补偿：音频采样时钟（桥端 rangeEnd）只累计实际送出的音频，
+    /// 不包含暂停时长；wall clock 的 now 却会继续走。每次继续把 audioOffset 顺延暂停时长，
+    /// 否则暂停 22s 会被误算成识别延迟 22s（并触发 4B 复核持续暂缓）。
+    public static func activeAudioOffset(clockStartOffset: Double, pausedSeconds: Double) -> Double {
+        clockStartOffset + max(0, pausedSeconds)
+    }
+
     public static func isAnomalous(_ latencyMs: Double) -> Bool {
         latencyMs > anomalyThresholdMs
     }

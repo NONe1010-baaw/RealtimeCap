@@ -1,0 +1,24 @@
+{
+  "title": "LIBVIO实测-暂停继续、会议模式与退出清理（0.2.12）",
+  "expectation": "检查两张日志证据卡：图1 为 0.2.12 同源代码在会议模式开启时的暂停/继续实测日志，应显示 17:42:13 暂停（录音暂停写入）、17:42:46 继续（录音继续写入、会议=开），继续后 ASR 延迟为 818 / 497 / 1108 / 826 / 707 ms，latency-anomaly 0 次，会议记录.txt 与录音.wav 已保存；图2 为 0.2.12 最终构建 SIGTERM 正常退出日志，应显示收到终止信号15后退出清理 8088 与 8090 两个 llama-server、停止采集、endSession，终止后无 RealtimeCap/asr_bridge/llama-server 残留且 8088/8090 无监听。",
+  "steps": "图1：在 /Applications/实时翻译.app 修复后构建（版本号升0.2.12前，源码相同）上播放 LIBVIO 老友记 E03/E04，会议模式开，17:42:13 点暂停、17:42:46 点继续，随后停止；日志 /tmp/rtcap-libvio-multi/fix2/live.log，会议文件位于 fix2/meetings/2026-12-30_17-41-37。图2：0.2.12 build41 播放 LIBVIO E04 后 SIGTERM 退出，日志 /tmp/rtcap-libvio-final/live.log，退出后用 pgrep/lsof 验证无残留。",
+  "checkpoints": [
+    "图1 显示 17:42:13 暂停且录音暂停写入，17:42:46 继续且录音继续写入、会议=开",
+    "图1 显示继续后 ASR 延迟 818/497/1108/826/707 ms 且 latency-anomaly 0 次、无 22 秒以上虚假延迟",
+    "图1 显示会议记录.txt 与录音.wav 已保存及路径",
+    "图2 显示收到终止信号 15 后退出清理 8088 与 8090 两个 llama-server，并停止采集",
+    "图2 显示终止后无 RealtimeCap/asr_bridge/llama-server 残留、8088/8090 无监听"
+  ],
+  "evidence": [
+    {
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/LIBVIO多剧集-0.2.12/05_pause_resume_meeting.png",
+      "note": "图1 暂停33秒后继续的实机日志与会议文件保存记录"
+    },
+    {
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/LIBVIO多剧集-0.2.12/06_clean_exit.png",
+      "note": "图2 0.2.12 SIGTERM 正常退出清理日志与进程/端口检查"
+    }
+  ],
+  "model": "qwen3-vl-4b",
+  "wait_seconds": 50
+}

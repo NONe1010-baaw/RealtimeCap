@@ -1,0 +1,94 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1 可辨认 LIBVIO 老友记第03集页面、地址 libvio.host/w/4553-1-3.html 和剧集列表",
+      "reason": "图1显示LIBVIO老友记第03集页面及剧集列表，地址正确",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图2"
+      ],
+      "index": 1,
+      "name": "图2 显示实时翻译窗口「监听中·电脑内部」，历史记录有多句中英对照字幕，底部有字幕浮层",
+      "reason": "图2显示历史记录有多句中英对照字幕，底部有字幕浮层",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图3"
+      ],
+      "index": 2,
+      "name": "图3 统计卡显示：音频丢块 0 次、定稿 cue 98 条、历史写入 50 行",
+      "reason": "图3显示音频丢块0次、定稿cue98条、历史写入50行，与期望一致",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图3"
+      ],
+      "index": 3,
+      "name": "图3 统计卡显示：ASR 延迟 P95 1947ms、4B 复核采纳修正 6 次",
+      "reason": "图3显示ASR延迟P95为1947ms，4B复核采纳修正6次，符合期望",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-30T09:57:06Z",
+  "durationSec": 160.627240041,
+  "evidence": [
+    {
+      "detail": "1190x813",
+      "id": "38a7477e8076aab5f245fbbbd3a1b96f",
+      "kind": "image",
+      "label": "图1（01_libvio_e03_browser.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/LIBVIO多剧集-0.2.12/01_libvio_e03_browser.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x1015",
+      "id": "99f7ef424107b6f8f3e706798562174a",
+      "kind": "image",
+      "label": "图2（02_app_main_history.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/LIBVIO多剧集-0.2.12/02_app_main_history.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x926",
+      "id": "de7722f96b728cb1c757cad30bf7f145",
+      "kind": "image",
+      "label": "图3（04_final_e04_stats.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/LIBVIO多剧集-0.2.12/04_final_e04_stats.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（4/4 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/076155b2c946d7ff6d66ff63d53f8d71/report.md",
+  "runId": "076155b2c946d7ff6d66ff63d53f8d71",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 4,
+    "total": 4,
+    "uncertain": 0
+  },
+  "title": "LIBVIO多剧集-真实播放、字幕与日志指标（0.2.12）",
+  "verdict": "pass"
+}

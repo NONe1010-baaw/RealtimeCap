@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """阶段 3（P2-7）真实 TED 语料盲测：
 - 复用 eval.py 的 ASR bridge 与模型路径，对 eval/cases/ted.jsonl（25 句真实 TED 音频）逐句识别；
-- 用 App 当前 translate-zh-v1 提示词 + 专有名词参考上下文翻译（顺序传入最近 2 句终稿，模拟 App）；
-- 再用默认复核模型 Qwen3.5 4B 官方 + review-zh-v2 提示词逐句复核，解析 OK/FIX/UNSURE；
+- 用 App 当前翻译提示词 + 专有名词参考上下文翻译（顺序传入最近 2 句终稿，模拟 App）；
+- 再用默认复核模型 Qwen3.5 4B 官方 + 同版复核提示词逐句复核，解析 OK/FIX/UNSURE；
 - 统计：识别率、译文可用率（语言合同：纯目标语言/非照抄/非空）、复核改动率、延迟。
 用法：python3 eval/stage3_blind.py [--limit N] [--no-review] [--note 说明]
 """
@@ -105,7 +105,8 @@ def strict_usable(src, trans):
 class Stage3Translator(E.Translator):
     def translate_ctx(self, text, context, strict=False):
         t0 = time.monotonic()
-        pname = "translate-strict-zh-v1.txt" if strict else "translate-zh-v1.txt"
+        base = "translate-strict-zh" if strict else "translate-zh"
+        pname = f"{base}-{E.PROMPT_VERSION}.txt"
         system = (PROMPTS / pname).read_text().strip()
         if context:
             # 与 App LocalLLMTranslator.systemPromptWithContext 同口径（2026-12-30 防止复读前句译文）
@@ -143,7 +144,7 @@ class Reviewer:
             time.sleep(0.25)
         return False
     def review(self, source, translation, context):
-        prompt = (PROMPTS / "review-zh-v2.txt").read_text().replace("{{language}}", "简体中文").strip()
+        prompt = (PROMPTS / f"review-zh-{E.PROMPT_VERSION}.txt").read_text().replace("{{language}}", "简体中文").strip()
         msg = f"原文：{source}\n译文：{translation}"
         if context:
             msg += "\n对话上下文（仅参考理解代词/专名，不要复述或翻译）：\n" + context[:360]
@@ -297,12 +298,12 @@ def main():
     base = EVAL / "results" / f"{stamp}-{note}"
     lock_path = ROOT / "releases/models.lock.json"
     app_ver = json.loads(lock_path.read_text()).get("appVersion", "?") if lock_path.exists() else "?"
-    out = dict(time=now.isoformat(timespec="seconds"), appVersion=app_ver, promptVersion="v1",
-               mode="qwen3-asr-0.6b-8bit + qwen3.5-0.8b(translate-zh-v1 + 专名上下文) + qwen3.5-4b-official(review-zh-v2)",
+    out = dict(time=now.isoformat(timespec="seconds"), appVersion=app_ver, promptVersion=E.PROMPT_VERSION,
+               mode=f"qwen3-asr-0.6b-8bit + qwen3.5-0.8b(translate-zh-{E.PROMPT_VERSION} + 专名上下文) + qwen3.5-4b-official(review-zh-{E.PROMPT_VERSION})",
                clips=nc, sentences=n, metrics=metrics, cases=case_rows, rows=rows)
     Path(str(base) + ".json").write_text(json.dumps(out, ensure_ascii=False, indent=2))
     lines = [f"# 阶段 3 TED 真实语料盲测 {stamp}（{args.note}）", "",
-        f"- App {app_ver} / prompt v1 / 模型：Qwen3-ASR 0.6B + Qwen3.5 0.8B 翻译 + Qwen3.5 4B 官方复核",
+        f"- App {app_ver} / prompt {E.PROMPT_VERSION} / 模型：Qwen3-ASR 0.6B + Qwen3.5 0.8B 翻译 + Qwen3.5 4B 官方复核",
         f"- 用例：{nc} 段真实 TED 音频 / {ref_sent_total} 句参考句子（Ramsey Musallam《3 rules to spark learning》，含交接文档指出的 Maddie/爆炸/Recently 原句）；按 ASR 句末标点切分为 {n} 句送翻译与复核",
         f"- 口径：识别率含分句边界系数；译文可用率=语言合同（非空、非照抄、纯中文无英文残留）；复核改动率=4B 复核返回 FIX 且通过二次校验的句数 / 复核句数", "",
         "| 指标 | 数值 |", "|---|---|"]

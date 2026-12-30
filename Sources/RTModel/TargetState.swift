@@ -47,7 +47,7 @@ public enum TargetState: Equatable, Sendable {
 public enum TargetStateValidator {
     public static func make(source: String, candidate: String, targetLocale: String,
                             provisional: Bool, verified: Bool = false) -> TargetState {
-        let clean = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = TranslationText.subtitleContent(candidate)
         if clean.isEmpty { return .pending }
         if let why = TranslationText.languageViolation(source: source, target: clean, targetLocale: targetLocale) {
             return .failed(why)

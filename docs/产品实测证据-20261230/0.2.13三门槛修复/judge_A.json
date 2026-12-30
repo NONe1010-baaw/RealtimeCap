@@ -1,0 +1,17 @@
+{
+  "title": "0.2.13 运行时App内安装与真机实时翻译",
+  "expectation": "检查两张证据图：图1是实时翻译0.2.13「模型管理 › 运行时」页面；图2是使用App内安装的运行时进行《老友记》音频实时翻译的主界面。",
+  "steps": "2026-12-30 在 App 内依次点击重新安装 Python 运行时与 llama.cpp 运行时，等待下载校验完成；随后启动监听并用系统音频播放 friends-06.wav；进程列表确认 Python 与 llama-server 均从 ~/Library/Application Support/RealtimeCap/Runtime 启动。",
+  "checkpoints": [
+    "图1显示 Python 运行时状态为「正在使用」，版本 Python 3.12，来源「App 内安装」，大小约 393 MB",
+    "图1显示 llama.cpp 运行时状态为「正在使用」，版本 llama.cpp b13171，来源「App 内安装」，并出现绿色就绪提示路径 Application Support/RealtimeCap/Runtime/llama-b13171/llama-server",
+    "图1显示顶部说明「运行时由 App 自动下载并安装到 Application Support/RealtimeCap/Runtime，无需命令行，也无需提前安装 Python 或 llama-server」，并有「一键安装运行时（Python + llama.cpp）」按钮和「运行时已齐备」",
+    "图2显示实时翻译主界面为「监听中 · 电脑内部」，历史记录有多组中英对照字幕（例如 Ross, are you okay? / 罗斯，你还好吗？ 与 No, go on. / 好的，继续。），且主字幕区和底部字幕浮层显示中文译文"
+  ],
+  "evidence": [
+    {"path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/01_运行时App内安装完成.png", "note": "图1 运行时页面：Python 与 llama.cpp 均由 App 内安装并正在使用"},
+    {"path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/02_新运行时实时翻译.png", "note": "图2 新运行时下真机播放 friends-06.wav 的实时双语字幕界面"}
+  ],
+  "model": "qwen3-vl-4b",
+  "wait_seconds": 50
+}

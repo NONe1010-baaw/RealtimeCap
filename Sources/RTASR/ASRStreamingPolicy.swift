@@ -24,4 +24,13 @@ extension ASRTransformerModel {
         case .qwen3_1_7b: return 1.0
         }
     }
+
+    /// B2 实时容量契约：每个流式块必须在这个预算内完成一次 decode，否则就会持续积压。
+    public var decodeBudgetMs: Double { chunkSec * 1000.0 }
+    /// 健康阈值留 20% 余量；桥端/App 端用 decode > decodeBudgetMs 作为前瞻压力信号。
+    public var healthyDecodeBudgetMs: Double { decodeBudgetMs * 0.8 }
+    /// 输入缓冲容量契约（秒）：流式 ASR 主循环是同步解码，静音端点 finish / 确认解码一次会阻塞
+    /// 主循环 1–3s；2.0s 队列会在每次端点收尾时丢块并重置上下文。4.0s 有界缓冲可吸收一次端点收尾
+    /// 或系统调度抖动（不放开无限缓冲；超过 4s 仍由容量准入/看门狗负责，延迟由 SLO 门禁约束）。
+    public var maxAudioQueueSec: Double { 4.0 }
 }

@@ -70,6 +70,33 @@ public enum ASREvent: Sendable {
     }
 }
 
+/// B2 桥端前瞻健康信号：在最终识别结果返回前报告“解码超出块预算”或“队列丢块”，
+/// 供自动兜底与复核压力控制使用，不再只依赖结果返回后的滞后延迟。
+public struct ASRHealthEvent: Equatable, Sendable {
+    public enum Kind: String, Sendable {
+        case decodeSlow = "decode_slow"
+        case queueDrop = "queue_drop"
+    }
+    public let kind: Kind
+    public let decodeMs: Double
+    public let budgetMs: Double
+    public let consecutive: Int
+    public let droppedMs: Int
+    public let source: String
+    public let streamEpoch: Int
+
+    public init(kind: Kind, decodeMs: Double = 0, budgetMs: Double = 0, consecutive: Int = 0,
+                droppedMs: Int = 0, source: String = "", streamEpoch: Int = 0) {
+        self.kind = kind
+        self.decodeMs = decodeMs
+        self.budgetMs = budgetMs
+        self.consecutive = consecutive
+        self.droppedMs = droppedMs
+        self.source = source
+        self.streamEpoch = streamEpoch
+    }
+}
+
 /// 音频线程与主线程之间的后端引用盒。
 /// tap 回调（实时线程）只认它调 `ingest`；主线程切后端时只换里面的引用，不打断采集。
 public final class ASRFeed: @unchecked Sendable {
@@ -189,6 +216,8 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     public let onEvent: (ASREvent) -> Void
     /// 每个结果 event 的实测滞后（毫秒），自动兜底状态机用。
     public let onLatency: (Double) -> Void
+    /// B2 前瞻健康信号（可选；老单测/探针不传时忽略）。
+    public let onHealth: ((ASRHealthEvent) -> Void)?
 
     private let process = Process()
     private let stdinPipe = Pipe()
@@ -239,7 +268,8 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
          streamEpochBase: Int? = nil,
          runtimeOverride: RuntimeOverride? = nil,
          onEvent: @escaping (ASREvent) -> Void,
-         onLatency: @escaping (Double) -> Void) {
+         onLatency: @escaping (Double) -> Void,
+         onHealth: ((ASRHealthEvent) -> Void)? = nil) {
         self.kind = kind
         self.locale = locale
         self.clockStart = clockStart
@@ -247,6 +277,7 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
         self.streamEpochBase = streamEpochBase ?? Self.allocateStreamEpochBase()
         self.onEvent = onEvent
         self.onLatency = onLatency
+        self.onHealth = onHealth
     }
 
     /// 领域热词/专名（可选）：RTCAP_ASR_CONTEXT（环境变量，最多 200 字），桥以 --context 传给 Qwen3-ASR。
@@ -272,7 +303,8 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
         let useAuto = autoLanguage ?? usesAutoLanguage(locale: locale)
         switch kind {
         case .transformer(let m):
-            args += ["--chunk-sec", String(m.chunkSec)]
+            args += ["--chunk-sec", String(m.chunkSec),
+                     "--max-audio-queue-sec", String(m.maxAudioQueueSec)]
             if !useAuto, let lang = RuntimePaths.qwenLanguage(for: locale) { args += ["--lang", lang] }
             if let vadPath, FileManager.default.fileExists(atPath: vadPath) { args += ["--vad", vadPath] }
             let clean = String(context.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
@@ -439,6 +471,19 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             let msg = String(format: "音频丢块跳过 %.2fs（来源 %@，epoch %d→%d），已重置识别上下文", Double(ms) / 1000.0, src, oldE, newE)
             dbg(msg)
             onEvent(.log("桥: " + msg))
+        case "health":
+            guard let rawKind = obj["kind"] as? String,
+                  let kind = ASRHealthEvent.Kind(rawValue: rawKind) else { return }
+            let health = ASRHealthEvent(
+                kind: kind,
+                decodeMs: obj["decode_ms"] as? Double ?? 0,
+                budgetMs: obj["budget_ms"] as? Double ?? 0,
+                consecutive: obj["consecutive"] as? Int ?? 0,
+                droppedMs: obj["dropped_ms"] as? Int ?? 0,
+                source: obj["source"] as? String ?? "",
+                streamEpoch: obj["stream_epoch"] as? Int ?? 0)
+            dbg("health: \(rawKind) decode=\(health.decodeMs)ms budget=\(health.budgetMs)ms dropped=\(health.droppedMs)ms")
+            onHealth?(health)
         case "partial", "final":
             dbg("← \(line.prefix(140))")
             guard let text = obj["text"] as? String, !text.isEmpty else { return }
@@ -614,9 +659,16 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     }
 
     /// 看门狗重启识别桥时立即结束旧进程（finish 已置 finished，handleExit 不再误报/触发自动重启）。
+    /// 若旧桥卡在同步 MLX decode 中，SIGTERM 可能迟迟不被处理：1s 后补 SIGKILL，保证资源及时释放。
     public func forceTerminate() {
         finish()
-        if process.isRunning { process.terminate() }
+        let p = process
+        guard p.isRunning else { return }
+        let pid = p.processIdentifier
+        p.terminate()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
+            if p.isRunning { kill(pid, SIGKILL) }
+        }
     }
 
     // MARK: 收尾
@@ -626,6 +678,12 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     /// 根因修复（2026-12-30）：以前这里一进来就把 stdout handler 清空，桥收到 EOF 后
     /// 解出的尾音 final 事件没人消费，auto_fallback 切后端时最后一小段话只剩预览、进不了历史。
     public func finish() {
+        finish(terminateAfter: 6)
+    }
+
+    /// 关闭输入触发桥端 flush final。`terminateAfter` 是关闭输入后等待 final 的兜底强杀时间：
+    /// 正常会话保持 6s；离线测速需要给 1.7B 等较慢模型留足解码时间，避免误杀。
+    public func finish(terminateAfter: TimeInterval) {
         lock.lock()
         if finished { lock.unlock(); return }
         finished = true
@@ -639,7 +697,7 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             try? self.stdinPipe.fileHandleForWriting.close()
         }
         let p = process
-        DispatchQueue.global().asyncAfter(deadline: .now() + 6) { [weak self] in
+        DispatchQueue.global().asyncAfter(deadline: .now() + terminateAfter) { [weak self] in
             guard let self, p.isRunning else { return }
             p.terminate()
             DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [weak self] in

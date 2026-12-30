@@ -93,7 +93,7 @@ final class FriendsRootCauseTests: XCTestCase {
                                                isInstalled: true, sharesTranslationServer: false)
         let effU = ReviewResourcePolicy.effectiveTarget(base: baseUncensored, translationModel: .qwen3_4b_official,
                                                         snapshot: lowMem, isInstalled: { _ in true })
-        XCTAssertEqual(effU.target.model, .qwen3_0_8b_uncensored, "无审查 4B 降为无审查 0.8B")
+        XCTAssertEqual(effU.target.model, .qwen3_0_8b_uncensored, "自由版 4B 降为自由版 0.8B")
         let effMissing = ReviewResourcePolicy.effectiveTarget(base: baseOfficial, translationModel: .qwen3_4b_official,
                                                               snapshot: lowMem, isInstalled: { _ in false })
         XCTAssertFalse(effMissing.didDowngrade)

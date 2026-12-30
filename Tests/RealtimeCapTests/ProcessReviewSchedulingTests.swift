@@ -1,7 +1,7 @@
 import XCTest
 import Foundation
 import RTModel
-import RTPipeline
+@testable import RTPipeline
 import RTTranslation
 import RTVerify
 import RTStyle
@@ -155,6 +155,7 @@ final class ProcessReviewSchedulingTests: XCTestCase {
         }
         pv.enabled = true
         pv.reviewEnabled = true
+        gate.secondaryTranslator = { _ in ("直译对照", 1) }
         queue.currentSentenceID = 11
         queue.currentSourceRevision = 1
         stage.currentSource = "The meeting starts at 3:30."
@@ -175,7 +176,8 @@ final class ProcessReviewSchedulingTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 60_000_000)
         XCTAssertTrue(gate.processReviewer.isBusy, "模型调用应仍异步在途")
 
-        // R2-4：风险句不再被比例预算丢弃；同一窗口的后续风险句仍排入复核队列（由复核队列串行处理）。
+        // B3：预算恢复为生产门禁。默认每 4 句最多 1 条复核（≤25%），同一窗口后 3 条风险句必须被预算跳过，
+        // 不能像旧 R2-4 那样全部排入赛爆 0.8B/4B 复核队列。
         for i in 0..<3 {
             let sid = 12 + i
             queue.currentSentenceID = sid
@@ -185,7 +187,43 @@ final class ProcessReviewSchedulingTests: XCTestCase {
             gate.scheduleTranslationReview(source: src, translation: "会议开始。",
                                            sentenceID: sid, revision: 1, ruleFlagged: true)
         }
-        XCTAssertEqual(gate.reviewScheduledCount, 4)
-        XCTAssertEqual(gate.reviewBudgetSkippedCount, 0)
+        XCTAssertEqual(gate.reviewScheduledCount, 1, "同一 4 句窗口内只允许 1 条风险句进入复核")
+        XCTAssertEqual(gate.reviewBudgetSkippedCount, 3, "其余 3 条必须计为预算跳过，不能静默放行")
+    }
+
+    // B3 回归：高精度模式预算比例更高（0.5 → 每 4 句 2 条），但不能超过该比例。
+    func testHighFidelityBudgetRatioStillCapsBurst() {
+        let engine = TranslationEngine()
+        engine.configure(runMode: .transformer, model: .qwen3_0_8b, policy: .default)
+        let gate = ProcessGateAdapter(engine: engine)
+        let (defaults, suite) = TestSupport.makeDefaults()
+        defer { TestSupport.cleanDefaults(suite) }
+        let settings = SettingsStore(defaults: defaults)
+        settings.runMode = .transformer
+        settings.targetLocale = "zh-Hans"
+        let stage = SubtitleStage(settings: settings, styleStore: TestSupport.makeStyleStore(), overlay: FakeOverlay())
+        gate.settings = settings; gate.stage = stage
+        gate.installProcessReviewerWiring()
+        gate.reviewBudgetRatio = 0.5
+        let pv = gate.processVerification
+        let oldEnabled = pv.enabled
+        let oldReview = pv.reviewEnabled
+        pv.enabled = true
+        pv.reviewEnabled = true
+        gate.processReviewer.isTranslatorBusy = { false }
+        gate.processReviewer.isASRBusy = { false }
+        gate.processReviewer.invoke = { _, _, _ in ("OK", 1) }
+        gate.secondaryTranslator = { _ in ("直译对照", 1) }
+        defer {
+            pv.enabled = oldEnabled
+            pv.reviewEnabled = oldReview
+            gate.processReviewer.resetStateForProbe()
+        }
+        for i in 0..<4 {
+            gate.scheduleTranslationReview(source: "No way.", translation: "这真是一句。",
+                                           sentenceID: 30 + i, revision: 1, ruleFlagged: true)
+        }
+        XCTAssertEqual(gate.reviewScheduledCount, 2, "高精度 0.5 预算：4 句窗口最多 2 条")
+        XCTAssertEqual(gate.reviewBudgetSkippedCount, 2)
     }
 }

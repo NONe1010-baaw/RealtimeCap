@@ -1,0 +1,27 @@
+Building for debugging...
+[Computing dependencies]
+[1 / 3] RealtimeCapTests-product
+Build complete! (0.83秒)
+Test Suite 'Selected tests' started at 2026-12-30 19:27:40.456.
+Test Suite 'RealtimeCapTests.xctest' started at 2026-12-30 19:27:40.459.
+Test Suite 'InterruptionRepeatFinalTests' started at 2026-12-30 19:27:40.459.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testGuardEvidenceRules]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testGuardEvidenceRules]' passed (0.002 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testLaneNewEpochSilentRepeatDroppedAndNextSentenceAccepted]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testLaneNewEpochSilentRepeatDroppedAndNextSentenceAccepted]' passed (0.063 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNewEpochSilentRepeatedFinalIsDropped]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNewEpochSilentRepeatedFinalIsDropped]' passed (0.217 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNextDifferentSentenceAfterDroppedRepeatStillAccepted]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testNextDifferentSentenceAfterDroppedRepeatStillAccepted]' passed (0.332 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testRealRepeatAfterPauseStillAccepted]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testRealRepeatAfterPauseStillAccepted]' passed (0.367 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSameEpochTinyDisjointRepeatedFinalIsDropped]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSameEpochTinyDisjointRepeatedFinalIsDropped]' passed (0.228 seconds).
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSystemNoMetaDisjointTinyRepeatIsDropped]' started.
+Test Case '-[RealtimeCapTests.InterruptionRepeatFinalTests testSystemNoMetaDisjointTinyRepeatIsDropped]' passed (0.176 seconds).
+Test Suite 'InterruptionRepeatFinalTests' passed at 2026-12-30 19:27:41.846.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.385 (1.387) seconds
+Test Suite 'RealtimeCapTests.xctest' passed at 2026-12-30 19:27:41.846.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.385 (1.387) seconds
+Test Suite 'Selected tests' passed at 2026-12-30 19:27:41.846.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.385 (1.390) seconds

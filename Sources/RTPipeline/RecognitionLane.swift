@@ -16,6 +16,8 @@ public final class RecognitionLane {
     public private(set) var backend: ASRBackend?
     public private(set) var plan: ASRPlan = .none
     public weak var coordinator: PipelineCoordinator?
+    /// 0.2.14：本车道音频中断重复 final 护栏（与主路同一判据）。
+    public let repeatedFinalGuard = RepeatedFinalGuard()
 
     // 当前句
     public var currentSource = ""
@@ -232,6 +234,16 @@ extension PipelineCoordinator {
             let br = utteranceMeta?.boundaryReason ?? "backend_final"
             RuntimeClock.trace("\(origin.displayName)lane sentence-final: key=epoch\(ep)#seq\(sq) rev=\(rev) audio=[\(a0),\(a1)] boundary=\(br)")
         }
+        if isFinalEvent, !replayCandidate,
+           admission.utterance(for: key) == nil,
+           lane.repeatedFinalGuard.shouldDrop(text: text,
+                                              epoch: key.streamEpoch,
+                                              startMs: key.audioStartMs,
+                                              endMs: key.audioEndMs,
+                                              voicedMs: voicedMs) {
+            RuntimeClock.trace("admission[\(origin.displayName)]: 音频中断重复 final 拦截 epoch\(key.streamEpoch)#seq\(key.seq) [\(String(text.prefix(24)))] (无新增有效语音)")
+            return
+        }
         // HV-33：句子边界只认桥端 sentenceKey；同 key revision 原位更新，新 key 才换句。
         let sameKeyRevisionUpdate = lane.currentUtteranceKey == key
             && !lane.currentSource.isEmpty
@@ -260,6 +272,10 @@ extension PipelineCoordinator {
         }
 
         if isFinalEvent {
+            lane.repeatedFinalGuard.noteAccepted(text: text, epoch: key.streamEpoch,
+                                                 startMs: key.audioStartMs,
+                                                 endMs: key.audioEndMs,
+                                                 voicedMs: voicedMs)
             lane.lastSettledText = text
             lane.lastSettledRangeEnd = rangeEnd
             lane.lastSettledUtteranceKey = key
@@ -312,7 +328,7 @@ extension PipelineCoordinator {
         laneNow.currentSentenceState = metaState
         laneNow.currentVoicedMs = voicedMs
         laneNow.currentSpeechProbability = speechProb
-        if laneNow.currentTarget.isEmpty || !sameLine {
+        if laneNow.currentTarget.isEmpty || !sameLine || !CueText.canExtendPreview(from: oldSource, to: text) {
             // R2-2/R2-3：新句还没译文时保持空译文位（pending），不能把原文塞进 target。
             laneNow.currentTarget = ""
             laneNow.targetIsProvisional = true
@@ -328,7 +344,7 @@ extension PipelineCoordinator {
         let grew = text.count - laneNow.lastTranslated.count >= 4
         let waited = now - laneNow.lastFire >= 0.55
         let isShort = text.count <= 24
-        if !laneNow.busy && text != laneNow.lastTranslated && (grew || waited || isShort) {
+        if settings.progressiveTranslationOn && !laneNow.busy && text != laneNow.lastTranslated && (grew || waited || isShort) {
             laneNow.busy = true
             laneNow.lastTranslated = text
             laneNow.lastFire = now
@@ -379,7 +395,7 @@ extension PipelineCoordinator {
             var translated: String?
             do {
                 let (raw, _) = try await eng.translate(text)
-                var out = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                var out = TranslationText.subtitleContent(raw)
                 // 过程验证（递进翻译）：不合格草稿压回、等定稿
                 if !out.isEmpty, let _ = gate.processProgressiveGate(source: text, draft: out,
                                                                       sentenceID: requestSentenceID) {

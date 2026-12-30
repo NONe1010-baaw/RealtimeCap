@@ -28,9 +28,12 @@ extension SettingsView {
                 // 按运行模式只显示生效的 Picker（2026-12-27 模型页改动：不生效的隐藏，不灰着占位）
                 if model.runMode != .fallbackOnly {
                     Picker("Transformer 识别", selection: $model.settings.asrTransformerModel) {
-                        ForEach(ASRTransformerModel.allCases) { m in Text(m.label).tag(m) }
+                        ForEach(ASRTransformerModel.allCases) { m in
+                            Text(m.label + (model.recommendation.isRecommended(stage: .recognition, modelID: m.rawValue) ? " · 推荐" : "")).tag(m)
+                        }
                     }
                     .disabled(model.isRunning)
+                    recommendationRows(for: .recognition, currentModelID: model.settings.asrTransformerModel.rawValue)
                 }
                 if model.runMode != .transformer {
                     Picker("兜底识别", selection: $model.settings.asrFallbackModel) {
@@ -44,13 +47,16 @@ extension SettingsView {
                 if model.runMode != .fallbackOnly {
                     Picker("Transformer 翻译", selection: $model.settings.mtTransformerModel) {
                         ForEach(TranslateTransformerModel.allCases) { m in
-                            Text(LocalLLMTranslator.modelInstalled(m) ? m.label : "\(m.label) · 缺失").tag(m)
+                            let base = LocalLLMTranslator.modelInstalled(m) ? m.label : "\(m.label) · 缺失"
+                            let badge = model.recommendation.isRecommended(stage: .translation, modelID: m.rawValue) ? " · 推荐" : ""
+                            Text(base + badge).tag(m)
                         }
                     }
                     .disabled(model.isRunning)
-                    Text("翻译模型可选官方 / 无审查，默认官方；识别仅使用官方原版。复核模型在设置 › 验证页独立选择，互不绑定。")
+                    recommendationRows(for: .translation, currentModelID: model.settings.mtTransformerModel.rawValue)
+                    Text("翻译模型可选官方 / 自由版，默认官方；识别仅使用官方原版。复核模型在设置 › 验证页独立选择，互不绑定。")
                         .font(.caption).foregroundStyle(.secondary)
-                    Text("取舍：轻量 0.8B 省内存、延迟最低（低配/省电）；高保真 4B 官方为 M2/16GB 看剧默认，实测短句 P90 约 424ms（比 0.8B 多约 250ms），错译明显更少。高精度包默认翻译 4B 官方，标准包仍默认 0.8B；可随时手选切换。")
+                    Text("本机按实测 P90 ≤300ms、参数量从大到小、同参数量官方优先自动标「· 推荐」；推荐只贴标签，不自动改当前选择。4B 官方是高质量手选档，是否推荐以本机测速为准；标准包默认 0.8B、高精度包默认 4B 官方，可随时手选切换。")
                         .font(.caption).foregroundStyle(.secondary)
                     if !LocalLLMTranslator.modelInstalled(model.settings.mtTransformerModel) {
                         Text("所选翻译模型未安装：翻译时会明确报错，不会静默换模型。请到「模型与运行时」安装或改选。")
@@ -124,6 +130,57 @@ extension SettingsView {
             }
         }
         .formStyle(.grouped)
+    }
+
+    // MARK: - 本机模型推荐（2026-12-30）
+
+    @ViewBuilder
+    func recommendationRows(for stage: ModelStage, currentModelID: String?) -> some View {
+        let center = model.recommendation
+        let rec = center.recommendation(for: stage)
+        VStack(alignment: .leading, spacing: 4) {
+            if rec.hasQualified, let name = rec.recommendedDisplayName, let p90 = rec.basisP90Ms {
+                Text("本机推荐：\(name)（P90 \(Int(p90.rounded())) ms）")
+                    .font(.caption).foregroundStyle(.blue)
+            } else if let fastest = rec.fastestDisplayName, let p90 = rec.fastestP90Ms {
+                Text("本机暂无稳定 ≤300ms 的模型，最快：\(fastest)（P90 \(Int(p90.rounded())) ms）")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if center.hasAnyMeasurement(for: stage) {
+                Text("本机暂无稳定 ≤300ms 的模型")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("尚未测速，完成后显示推荐")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if center.currentSelectionDiffersFromRecommendation(stage: stage, currentModelID: currentModelID) {
+                Text("当前选择延迟可能高于推荐")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if stage == .translation {
+                HStack(spacing: 10) {
+                    Button(center.isBenchmarking ? "测速中…" : "重新测速") {
+                        center.startBenchmark(force: true)
+                    }
+                    .disabled(!center.canStartBenchmark)
+                    if center.isBenchmarking {
+                        Text(center.progressText).font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(center.lastBenchmarkAt.map { "上次测速：" + Self.benchmarkDateFormatter.string(from: $0) } ?? "尚未测速")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let err = center.lastError, !center.isBenchmarking {
+                    Text("测速异常：\(err)").font(.caption).foregroundStyle(.orange)
+                }
+            }
+        }
+    }
+
+    static var benchmarkDateFormatter: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f
     }
 
     /// 整行作为点击区域,比系统 DisclosureGroup 的窄箭头更容易操作。

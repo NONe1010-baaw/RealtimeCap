@@ -384,7 +384,7 @@ TestLens 工具限制：全模态模型易把 verdict 写成多枚举串联导�
 - 现象：5 个已安装包全标“当前使用”；“获取模型”中已安装按钮禁用但蓝色可点外观。
 - 直接原因：`InstalledModelPack.isActive` 表示“该 packID 下激活的是这个版本”，`ModelManagementView.swift:247` 直接把它画成“当前使用”；5 个内置包各有独立 `packID`，所以 5 个都 `isActive=true`。`isPackInstalled`/`assetRows` 也复用该字段造成语义扩散；可用包卡片只用 `.disabled` 表达已安装。
 - 根本原因：领域模型缺少“安装/版本状态”与“运行时被选中使用”的区分；`isActive` 是**每 packID 作用域**的槽位，却被 UI 当**全局运行时占用**；按钮状态没有独立状态枚举，用 disabled 冒充视觉状态。
-- 触发条件：安装超过 1 个包（尤其同时装标准/高精度/无审查/兜底）；运行模式切换；模型组件被设为默认；回滚旧版本后旧包也会被当“当前使用/历史版本”混淆。
+- 触发条件：安装超过 1 个包（尤其同时装标准/高精度/自由版/兜底）；运行模式切换；模型组件被设为默认；回滚旧版本后旧包也会被当“当前使用/历史版本”混淆。
 - 影响范围：用户无法知道当前识别/翻译/复核实际加载哪个文件，容易误删/误切换；下载按钮看似可点却点不动。
 - **为什么现有设计允许**：`activeVersions[packID]` 字典本身只表达“每包当前版本”，`InstalledModelPack` 把布尔值命名成 `isActive`，没有第二层“当前配置选择”（`ModelDefaults`: runMode/asrTransformer/asrFallback/mtTransformer/reviewPreference）；UI 只能拿 `isActive` 充数。按钮用 `.buttonStyle(.borderedProminent)` 固定蓝色，再 `.disabled(true)` 不换样式，SwiftUI 只降低透明度仍保留主按钮外观。
 
@@ -400,7 +400,7 @@ TestLens 工具限制：全模态模型易把 verdict 写成多枚举串联导�
   3. `ModelManagementView.swift:241–287`：`installedPackCard` 根据 `usage.usedRoles` 显示角色化徽标；历史版本只显示“历史版本”；不再用 `pack.isActive` 直接画“当前使用”。
   4. 下载卡片建模 `PackCardState`：`.downloadable`（主按钮）、`.installed`（普通 Label/“已安装”次级样式，不显示可点按钮）、`.runningBusy`（禁用并说明“先停止翻译”）、`.noLink`（显示配置 `models_link.json` 原因）。颜色/buttonStyle 由 state 决定，不依赖 `.disabled` 的弱化。
   5. 复核默认模型切换后同步刷新 usage（`setDefault` 之后 `refresh()` 已调用，补投影重建）。
-- C 不修复风险：用户分不清当前加载的模型，可能删掉正在用的包/误以为无审查模型在用；下载按钮误导。
+- C 不修复风险：用户分不清当前加载的模型，可能删掉正在用的包/误以为自由版模型在用；下载按钮误导。
 
 **改动文件（计划）**
 - `Sources/RTModels/ModelPackRegistry.swift`、`ModelPackStore.swift`、`ModelPack.swift`

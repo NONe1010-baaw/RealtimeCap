@@ -1,0 +1,28 @@
+▸ 编译
+Building for production...
+[Provisioning 1 / 13]
+Build complete! (0.35秒)
+▸ 组装 bundle
+▸ 签名 (ad-hoc)
+▸ 签名身份: -
+build/RealtimeCap.app: replacing existing signature
+▸ 完成: build/RealtimeCap.app
+Executable=/Users/man/Desktop/项目/实时翻译-交接包/build/RealtimeCap.app/Contents/MacOS/RealtimeCap
+Identifier=com.realtimecap.desktop
+Format=app bundle with Mach-O thin (arm64)
+CodeDirectory v=20400 size=19920 flags=0x2(adhoc) hashes=616+3 location=embedded
+
+▸ 版本 0.2.15  架构 arm64  最低系统 macOS 27.0
+
+▸ 校验:成品里不该有模型
+  [PASS] 无模型文件、无大体积载荷
+  [PASS] 只依赖系统框架,可直接拷到别的 Mac
+  [PASS] 图标已打包 (1.5M)
+  releases/.stage/实时翻译.app: valid on disk
+  releases/.stage/实时翻译.app: satisfies its Designated Requirement
+  [PASS] 签名自校验通过
+
+▸ 产物
+  实时翻译-0.2.15-arm64.zip              4.6M
+  实时翻译-0.2.15-arm64.dmg              5.1M
+  实时翻译.app (未压缩)               12M

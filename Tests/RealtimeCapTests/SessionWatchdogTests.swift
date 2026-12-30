@@ -27,9 +27,9 @@ final class SessionWatchdogTests: XCTestCase {
         func finish() {}
     }
 
-    // B-1.2：4s 无原始 ASR 输出 → 仅监控告警（不执行业务恢复）；恢复输出即结束告警态
-    func testWatchdogAlertsAt4sAndDoesNotPerformRecovery() {
-        let (coordinator, _, suite) = makeCoordinator()
+    // B2：4s 无原始 ASR 输出 → 告警并执行有界恢复（固定 transformer 重启本地桥），仍无输出每 8s 重试；恢复输出即结束告警态
+    func testWatchdogAlertsAt4sAndPerformsBoundedRecovery() {
+        let (coordinator, settings, suite) = makeCoordinator()
         defer {
             coordinator.queue.queueTick?.cancel()
             TestSupport.cleanDefaults(suite)
@@ -37,39 +37,121 @@ final class SessionWatchdogTests: XCTestCase {
         let session = coordinator.session
         var now = 100.0
         var buffers = 0
+        var recoveries: [String] = []
+        settings.runMode = .transformer
+        session.isRunning = true
+        session.asrActivePlan = .transformer(.qwen3_1_7b)
         session.watchdogClock = { now }
         session.watchdogActivityProvider = {
             buffers += 1
             return (buffers, now)
         }
+        session.bridgeAutoRestartAction = { _, reason in recoveries.append(reason) }
         session.resetASRWatchdog()
+        defer { session.isRunning = false }
 
-        // 4 秒内不告警
+        // 4 秒内不告警、不恢复
         for step in 0..<16 {
             now = 100.0 + Double(step) * 0.25
             session.tickASRWatchdog()
         }
         XCTAssertEqual(session.asrWatchdogAlerts, 0)
         XCTAssertEqual(session.asrWatchdogStage, 0)
+        XCTAssertEqual(recoveries.count, 0)
 
-        // 第 4 秒：只记录监控告警，不重启桥/采集、不自动发 resync
+        // 第 4 秒：先告警，不立即重启桥（4–8s 自然句间停顿不能误伤）
         now = 104.0
         session.tickASRWatchdog()
         XCTAssertEqual(session.asrWatchdogAlerts, 1)
         XCTAssertEqual(session.asrWatchdogStage, 1)
+        XCTAssertEqual(session.asrWatchdogRecoveries, 0)
         XCTAssertEqual(session.asrWatchdogLastAction, "alert")
+        XCTAssertEqual(recoveries.count, 0)
 
-        // 继续无输出不重复告警，也不升级为任何自动恢复动作
+        // 8s 仍无输出：继续观察；满 12s 才执行一次有界恢复（固定 transformer 模式重启本地桥）
         now = 110.0
         session.tickASRWatchdog()
         XCTAssertEqual(session.asrWatchdogAlerts, 1)
-        XCTAssertEqual(session.asrWatchdogStage, 1)
+        XCTAssertEqual(recoveries.count, 0)
+        now = 112.0
+        session.tickASRWatchdog()
+        XCTAssertEqual(session.asrWatchdogAlerts, 1)
+        XCTAssertEqual(session.asrWatchdogRecoveries, 1)
+        XCTAssertEqual(session.asrWatchdogLastAction, "restart")
+        XCTAssertEqual(recoveries.count, 1)
+
+        // 恢复后仍无输出：每 8s 冷却重试一次，不刷屏也不放弃
+        now = 119.0
+        session.tickASRWatchdog()
+        XCTAssertEqual(recoveries.count, 1)
+        now = 120.5
+        session.tickASRWatchdog()
+        XCTAssertEqual(recoveries.count, 2, "仍无输出时每 8s 有界重试，不刷屏也不放弃")
 
         // 恢复任意原始输出（含 history-gate 拒收前）→ 结束告警态
-        now = 111.0
+        now = 121.0
         session.noteASROutput()
         XCTAssertEqual(session.asrWatchdogStage, 0)
         XCTAssertEqual(session.asrWatchdogLastAction, "recovered")
+    }
+
+    // B2 前瞻健康信号：autoFallback 下连续 decode 超块预算 → 不等结果返回即切兜底；transformer 固定模式不偷换模型
+    func testPredictiveDecodeSlowTriggersAutoFallbackOnlyInAutoMode() {
+        let (coordinator, settings, suite) = makeCoordinator()
+        defer {
+            coordinator.queue.queueTick?.cancel()
+            TestSupport.cleanDefaults(suite)
+        }
+        let session = coordinator.session
+        var now = 200.0
+        session.isRunning = true
+        session.watchdogClock = { now }
+        session.asrActivePlan = .transformer(.qwen3_1_7b)
+        session.asrSwitch.reset(phase: .transformer)
+        var downgradedPlans: [ASRPlan] = []
+        session.asrCapacityDowngradeAction = { plan, _ in downgradedPlans.append(plan) }
+        defer { session.isRunning = false }
+
+        settings.runMode = .transformer
+        now = 205.0
+        session.noteASRHealth(ASRHealthEvent(kind: .decodeSlow, decodeMs: 1250, budgetMs: 1000, consecutive: 2))
+        XCTAssertEqual(session.asrHealthEventCount, 1)
+        XCTAssertEqual(session.asrSwitch.phase, .transformer, "固定 transformer 模式不得静默切到机翻兜底")
+        XCTAssertFalse(session.asrCapacityDowngraded, "一次瞬时过载只计数，不立刻降级")
+        XCTAssertTrue(downgradedPlans.isEmpty)
+        now = 210.0
+        session.noteASRHealth(ASRHealthEvent(kind: .decodeSlow, decodeMs: 1300, budgetMs: 1000, consecutive: 3))
+        XCTAssertTrue(session.asrCapacityDowngraded, "60s 内两次前瞻过载 → 同一 Transformer 家族降为 0.6B")
+        XCTAssertEqual(downgradedPlans, [.transformer(.qwen3_0_6b)])
+        XCTAssertTrue(session.modelNote.contains("0.6B"), "降级必须有明确界面/日志说明，不能静默")
+        XCTAssertEqual(session.asrWatchdogRecoveries, 0)
+
+        settings.runMode = .autoFallback
+        session.noteASRHealth(ASRHealthEvent(kind: .decodeSlow, decodeMs: 1300, budgetMs: 1000, consecutive: 4))
+        XCTAssertEqual(session.asrHealthEventCount, 3)
+        XCTAssertEqual(session.asrHealthSlowStreak, 4)
+        XCTAssertEqual(session.asrSwitch.phase, .fallback,
+                       "前瞻过载信号必须直接落兜底，不等 ASR 结果返回后的 lag")
+        XCTAssertNil(session.asrProbeAt)
+    }
+
+    // B2：autoFallback 看门狗 4s 无输出时直接切兜底（不是等结果返回才喂 lag）
+    func testWatchdogRecoverySwitchesFallbackInAutoMode() {
+        let (coordinator, settings, suite) = makeCoordinator()
+        defer {
+            coordinator.queue.queueTick?.cancel()
+            TestSupport.cleanDefaults(suite)
+        }
+        let session = coordinator.session
+        settings.runMode = .autoFallback
+        session.isRunning = true
+        session.asrActivePlan = .transformer(.qwen3_1_7b)
+        session.asrSwitch.reset(phase: .transformer)
+        defer { session.isRunning = false }
+        session.performASRWatchdogRecovery(reason: "test")
+        XCTAssertEqual(session.asrSwitch.phase, .fallback)
+        XCTAssertEqual(session.asrWatchdogRecoveries, 1)
+        XCTAssertEqual(session.asrWatchdogLastAction, "fallback")
     }
 
     // B-1.2：没声音 / 缓冲停滞时不能误告警

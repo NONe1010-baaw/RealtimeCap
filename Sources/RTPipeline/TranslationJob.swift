@@ -3,7 +3,7 @@ import RTModel
 import RTTranslation
 
 /// 一条按 `sentenceID#sourceRevision` 聚合的翻译作业（P0-2 单飞）。
-/// preview / final / backfill 共享同一 `rawTask`，最终只调用一次 engine.translate；
+/// 输入范围与上下文相同时，preview / final / backfill 共享同一 `rawTask`，最终只调用一次 engine.translate；
 /// final 在已有 raw 结果时只补跑定稿校验，不重复请求引擎。
 @MainActor
 public final class TranslationJob {
@@ -35,8 +35,8 @@ public final class TranslationJob {
     public internal(set) var rawTaskGeneration = UUID()
     public internal(set) var rawTaskRequest: TranslationRequest?
     public internal(set) var rawResult: RawTranslationResult?
-    /// rawResult 对应的请求上下文（context）；final 带上下文时不得复用空上下文的 preview 结果。
-    public internal(set) var rawResultContext: String = ""
+    /// 缓存随请求记录上下文及输入范围，短预览不可充当整句终稿。
+    public internal(set) var rawResultRequest: TranslationRequest?
     public internal(set) var finalTask: Task<TranslationOutcome, Never>?
     public internal(set) var finalOutcome: TranslationOutcome?
     public internal(set) var previewTask: Task<TranslationOutcome, Never>?

@@ -122,7 +122,7 @@ public final class ProcessVerificationLog: ObservableObject {
     /// 复核模型选择变化回调（流水线重新下发引擎 + 模型管理刷新默认标记）。
     public var onReviewPreferenceChange: (() -> Void)?
 
-    /// 模型策略（2026-12-29）：复核阶段独立选择，默认官方模型；官方/无审查均可选，互不绑定。
+    /// 模型策略（2026-12-29）：复核阶段独立选择，默认官方模型；官方/自由版均可选，互不绑定。
     @Published public var reviewPreference: ReviewModelPreference {
         didSet {
             guard oldValue != reviewPreference else { return }

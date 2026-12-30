@@ -541,21 +541,20 @@ public final class TranslationEngine: ObservableObject {
         }
     }
 
-    /// 模型策略：设置 › 验证 的复核模型（官方/无审查独立选择）下发。
+    /// 模型策略：设置 › 验证 的复核模型（官方/自由版独立选择）下发。
     public func setReviewPreference(_ preference: ReviewModelPreference) {
         storedReviewPreference = preference
         llm.reviewPreferenceProvider = { [weak self] in self?.storedReviewPreference }
     }
 
     /// 当前复核实际解析到的模型（只读；不偷偷替换，缺失时 prefer 返回未安装但此处仍报告所选模型）。
-    public var activeReviewModel: TranslateTransformerModel { llm.reviewModel }
+    public var activeReviewModel: TranslateTransformerModel { llm.configuredReviewModel }
 
     /// 复核是否使用更大的 4B 模型（决定超时阈值：4B 给足时间）。
-    /// 低资源自动降为 0.8B 时仍按“大模型超时档”给预算：0.8B 服务可能需冷启动，不能被 1.5s 小模型超时掐死。
+    /// B3：按**实际生效模型**判断；降级到 0.8B 后不再套用 4B 的 25s/35s 超时档，避免慢请求长期占槽。
     public var reviewerUsesBigModel: Bool {
         let m = llm.reviewModel
-        let configured = llm.preferredReviewTarget().model
-        return m == .qwen3_4b || m == .qwen3_4b_official || configured == .qwen3_4b || configured == .qwen3_4b_official
+        return m == .qwen3_4b || m == .qwen3_4b_official
     }
 
     /// 新策略下复核模型是否已安装（未安装时界面橙字提示、复核直接报错不静默替换）。
@@ -578,6 +577,16 @@ public final class TranslationEngine: ObservableObject {
 
     /// 复核是否与翻译共用同一个 llama-server（共用时翻译开始要取消在途复核）。
     public var reviewSharesTranslationServer: Bool { llm.reviewSharesTranslationServer }
+
+    /// B1：复核服务即将因资源生命周期停止时回调（接线层用来取消在途 4B 复核）。
+    public func setReviewServerWillStopHook(_ h: (() -> Void)?) {
+        llm.reviewWillStopHandler = h
+    }
+
+    /// B1：周期对账复核服务驻留状态（管线 tick 调用；内部 2s 节流，不频繁 spawn pmset）。
+    public func reconcileReviewResources() {
+        llm.reconcileReviewResources()
+    }
 
     /// F2 真重译：定稿校验失败后的「重试一次」必须绕过缓存 + 用严格提示词。
     /// 走当前运行模式对应的翻译通道（机翻模式用机翻；Transformer / auto 未兜底时用严格重译）。

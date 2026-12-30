@@ -24,12 +24,16 @@ public struct VerifyPaneView: View {
     public var isRunning: Bool
     /// 当前翻译模型：只用于判断所选复核模型是否已安装并给出明确提示（不自动换模型）。
     public var translationModel: TranslateTransformerModel
+    /// 本机模型自动推荐中心（可选，nil 时不显示推荐标签）。
+    public var recommendation: ModelRecommendationCenter?
 
     public init(proc: ProcessVerificationLog, isRunning: Bool = false,
-                translationModel: TranslateTransformerModel = .qwen3_0_8b) {
+                translationModel: TranslateTransformerModel = .qwen3_0_8b,
+                recommendation: ModelRecommendationCenter? = nil) {
         self.proc = proc
         self.isRunning = isRunning
         self.translationModel = translationModel
+        self.recommendation = recommendation
     }
 
     public var body: some View {
@@ -86,7 +90,13 @@ public struct VerifyPaneView: View {
                     Spacer(minLength: 8)
                     Picker("复核模型", selection: $proc.reviewPreference) {
                         ForEach(ReviewModelPreference.allCases) { choice in
-                            Text(choice.label).tag(choice)
+                            let badge: String = {
+                                guard let fixed = choice.fixedModel,
+                                      let center = recommendation,
+                                      center.isRecommended(stage: .review, modelID: fixed.rawValue) else { return "" }
+                                return " · 推荐"
+                            }()
+                            Text(choice.label + badge).tag(choice)
                         }
                     }
                     .labelsHidden()
@@ -104,6 +114,27 @@ public struct VerifyPaneView: View {
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel("所选复核模型未安装，不会静默更换模型")
+                }
+                if let center = recommendation {
+                    let rec = center.recommendation(for: .review)
+                    if rec.hasQualified, let name = rec.recommendedDisplayName, let p90 = rec.basisP90Ms {
+                        Text("本机推荐：\(name)（P90 \(Int(p90.rounded())) ms）")
+                            .font(.caption).foregroundStyle(.blue)
+                    } else if let fastest = rec.fastestDisplayName, let p90 = rec.fastestP90Ms {
+                        Text("本机暂无稳定 ≤300ms 的模型，最快：\(fastest)（P90 \(Int(p90.rounded())) ms）")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if center.hasAnyMeasurement(for: .review) {
+                        Text("本机暂无稳定 ≤300ms 的模型")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("尚未测速，完成后显示推荐")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let fixed = proc.reviewPreference.fixedModel,
+                       center.currentSelectionDiffersFromRecommendation(stage: .review, currentModelID: fixed.rawValue) {
+                        Text("当前选择延迟可能高于推荐")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
                 }
                 if !proc.enabled || !proc.reviewEnabled {
                     Text(proc.enabled ? "开启「Transformer 复核」后可选择复核模型" : "开启「过程验证」后可选择复核模型")
@@ -142,7 +173,7 @@ public struct VerifyPaneView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel("资源保护自动降级 0.8B")
                 }
-                Text("低内存、低电量、低电量模式或 ≤8GB 内存机器时，4B 复核自动降为同风格 0.8B；资源恢复后下次复核自动回到原选择。")
+                Text("低内存、低电量、低电量模式或 ≤8GB 内存机器时，4B 复核自动降为同风格 0.8B；资源恢复后下次复核自动回到原选择。这是运行中的「资源保护」，与按测速结果贴的「推荐」标签相互独立，不会频繁改推荐。")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -157,7 +188,7 @@ public struct VerifyPaneView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("关掉开关 = 完全按原流程直出，不做任何拦截修正。")
-                Text("复核模型与翻译模型独立选择，默认官方 Qwen3.5 4B；可选官方 / 无审查，只有明确选择「与当前翻译模型相同」才跟随翻译。所选模型未安装时不会静默换模型，而是明确提示。")
+                Text("复核模型与翻译模型独立选择，默认官方 Qwen3.5 4B；可选官方 / 自由版，只有明确选择「与当前翻译模型相同」才跟随翻译。所选模型未安装时不会静默换模型，而是明确提示。")
                 Text("没有「开始检查 / 检测列表 / 复制报告」—— 验证是翻译过程的一部分，不是工具。")
             }
             .font(.callout)

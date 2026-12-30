@@ -29,7 +29,7 @@
 - 通过：P1-1 llama_ledger 仅存 keyHash/0600、精确匹配清理、看门狗父死 EOF 后 kill -TERM/-KILL、SIGTERM/SIGINT 正常退出清理，并记录到“收到终止信号 15”的实测日志且无残留。置信度 0.98。
 
 ### D 模型小量化配置（models_small.png）
-- 通过：`models_link.json` 已换为更小分块/量化版本：识别 4bit（原 8bit）、翻译 Q4_K_S（原 Q4_K_M），标准/高精度/无审查包均已更新，包内路径保持不变。置信度 0.98。
+- 通过：`models_link.json` 已换为更小分块/量化版本：识别 4bit（原 8bit）、翻译 Q4_K_S（原 Q4_K_M），标准/高精度/自由版包均已更新，包内路径保持不变。置信度 0.98。
 
 ## 本轮实测输出摘要
 

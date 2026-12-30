@@ -28,7 +28,7 @@ final class AppModel: ObservableObject {
     @MainActor static let shared = AppModel()
 
     // 共享对象（所有权在 AppModel / PipelineCoordinator）
-    var settings = SettingsStore()
+    var settings: SettingsStore
     let engine = TranslationEngine()
     let styleStore = StyleStore()
     let overlay = SubtitleOverlayController()
@@ -36,6 +36,8 @@ final class AppModel: ObservableObject {
     let settingsUI = SettingsUIState()
     let workbenchUI = WorkbenchUIState()
     let modelPackStore: ModelPackStore
+    /// 本机模型自动推荐（2026-12-30）：测速缓存、推荐结果与后台测速状态唯一来源。
+    let recommendation: ModelRecommendationCenter
     /// 旧「验证」页（体验验证 5 步）的状态中心 —— 保留给 RTCAP_VERIFYPROBE 探针用，界面已不再显示。
     let verify = VerifyCenter()
     let pipeline: PipelineCoordinator
@@ -45,8 +47,11 @@ final class AppModel: ObservableObject {
     init() {
         RuntimeClock.markStart()
         let ignoreLegacy = ProcessInfo.processInfo.environment["RTCAP_IGNORE_LEGACY_MODELS"] == "1"
+        let initialSettings = SettingsStore()
+        settings = initialSettings
         modelPackStore = ModelPackStore(includeLegacy: !ignoreLegacy, deferInitialScan: true)
-        pipeline = PipelineCoordinator(settings: settings, engine: engine, styleStore: styleStore,
+        recommendation = ModelRecommendationCenter(settings: initialSettings)
+        pipeline = PipelineCoordinator(settings: initialSettings, engine: engine, styleStore: styleStore,
                                        overlay: overlay, speechOutput: speechOutput)
 
         // 各状态对象的 objectWillChange 接力给 AppModel（视图 / 探针用 @ObservedObject model）
@@ -57,6 +62,7 @@ final class AppModel: ObservableObject {
         pipeline.session.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         pipeline.modelAsset.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         modelPackStore.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
+        recommendation.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
 
         // 阶段 3.1：SettingsStore 是配置的唯一读写口；这里装配它的副作用回调。
         settings.onTargetLocaleChange = { [weak self] v in self?.pipeline.applyTargetLocaleChange(v) }
@@ -71,6 +77,7 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.pipeline.applyRoutingConfig()
             self.modelPackStore.updateDefaults(self.currentModelDefaults())
+            self.recommendation.refresh(runMode: self.settings.runMode)
         }
         modelPackStore.isRunningProvider = { [weak self] in self?.isRunning ?? false }
         modelPackStore.applyDefaultHandler = { [weak self] row in self?.applyDefaultModel(row) }
@@ -81,8 +88,22 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.pipeline.applyRoutingConfig()
             self.modelPackStore.updateDefaults(self.currentModelDefaults())
+            self.recommendation.refresh(runMode: self.settings.runMode)
         }
         modelPackStore.updateDefaults(currentModelDefaults())
+        recommendation.isRunningProvider = { [weak self] in self?.isRunning ?? false }
+        modelPackStore.onModelsChanged = { [weak self] in
+            guard let self else { return }
+            self.recommendation.refresh(runMode: self.settings.runMode)
+            self.recommendation.autoBenchmarkIfNeeded(runMode: self.settings.runMode)
+        }
+        recommendation.refresh(runMode: settings.runMode)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.modelPackStore.waitForInitialScan()
+            self.recommendation.refresh(runMode: self.settings.runMode)
+            self.recommendation.autoBenchmarkIfNeeded(runMode: self.settings.runMode)
+        }
 
         // 开会话:先删旧文件再新建 —— 上次若是强杀退出,这里就是兜底清空
         SubtitleLog.shared.beginSession()
@@ -179,7 +200,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 安装官方模型包后的默认应用：
-    /// - 高精度包：若当前翻译仍是默认官方 0.8B，则切到高保真默认 4B 官方（用户已手选无审查/其他模型不覆盖）；
+    /// - 高精度包：若当前翻译仍是默认官方 0.8B，则切到高保真默认 4B 官方（用户已手选自由版/其他模型不覆盖）；
     /// - 标准包：仅当用户从未手动保存过翻译模型选择时应用轻量默认（0.8B）。
     func applyScenePresetOnPackInstall(_ preset: ModelScenePreset) {
         guard !isRunning else { return }

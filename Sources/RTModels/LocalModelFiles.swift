@@ -74,7 +74,7 @@ public enum LocalModelFiles {
             let exists = found != nil && fm.fileExists(atPath: p)
             let dir = (p as NSString).deletingLastPathComponent
             out.append(LocalModelFile(
-                kind: .mtTransformer(m), name: m.label, role: m.isOfficial ? "Transformer 翻译（官方）" : "Transformer 翻译（无审查）",
+                kind: .mtTransformer(m), name: m.label, role: m.isOfficial ? "Transformer 翻译（官方）" : "Transformer 翻译（自由版）",
                 path: p, exists: exists, bytes: exists ? size(of: dir) : 0))
         }
 

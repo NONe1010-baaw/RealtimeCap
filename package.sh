@@ -82,8 +82,12 @@ cat > "$STAGE/首次运行说明.txt" <<TXT
 系统要求:macOS $MINOS 或更高
 
 本包不含任何模型文件（识别模型、翻译模型和运行时都不随 DMG 打包）。
-  首次使用请打开 App，在「模型管理 › 获取模型」里安装模型包（标准包 / 高精度包 / 标准包无审查版 / 高精度包无审查版可选）；
-  模型默认保存在 ~/Library/Application Support/RealtimeCap/Models/，装好之后完全离线可用。
+  首次使用请打开 App：
+  1) 在「模型管理 › 运行时」点「一键安装运行时（Python + llama.cpp）」，或在首次启动页点同名按钮；
+     App 会自动下载并安装 Python 3.12（mlx_qwen3_asr + sherpa_onnx）与 llama-server 到
+     ~/Library/Application Support/RealtimeCap/Runtime/，无需命令行。
+  2) 在「模型管理 › 获取模型」里安装模型包（标准包 / 高精度包 / 标准包自由版 / 高精度包自由版可选）；
+     模型默认保存在 ~/Library/Application Support/RealtimeCap/Models/，装好之后完全离线可用。
 
 首次打开如果被系统拦住:
   右键 → 打开,或在终端执行

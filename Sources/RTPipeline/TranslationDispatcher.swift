@@ -314,13 +314,17 @@ public final class TranslationDispatcher {
             do {
                 var (out, elapsed) = try await engine.translate(request)
                 guard job.isActive, !Task.isCancelled else { return .failure("cancelled") }
+                out = TranslationText.subtitleContent(out)
                 // 在线通道对口语短句偶发原样返回 → 换端上通道再试一次；同一请求只做一次。
                 if !isUsable(source, out),
                    let offline = try? await engine.translateOffline(source),
-                   isUsable(source, offline.0) {
-                    RuntimeClock.trace("translate: 在线未翻译,端上兜底成功")
-                    out = offline.0
-                    elapsed = offline.1
+                   !Task.isCancelled, job.isActive {
+                    let fallback = TranslationText.subtitleContent(offline.0)
+                    if isUsable(source, fallback) {
+                        RuntimeClock.trace("translate: 在线未翻译,端上兜底成功")
+                        out = fallback
+                        elapsed = offline.1
+                    }
                 }
                 return .success(RawTranslation(text: out, elapsed: elapsed))
             } catch {
@@ -336,39 +340,30 @@ public final class TranslationDispatcher {
         if job.rawTaskGeneration == generation {
             job.rawTask = nil
             job.rawTaskRequest = nil
-            if case .success = result {
+            if case .success(let raw) = result, isUsable(job.source, raw.text) {
                 job.rawResult = result
-                job.rawResultContext = request.context
+                job.rawResultRequest = request
             }
         }
         return result
     }
 
-    /// 单飞执行原始翻译：
-    ///  - 同 context 的 preview/final 共享一次请求（兼容空上下文的单飞测试与常见场景）；
-    ///  - final 带非空上下文时，不得复用 preview 的空上下文结果/在途任务（取消空上下文 preview 并重发）；
-    ///  - 失败结果不缓存，下一次调用可重试。
+    /// 只有输入范围和上下文相容的请求才能共用结果。预览可以等待整句定稿。
     private func rawResult(for job: TranslationJob, request: TranslationRequest) async -> RawTranslationResult {
-        if let result = job.rawResult {
-            if request.priority == .final, !request.context.isEmpty,
-               job.rawResultContext != request.context {
-                // final 需要上下文消解，不复用无上下文 preview 结果
-            } else if request.priority == .preview, !request.context.isEmpty,
-                      job.rawResultContext != request.context {
-                // preview 不应拿旧上下文结果
-            } else {
-                return result
-            }
+        func canReuse(_ previous: TranslationRequest) -> Bool {
+            if request.priority == .preview && previous.priority == .final { return true }
+            return previous.context == request.context && (!request.coversFullSource || previous.coversFullSource)
+        }
+        if let result = job.rawResult, let previous = job.rawResultRequest, canReuse(previous) {
+            return result
         }
         if let existing = job.rawTask, let existingReq = job.rawTaskRequest {
-            let sameContext = existingReq.context == request.context
-            let previewCanUseFinal = request.priority == .preview && existingReq.priority == .final
-            if sameContext || previewCanUseFinal {
+            if canReuse(existingReq) {
                 return await awaitRawTask(existing, job: job, request: existingReq,
                                           generation: job.rawTaskGeneration)
             }
             if request.priority == .final && existingReq.priority == .preview {
-                // 放弃空上下文 preview 在途任务，让 final 以高优先级 + 上下文重新发起
+                // 终稿需要完整输入或不同的上下文，放弃在途预览
                 existing.cancel()
                 job.rawTask = nil
                 job.rawTaskRequest = nil
@@ -378,8 +373,8 @@ public final class TranslationDispatcher {
                                           generation: job.rawTaskGeneration)
             }
         }
-        // 旧上下文的失败/不匹配成功结果不能挡住新请求重试
-        if job.rawResult != nil, job.rawResultContext != request.context { job.rawResult = nil }
+        job.rawResult = nil
+        job.rawResultRequest = nil
         startRawIfNeeded(job, request: request)
         guard let task = job.rawTask else { return .failure("no_raw_task") }
         return await awaitRawTask(task, job: job, request: request, generation: job.rawTaskGeneration)
@@ -552,7 +547,8 @@ public final class TranslationDispatcher {
                 || stage.previousSource.hasPrefix(src) || src.hasPrefix(stage.previousSource)))
 
         if belongsToLiveLine {
-            guard Self.previewCanReplace(currentRevision: queue.currentTargetRevision,
+            guard CueText.canExtendPreview(from: src, to: stage.currentSource),
+                  Self.previewCanReplace(currentRevision: queue.currentTargetRevision,
                                          targetRevision: rev,
                                          currentState: queue.currentTranslationState) else {
                 RuntimeClock.trace("渐进: 丢弃预览旧版本/已完成译文 rev=\(rev) 当前=\(queue.currentTargetRevision) state=\(queue.currentTranslationState.rawValue)")
@@ -581,7 +577,8 @@ public final class TranslationDispatcher {
             }
             RuntimeClock.trace("渐进: 应用预览译文(\(clean.count) 字, 行 \(stage.currentSource.count) 字)")
         } else if belongsToPreviousLine {
-            guard Self.previewCanReplace(currentRevision: queue.previousTargetRevision,
+            guard CueText.canExtendPreview(from: src, to: stage.previousSource),
+                  Self.previewCanReplace(currentRevision: queue.previousTargetRevision,
                                          targetRevision: rev,
                                          currentState: queue.previousTranslationState) else {
                 return
@@ -686,17 +683,10 @@ public final class TranslationDispatcher {
                                            lowConfidence: reviewLowConfidence,
                                            context: reviewContextSnapshot)
         }
-        // P0-2：仍在待上屏队列里的句子，历史行由 advanceQueue/commitCurrent 用同一个 UtteranceKey 一次写成
-        // 终稿；此时还没有历史草稿行，提前回填既无对象又会刷出“尚无历史记录”的噪声日志。
-        // 只有已经上屏/超时成草稿（不在 pending）的句子，才由这里按句号/UtteranceKey 回填并升终稿。
-        let stillPending = queue?.pending.contains(where: { $0.id == sentenceID }) == true
+        // 有队列时由 completePending 统一处理上屏、回填及历史标记，避免对同一条写两次。
         if let sid = sentenceID, let recorder {
-            if usable && !stillPending && recorder.hasHistoryCue(sentenceID: sid) {
-                recorder.backfillHistory(text: src, target: clean, sentenceID: sid, revision: revision,
-                                         replaceExisting: true)
-                // 根因修复：终稿到达后把此前上屏的草稿历史行升为定稿，并记入最近已提交，
-                // 让排队中的同句 pending 不再重复上屏，也不会被“同实例已定稿提交过”挡掉历史更新。
-                recorder.finalizeHistory(sentenceID: sid, target: clean, revision: revision)
+            if usable && queue == nil && recorder.hasHistoryCue(sentenceID: sid) {
+                recorder.finalizeHistory(sentenceID: sid, target: clean, revision: revision, verified: state == .verified)
             }
             if outcome.degraded || !usable,
                let idx = recorder.cues.lastIndex(where: { $0.sentenceID == sid }) {
@@ -844,12 +834,13 @@ public final class TranslationDispatcher {
     }
 
     /// 取"这句已有译文的最近一次结果"（当前路由/语言作用域内；不回退到旧语种/旧模型缓存）。
-    public func cachedTranslation(for text: String) -> String? {
+    public func cachedTranslation(for text: String, exactOnly: Bool = false) -> String? {
         syncRouteIfNeeded()
         let scope = currentRouteSignature()
         let prefix = scope.isEmpty ? "" : scope + "\u{1F}"
         let exactKey = previewKey(text)
         if let exact = previewCache[exactKey], !exact.isEmpty { return exact }
+        guard !exactOnly else { return nil }
         var bestSource = ""
         var bestValue: String?
         for (key, value) in previewCache where !value.isEmpty {
@@ -880,6 +871,8 @@ public final class TranslationDispatcher {
             finishTranslate(text, sentenceID: sentenceID, revision: revision)
             return
         }
+        // 渐进式翻译开关：关闭后只翻译 final 定稿，不再对 partial 发预览翻译请求。
+        if settings?.progressiveTranslationOn == false { return }
         let src = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty else { return }
         let resolved = resolvedRevision(sentenceID: sentenceID, revision: revision, text: src)

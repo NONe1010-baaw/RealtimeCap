@@ -33,6 +33,18 @@ final class LatencyClockTests: XCTestCase {
         XCTAssertEqual(LatencyClock.asrLatencyMs(now: 1, audioOffset: 2, rangeEnd: 1), 0, accuracy: 0.001)
     }
 
+    func testPausedDurationIsExcludedFromAudioOffset() {
+        // 暂停 22s 后继续：音频采样时钟只走了 2s，wall clock 多走 22s；
+        // audioOffset 顺延 22s 后，asr 延迟应回到 0.5s 而不是 22.5s。
+        let offset = LatencyClock.activeAudioOffset(clockStartOffset: 0, pausedSeconds: 22)
+        XCTAssertEqual(offset, 22, accuracy: 0.001)
+        let latency = LatencyClock.asrLatencyMs(now: 25.5, audioOffset: offset, rangeEnd: 3)
+        XCTAssertEqual(latency, 500, accuracy: 0.001)
+        XCTAssertFalse(LatencyClock.isAnomalous(latency))
+        // 负数暂停时长被夹为 0，不影响正常时基
+        XCTAssertEqual(LatencyClock.activeAudioOffset(clockStartOffset: 3, pausedSeconds: -5), 3, accuracy: 0.001)
+    }
+
     func testAnomalyThresholdTenSeconds() {
         XCTAssertFalse(LatencyClock.isAnomalous(10_000))
         XCTAssertTrue(LatencyClock.isAnomalous(10_001))

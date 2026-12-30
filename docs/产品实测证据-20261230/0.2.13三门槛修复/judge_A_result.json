@@ -1,0 +1,87 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1显示 Python 运行时状态为「正在使用」，版本 Python 3.12，来源「App 内安装」，大小约 393 MB",
+      "reason": "图1显示Python运行时状态为'正在使用'，版本3.12，来源'App内安装'，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图1"
+      ],
+      "index": 1,
+      "name": "图1显示 llama.cpp 运行时状态为「正在使用」，版本 llama.cpp b13171，来源「App 内安装」，并出现绿色就绪提示路径 Application Support/RealtimeCap/Runtime/llama-b13171/llama-server",
+      "reason": "图1显示llama.cpp运行时状态为'正在使用'，版本b13171，来源'App内安装'，路径正确",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1",
+        "图2"
+      ],
+      "index": 2,
+      "name": "图1显示顶部说明「运行时由 App 自动下载并安装到 Application Support/RealtimeCap/Runtime，无需命令行，也无需提前安装 Python 或 llama-server」，并有「一键安装运行时（Python + llama.cpp）」按钮和「运行时已齐备」",
+      "reason": "图1显示运行时已齐备，图2显示实时翻译功能正常运行",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 3,
+      "name": "图2显示实时翻译主界面为「监听中 · 电脑内部」，历史记录有多组中英对照字幕（例如 Ross, are you okay? / 罗斯，你还好吗？ 与 No, go on. / 好的，继续。），且主字幕区和底部字幕浮层显示中文译文",
+      "reason": "图2显示监听中·电脑内部，历史记录含中英对照，主字幕区及浮层显示中文译文",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-30T11:02:46Z",
+  "durationSec": 85.20365925,
+  "evidence": [
+    {
+      "detail": "1400x624",
+      "id": "b48a6c1b5c338ee65bf47f2e0f392c6a",
+      "kind": "image",
+      "label": "图1（01_运行时App内安装完成.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/01_运行时App内安装完成.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x929",
+      "id": "f8d25f02b51f5979f6faf4c7098a7b47",
+      "kind": "image",
+      "label": "图2（02_新运行时实时翻译.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.13三门槛修复/02_新运行时实时翻译.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（4/4 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/2176f97869783faf6c1339d6aeab21a9/report.md",
+  "runId": "2176f97869783faf6c1339d6aeab21a9",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 4,
+    "total": 4,
+    "uncertain": 0
+  },
+  "title": "0.2.13 运行时App内安装与真机实时翻译",
+  "verdict": "pass"
+}

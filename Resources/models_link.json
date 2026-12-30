@@ -42,5 +42,20 @@
       }
     },
     "realtimecap-fallback": ""
+  },
+  "runtime": {
+    "uv": {
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz",
+      "sha256": "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"
+    },
+    "llama": {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-macos-arm64.tar.gz",
+      "sha256": "2aabc6be47f7287c30c734c6af2118a765b8e1db17bde84af3a34c134561d84b"
+    },
+    "pythonVersion": "3.12",
+    "pythonPackages": [
+      "mlx-qwen3-asr==0.4.4",
+      "sherpa-onnx==2.0.4"
+    ]
   }
 }

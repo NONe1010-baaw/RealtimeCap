@@ -1,0 +1,23 @@
+{
+  "title": "RealtimeCap 0.2.15 验收补充：丢块/看门狗/回归/运行降级",
+  "expectation": "基于真实播放日志统计卡与最终构建证据卡，核对剩余 4 项检查点。",
+  "steps": "接续 runId=970cd8eed95fc701f9d8226d09adb6a5 的 6 项检查，继续判定：queue_drop 单次 0.6s、watchdog 仅告警、最终构建单测与打包、高负载下 2 次前瞻过载触发 1.7B→0.6B 运行容量降级。",
+  "checkpoints": [
+    "5 分钟真实播放统计卡显示 queue_drop 仅 1 次 / 0.6s 并立即恢复，无 >2s 连续丢块，符合报告允许一次故障隔离的验收标准",
+    "5 分钟真实播放统计卡显示 watchdog 4s 告警 19 次全部为“监控告警”，无“仅监控告警”，无强制重启",
+    "最终构建证据卡显示 Swift 312 tests / 0 failures、Python 61 tests OK、依赖检查 PASS、模型锁校验 PASS、版本 0.2.15 build 44 且签名校验 PASS",
+    "最终构建证据卡显示高负载复跑时连续 2 次前瞻健康信号（1800ms、1600ms）→运行容量压力计数 2/2→识别运行容量降级，改用 Qwen3-ASR 0.6B"
+  ],
+  "evidence": [
+    {
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.15延迟根因修复/02_真实5分钟播放日志统计.png",
+      "note": "run3 真实 5 分钟日志统计卡：queue_drop、watchdog、无8090、ASR/MT 指标"
+    },
+    {
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/产品实测证据-20261230/0.2.15延迟根因修复/03_最终构建单测与运行降级证据.png",
+      "note": "最终构建 0.2.15 build44：312 Swift/61 Python测试、打包签名、run9 两次过载降级"
+    }
+  ],
+  "model": "qwen3-vl-4b",
+  "wait_seconds": 50
+}

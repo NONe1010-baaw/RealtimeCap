@@ -47,6 +47,14 @@ public final class ModelPackStore: ObservableObject {
     @Published public private(set) var scanWarnings: [String] = []
     @Published public private(set) var phase: Phase = .idle
     @Published public private(set) var downloadProgress: [String: Double] = [:]
+    // MARK: 运行时安装（App 内一键安装 Python / llama.cpp）与系统语音资产清理
+    @Published public private(set) var runtimeInstall: RuntimeInstallUpdate?
+    @Published public private(set) var runtimeInstallMessage: String?
+    @Published public private(set) var runtimeInstallError: String?
+    @Published public private(set) var systemAssetSummary = OfflineAssetSummary()
+    @Published public private(set) var systemAssetBusy = false
+    @Published public private(set) var systemAssetMessage: String?
+    @Published public private(set) var systemAssetError: String?
     /// 离线包是否包含运行时（Python / llama.cpp）与应用本体（导出前由界面开关设置）。
     @Published public var exportIncludeRuntime: Bool = false
     @Published public var exportIncludeApp: Bool = false
@@ -77,6 +85,8 @@ public final class ModelPackStore: ObservableObject {
     public var activateFallbackHandler: (() -> Void)?
     /// P1-1：安装官方标准/高精度包后应用场景预设（AppModel 注入；不覆盖用户手选模型）。
     public var applyScenePresetHandler: ((ModelScenePreset) -> Void)?
+    /// 模型包/资产快照变化后通知推荐中心刷新与补测（AppModel 注入；不阻塞当前流程）。
+    public var onModelsChanged: (() -> Void)?
 
     private struct StoredMeta: Codable {
         var activeVersions: [String: String] = [:]
@@ -167,6 +177,7 @@ public final class ModelPackStore: ObservableObject {
         builtInPacks = ModelPackCatalog.builtInPacks()
         if phase == .scanning { phase = .idle }
         initialScanPending = false
+        onModelsChanged?()
     }
 
     private func refreshAndPublish() {
@@ -183,6 +194,100 @@ public final class ModelPackStore: ObservableObject {
     }
 
     public func downloadProgress(for packID: String) -> Double? { downloadProgress[packID] }
+
+    public var isRuntimeBusy: Bool { runtimeInstall != nil }
+
+    /// 安装单个运行时（Python 识别桥 / llama.cpp）。运行中或模型下载中禁止，避免抢占资源与目录。
+    @discardableResult
+    public func installRuntime(_ component: RuntimeComponent) async -> Bool {
+        guard !isRunning else {
+            runtimeInstallError = ModelPackError.runningBusy("安装运行时").localizedDescription
+            return false
+        }
+        guard !phase.isBusy, runtimeInstall == nil else { return false }
+        runtimeInstallError = nil
+        runtimeInstallMessage = nil
+        runtimeInstall = RuntimeInstallUpdate(component: component, stage: .preparing, detail: "准备安装 \(component.label)…")
+        let root = runtimeRoot
+        do {
+            let installed = try await Task.detached(priority: .userInitiated) { [root] in
+                try await RuntimeInstaller.install(component, runtimeRoot: root) { update in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.runtimeInstall != nil else { return }
+                        self.runtimeInstall = update
+                    }
+                }
+            }.value
+            runtimeInstall = nil
+            let version = component == .python ? "Python 3.12" : "llama.cpp"
+            runtimeInstallMessage = "\(component.label)已就绪：\(installed.path)"
+            ModelPackScan.clearDirectorySizeCache()
+            await refreshAsync(invalidatingSizes: true)
+            recordHistory(action: "安装运行时", packID: "runtime-\(component.rawValue)", version: version,
+                          detail: "App 内安装完成：\(installed.path)")
+            return true
+        } catch {
+            let msg = error.localizedDescription
+            runtimeInstall = nil
+            runtimeInstallError = msg
+            recordHistory(action: "安装运行时", packID: "runtime-\(component.rawValue)",
+                          version: component == .python ? "Python 3.12" : "llama.cpp", detail: msg, success: false)
+            return false
+        }
+    }
+
+    /// 一键补齐缺失的运行时：先 Python 识别运行时，再 llama.cpp 翻译运行时。
+    @discardableResult
+    public func installAllRuntime() async -> Bool {
+        guard !isRunning else {
+            runtimeInstallError = ModelPackError.runningBusy("安装运行时").localizedDescription
+            return false
+        }
+        guard !phase.isBusy, runtimeInstall == nil else { return false }
+        runtimeInstallError = nil
+        runtimeInstallMessage = nil
+        for component in [RuntimeComponent.python, .llama] {
+            let rowID = component.rawValue
+            if runtimeRows.first(where: { $0.id == rowID })?.installed == true { continue }
+            if !(await installRuntime(component)) { return false }
+        }
+        runtimeInstallMessage = "Python 识别运行时与 llama.cpp 翻译运行时均已就绪"
+        return true
+    }
+
+    /// 重新扫描系统语音资产（AssetsV2）与已装识别语言；遍历文件较多，放后台。
+    public func refreshSystemAssets() async {
+        let summary = await Task.detached(priority: .utility) { OfflineModels.scan() }.value
+        let locales = await OfflineModels.installedSpeechLocales()
+        var merged = summary
+        merged.installedLocales = locales
+        systemAssetSummary = merged
+    }
+
+    /// 删除选中的系统语音资产（正式目录会请求管理员授权；测试目录直接删）。
+    @discardableResult
+    public func deleteSystemAssets(_ packs: [OfflineAssetPack]) async -> Bool {
+        guard !systemAssetBusy else { return false }
+        systemAssetBusy = true
+        systemAssetError = nil
+        systemAssetMessage = nil
+        defer { systemAssetBusy = false }
+        do {
+            let outcome = try await SystemAssetCleaner.remove(packs)
+            systemAssetMessage = outcome.message
+            ModelPackScan.clearDirectorySizeCache()
+            await refreshSystemAssets()
+            recordHistory(action: "清理系统语音资产", packID: "system-speech-assets", version: "-",
+                          detail: outcome.message)
+            return true
+        } catch {
+            let msg = error.localizedDescription
+            systemAssetError = msg
+            recordHistory(action: "清理系统语音资产", packID: "system-speech-assets", version: "-",
+                          detail: msg, success: false)
+            return false
+        }
+    }
 
     public func isPackInstalled(_ pack: BuiltInModelPack) -> Bool {
         // R2-7：已安装与“当前激活版本/正在使用”分离；只要磁盘上有该包（任意激活版本）就算已安装。

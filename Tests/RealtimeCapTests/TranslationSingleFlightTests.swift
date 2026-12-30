@@ -53,6 +53,21 @@ final class TranslationSingleFlightTests: XCTestCase {
         XCTAssertEqual(dispatcher.jobs[key]?.rawResult, .success(RawTranslation(text: final.text, elapsed: 0.12)))
     }
 
+    func testFinalCannotReuseTailOnlyPreviewEvenWithTheSameContext() async {
+        let source = "My brother is driving all the way from the city for dinner, and he wants everyone to be there."
+        let engine = FakeTranslationEngine { _ in "他希望大家都到场。" }
+        let dispatcher = TranslationDispatcher(engine: engine)
+        let preview = await dispatcher.translatePreview(source: source, sentenceID: 19, revision: 1)
+        XCTAssertFalse(TranslationRequest(text: source, priority: .preview).coversFullSource)
+        XCTAssertTrue(TranslationRequest(text: source, priority: .final).coversFullSource)
+        let complete = "我哥哥专程从城里开车来吃晚饭，他希望大家都到场。"
+        engine.response = { _ in complete }
+        let final = await dispatcher.translateFinal(source: source, sentenceID: 19, revision: 1)
+        XCTAssertEqual(engine.calls, 2)
+        XCTAssertNotEqual(final.text, preview.text)
+        XCTAssertEqual(final.text, complete)
+    }
+
     func testFinalThenPreviewReusesCachedOutcome() async {
         let engine = FakeTranslationEngine()
         let dispatcher = TranslationDispatcher(engine: engine)

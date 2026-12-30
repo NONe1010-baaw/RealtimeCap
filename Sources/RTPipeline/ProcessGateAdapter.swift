@@ -79,6 +79,12 @@ public final class ProcessGateAdapter {
     /// P0-1：ASR 解码延迟过高（压力信号）时暂缓/跳过复核的次数。
     public private(set) var reviewPressureSkippedCount = 0
     private var lastPressureLogAt = 0.0
+    private var lastBudgetSkipLogAt = 0.0
+    /// B3：极短句第二译文后台任务（低优先级质量检查；翻译开始/复核服务释放时取消）。
+    private var secondaryReviewTask: Task<Void, Never>?
+    /// B3 依赖注入：极短句第二译文的实际调用（生产由 installProcessReviewerWiring 接到 engine.translateSecondary；
+    /// 单测可替换为假实现，避免单元测试真的拉起 llama-server）。
+    internal var secondaryTranslator: ((String) async throws -> (String, Double)?)?
     public static let asrPressureLatencyMs: Double = 1500.0
     public var reviewBudgetRatio: Double {
         get { reviewBudget.maxRatio }
@@ -412,9 +418,12 @@ public final class ProcessGateAdapter {
             guard let self else { return false }
             return self.reviewAllowedNow && !self.isASRPressureHigh
         }
-        // 根因修复（RC-4）：连续语音/连续对白不再算“复核忙”。独立 4B 复核有自己的服务端与低优先级队列；
-        // 不再在 ASR 每 1.2s 有输出时直接让复核永远等不到空档。
-        processReviewer.isASRBusy = { false }
+        // B3：接线真实 ASR 忙状态（最近 1.2s 内有原始识别输出/正在解码）；复核在 ASR 解码忙碌时让路，
+        // 不再写死 false。连续对白时复核等 TTL 内空档，超时丢弃而不是抢占识别/翻译资源。
+        processReviewer.isASRBusy = { [weak self] in
+            guard let self else { return false }
+            return self.coordinator?.session.isSpeechActive ?? false
+        }
         processReviewer.isTranslatorBusy = { [weak self] in
             guard let self else { return false }
             // 只在翻译独占槽确实被终稿请求占用时排队：dispatcher 正在请求或复核与翻译共用同一 llama-server。
@@ -484,9 +493,23 @@ public final class ProcessGateAdapter {
         // 默认 0.8B 翻译 + 4B 独立复核 → 互不抢占，不再取消（F1）。
         engine.setTranslationStartHook { [weak self] in
             Task { @MainActor in
-                guard let self, self.engine.reviewSharesTranslationServer else { return }
+                guard let self else { return }
+                // B3：翻译是真优先级最高路径；共享服务时取消在途复核，同时取消极短句第二译文，避免挡 final。
+                self.secondaryReviewTask?.cancel()
+                guard self.engine.reviewSharesTranslationServer else { return }
                 self.processReviewer.cancelActive(reason: "翻译请求开始")
             }
+        }
+        // B1：资源保护降级/复核服务释放时，取消在途 4B 复核与双译任务，避免等超时或结果回写到新目标期。
+        engine.setReviewServerWillStopHook { [weak self] in
+            Task { @MainActor in
+                self?.secondaryReviewTask?.cancel()
+                self?.processReviewer.cancelActive(reason: "复核服务降级/释放")
+            }
+        }
+        secondaryTranslator = { [weak self] text in
+            guard let self else { return nil }
+            return try await self.engine.translateSecondary(text)
         }
     }
 
@@ -499,10 +522,18 @@ public final class ProcessGateAdapter {
             && engine.transformerRouteActive
     }
 
-    /// P0-1：ASR 当前/定稿延迟超阈值 = 识别侧有压力，暂缓 4B 复核，优先保识别/翻译 CPU/GPU。
+    /// B3 压力模型：不仅看已返回结果的滞后，还看桥端前瞻健康信号（连续 decode 超块预算）。
+    /// 前瞻信号在结果返回前就能触发复核暂缓/降级，避免慢解码期间继续加 4B/双译负载。
     public var isASRPressureHigh: Bool {
-        guard let stage else { return false }
-        return max(stage.currentAsrMs, stage.lastFinalAsrMs) > Self.asrPressureLatencyMs
+        if let stage, max(stage.currentAsrMs, stage.lastFinalAsrMs) > Self.asrPressureLatencyMs {
+            return true
+        }
+        if let session = coordinator?.session,
+           session.asrHealthSlowStreak >= 2,
+           session.watchdogClock() - session.lastASRHealthAt <= 3.0 {
+            return true
+        }
+        return false
     }
 
     /// P1-2：复核请求是否仍指向屏幕/历史中的同一句（防止已翻页/旧 revision 的复核结果回写）。
@@ -581,9 +612,17 @@ public final class ProcessGateAdapter {
             _ = reviewBudget.record(isRisk: false)
             return
         }
-        // R2-4：风险句（尤其短句/口语）不再被比例预算直接丢掉；预算只做观测记录。
-        // 低优先级长句的过载降级在复核队列里处理，不在这里按固定比例丢高风险句。
-        _ = reviewBudget.record(isRisk: true)
+        // B3 恢复复核预算为生产调度门禁：风险句按预算总量排队，不能每个短句都送审。
+        // （R2-4 把预算改成只观测后，短句全量复核 + 双译把 0.8B 服务压到 P90 1.5s/max 3.18s。）
+        guard reviewBudget.record(isRisk: true) else {
+            reviewBudgetSkippedCount += 1
+            let now = RuntimeClock.now()
+            if now - lastBudgetSkipLogAt >= 5.0 {
+                lastBudgetSkipLogAt = now
+                RuntimeClock.trace("procverify: 复核预算已满（比例 \(String(format: "%.2f", reviewBudget.maxRatio))，累计跳过 \(reviewBudgetSkippedCount) 次）→ 本句不入复核")
+            }
+            return
+        }
         if let key {
             if reviewScheduledKeys.count > 256 { reviewScheduledKeys.removeAll() }
             reviewScheduledKeys.insert(key)
@@ -594,27 +633,29 @@ public final class ProcessGateAdapter {
                                  revision: revision, ruleFlagged: ruleFlagged,
                                  lowConfidence: lowConfidence, context: context,
                                  index: index, locale: locale, alternate: nil, alternateConflict: false)
-        if ProcessReviewer.isShortUtterance(src) {
-            Task { @MainActor [weak self] in
-                guard let self,
-                      let pair = try? await self.engine.translateSecondary(src) else { return }
-                let verdict = ShortUtteranceConsistency.judge(source: src, primary: tgt,
-                                                              alternate: pair.0, targetLocale: locale)
-                guard verdict.alternateUsable, verdict.conflict else {
-                    if !verdict.alternateUsable {
-                        RuntimeClock.trace("procverify: 双译一致性 · 第二译文不可用（\(verdict.reason)）→ 坚持已排复核")
-                    }
-                    return
+        // B3：双译属于后台质量检查，只对通过预算的风险短句发起，走 .review 最低优先级闸门；
+        // 一次只保留最新一条双译任务（翻译开始/压力升高/复核释放时取消），不再每个短句都额外占一次生成。
+        guard ProcessReviewer.isShortUtterance(src), let secondaryTranslator else { return }
+        secondaryReviewTask?.cancel()
+        secondaryReviewTask = Task { @MainActor [weak self] in
+            guard let self,
+                  let pair = try? await secondaryTranslator(src) else { return }
+            guard !Task.isCancelled, self.reviewAllowedNow, !self.isASRPressureHigh else { return }
+            let verdict = ShortUtteranceConsistency.judge(source: src, primary: tgt,
+                                                          alternate: pair.0, targetLocale: locale)
+            guard verdict.alternateUsable, verdict.conflict else {
+                if !verdict.alternateUsable {
+                    RuntimeClock.trace("procverify: 双译一致性 · 第二译文不可用（\(verdict.reason)）→ 坚持已排复核")
                 }
-                RuntimeClock.trace("procverify: 双译一致性 · 存在分歧（\(verdict.reason)）→ 追加带对照译文的复核")
-                let alt = pair.0.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard self.reviewAllowedNow else { return }
-                self.processReviewer.consider(ProcessReviewer.Request(
-                    source: src, translation: tgt, sentenceID: sentenceID, revision: revision,
-                    ruleFlagged: ruleFlagged, index: index, targetLocale: locale,
-                    lowConfidence: lowConfidence, context: context,
-                    alternate: alt, alternateConflict: true))
+                return
             }
+            RuntimeClock.trace("procverify: 双译一致性 · 存在分歧（\(verdict.reason)）→ 追加带对照译文的复核")
+            let alt = pair.0.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.processReviewer.consider(ProcessReviewer.Request(
+                source: src, translation: tgt, sentenceID: sentenceID, revision: revision,
+                ruleFlagged: ruleFlagged, index: index, targetLocale: locale,
+                lowConfidence: lowConfidence, context: context,
+                alternate: alt, alternateConflict: true))
         }
     }
 
@@ -669,6 +710,11 @@ public final class ProcessGateAdapter {
     @discardableResult
     public func adoptReviewedTranslation(source: String, translation: String, fixed: String,
                                   sentenceID: Int?, revision: Int?) -> (screen: Bool, history: Bool) {
+        // 非法修正不得清空已经可读的字幕或覆盖历史。
+        guard TranslationText.isUsableTranslation(source: source, target: fixed,
+                                                   targetLocale: settings?.targetLocale ?? "zh-Hans") else {
+            return (false, false)
+        }
         let rev = revision ?? 0
         let now = stage.clock.now()
         var screen = false

@@ -99,37 +99,42 @@ final class Stage3QualityTests: XCTestCase {
     func testPromptsContainTerminologyAndASRQualityRules() {
         let translate = LocalLLMTranslator.systemPrompt
         XCTAssertTrue(translate.contains("专有名词"), "翻译提示词必须要求专名一致")
-        XCTAssertTrue(translate.contains("疑似识别错"), "翻译提示词必须要求 ASR 语法错乱时不硬猜")
+        XCTAssertTrue(translate.contains("不猜测补全"))
+        XCTAssertFalse(translate.contains("疑似识别错"))
         XCTAssertTrue(translate.contains("Maddie→麦迪"), "翻译提示词必须给出纯中文音译示例，禁止保留拉丁字母")
         XCTAssertTrue(LocalLLMTranslator.strictPrompt.contains("专有名词"))
         let review = LocalLLMTranslator.reviewSystemPrompt(target: "zh-Hans")
         XCTAssertTrue(review.contains("不得无故更换"), "复核提示词必须禁止无故替换人名译法")
-        XCTAssertTrue(review.contains("疑似识别错"), "复核提示词必须包含 ASR 识别错乱标注规则")
+        XCTAssertTrue(review.contains("只在有明确依据"))
+        XCTAssertFalse(review.contains("疑似识别错"))
         XCTAssertTrue(review.contains("UNSURE"))
         XCTAssertTrue(review.contains("多条 FIX"), "复核提示词必须限制单句单条 FIX，防止把上下文句子当成评审对象")
         XCTAssertEqual(ProcessReviewer.parseReply("FIX: 甲。\nFIX: 乙。"), .unusable("多条修正"))
         let enReview = LocalLLMTranslator.reviewSystemPrompt(target: "en")
         XCTAssertFalse(enReview.contains("{{"))
-        XCTAssertTrue(enReview.contains("疑似识别错"))
-        for name in ["translate-zh-other-v1.txt", "translate-other-v1.txt", "translate-literal-other-v1.txt",
-                     "translate-literal-zh-other-v1.txt", "review-other-v1.txt", "review-other-v2.txt"] {
-            let raw = PromptLibrary.raw(name)
-            let rendered = raw.replacingOccurrences(of: "{{language}}", with: "英语")
-                .replacingOccurrences(of: "{{numberRule}}", with: "数字原样保留")
+        XCTAssertFalse(enReview.contains("疑似识别错"))
+        for template in ["translate-zh-other", "translate-other", "translate-literal-other",
+                         "translate-literal-zh-other", "translate-literal-zh", "translate-strict-zh", "review-other"] {
+            let name = "\(template)-\(PromptLibrary.version).txt"
+            let rendered = PromptLibrary.template(name, vars: ["language": "英语", "numberRule": "数字原样保留"])
             XCTAssertFalse(rendered.contains("{{"), "\(name) 替换后残留占位符")
-            XCTAssertTrue(rendered.contains("疑似识别错"), "\(name) 缺少 ASR 质量规则")
+            XCTAssertFalse(rendered.contains("疑似识别错"))
+            XCTAssertTrue(rendered.contains("不添加识别诊断"), name)
         }
     }
 
-    func testChineseAnnotationRemainsUsableAndReviewable() {
-        let src = "Recently, I showed this to my students, and I just asked them to why questions and conversations that were fascinating."
-        let trans = "最近，我把这个展示给我的学生们。（疑似识别错）"
-        XCTAssertTrue(TranslationText.isUsableTranslation(source: src, target: trans, targetLocale: "zh-Hans"))
-        XCTAssertEqual(ProcessReviewer.parseReply("FIX: 最近，我把这个展示给我的学生们。（疑似识别错）"),
-                       .correction("最近，我把这个展示给我的学生们。（疑似识别错）"))
-        XCTAssertNil(ProcessReviewer.validateCorrection(source: src,
-                                                       original: "最近，我把这展示给我的学生们，并问他们为什么那些问题令人着迷。",
-                                                       candidate: trans, targetLocale: "zh-Hans"))
+    func testReviewCannotInsertDiagnosisIntoSpokenDialogue() {
+        let src = "Do you think my sister's teeny tiny little brain comprehends?"
+        let dialogue = "你觉得我妹妹那小脑袋能理解吗？"
+        let annotated = dialogue + "（疑似识别错）"
+        XCTAssertEqual(LocalLLMTranslator.clean(annotated), dialogue)
+        XCTAssertTrue(TranslationText.isUsableTranslation(source: src, target: dialogue, targetLocale: "zh-Hans"))
+        XCTAssertFalse(TranslationText.isUsableTranslation(source: src, target: annotated, targetLocale: "zh-Hans"))
+        XCTAssertEqual(ProcessReviewer.parseReply("FIX: " + annotated), .unusable("像解释不像译文"))
+        XCTAssertNotNil(ProcessReviewer.validateCorrection(source: src, original: "你觉得我妹妹明白吗？",
+                                                           candidate: annotated, targetLocale: "zh-Hans"))
+        XCTAssertEqual(ProcessReviewer.parseReply("FIX: " + dialogue), .correction(dialogue))
+        XCTAssertEqual(ProcessReviewer.parseReply("UNSURE"), .unusable("复核不确定"))
     }
 
     // MARK: - 调度器把专名表接入定稿与复核上下文

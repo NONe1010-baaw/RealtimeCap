@@ -32,6 +32,46 @@ private final class LanguageLeakEngine: TranslationPerforming {
 @MainActor
 final class TranslationLanguageContractTests: XCTestCase {
 
+    func testAssistantRepliesDoNotReachTheSubtitleOrItsCache() async {
+        let source = "The."
+        for answer in ["这句话是英文的开头，没有完整的句子。根据您提供的规则，翻译结果如下：（疑似识别错）",
+                       "这句话是英文，没有完整的中文翻译。", "这句话在原文中是断开的，无法直接翻译。",
+                       "我是提示词助手，我可以帮你翻译。", "作为AI，我无法判断。",
+                       "请提供更多上下文。", "As an AI, I need more context.", "（疑似识别错）"] {
+            XCTAssertEqual(LocalLLMTranslator.clean(answer), "", answer)
+            let engine = LanguageLeakEngine { _ in answer }
+            let d = TranslationDispatcher(engine: engine)
+            let preview = await d.translatePreview(source: source, sentenceID: 3, revision: 1)
+            XCTAssertFalse(preview.isDisplayable)
+            XCTAssertNil(d.jobs.values.first?.rawResult)
+            XCTAssertNil(d.cachedTranslation(for: source))
+            engine.reply = { _ in "那个……" }
+            let final = await d.translateFinal(source: source, sentenceID: 3, revision: 1)
+            XCTAssertEqual(final.text, "那个……")
+            XCTAssertTrue(final.isDisplayable)
+        }
+    }
+
+    func testDialogueSurvivesSuffixRemovalAndNormalAdviceIsStillDialogue() async {
+        let source = "Do you think my sister's teeny tiny little brain comprehends?"
+        let text = "你认为我妹妹的“小脑袋”能理解吗？"
+        let engine = LanguageLeakEngine { _ in text + "（疑似识别错）" }
+        let d = TranslationDispatcher(engine: engine)
+        let preview = await d.translatePreview(source: source, sentenceID: 4, revision: 1)
+        let final = await d.translateFinal(source: source, sentenceID: 4, revision: 1)
+        XCTAssertEqual(preview.text, text)
+        XCTAssertEqual(final.text, text)
+        XCTAssertEqual(TargetStateValidator.make(source: source, candidate: text + " (疑似识别错误)",
+                                                targetLocale: "zh-Hans", provisional: false), .final(text, verified: false))
+        XCTAssertEqual(LocalLLMTranslator.clean(text + "\n作为一个人工智能，我可以继续翻译。"), text)
+        XCTAssertEqual(LocalLLMTranslator.clean(text + " 请提供更多上下文。"), text)
+        XCTAssertEqual(LocalLLMTranslator.clean("Are you sure? [possible ASR error]"), "Are you sure?")
+        for good in ["我不知道。", "这句话是英文。", "这句话不完整。", "这句话很有意思。", "我建议你等一等。", "（轻声）你听见了吗？",
+                     "他们特意抽出时间飞了几千英里。", "Could you repeat that?"] {
+            XCTAssertEqual(LocalLLMTranslator.clean(good), good)
+        }
+    }
+
     private struct Case {
         let source: String
         let target: String

@@ -152,12 +152,12 @@ public final class CueRecorder: ObservableObject {
     }
 
     /// 改内存里某条 cue 的译文，并同步改磁盘流水的同一行（P0：落盘与内存一致，磁盘不留原文占位）。
-    public func updateCueTarget(_ idx: Int, _ target: String) {
+    public func updateCueTarget(_ idx: Int, _ target: String, verified: Bool? = nil) {
         guard cues.indices.contains(idx) else { return }
         let st = TargetStateValidator.make(source: cues[idx].source, candidate: target,
                                            targetLocale: settings?.targetLocale ?? "zh-Hans",
                                            provisional: !cues[idx].isFinal,
-                                           verified: cues[idx].targetState.verified)
+                                           verified: verified ?? cues[idx].targetState.verified)
         let safeTarget = st.text
         guard cues[idx].target != safeTarget || cues[idx].targetState != st else { return }
         cues[idx].target = safeTarget
@@ -180,7 +180,7 @@ public final class CueRecorder: ObservableObject {
     /// 终稿到达必须能替换历史文本并登记已提交，不能被“同实例已定稿提交过”跳过）。
     @discardableResult
     public func finalizeHistory(sentenceID: Int, target: String, revision: Int?,
-                                utteranceKey: UtteranceKey? = nil) -> Bool {
+                                utteranceKey: UtteranceKey? = nil, verified: Bool = false) -> Bool {
         // 同一句草稿行按稳定身份只应占一行；若旧数据残留多条，升级最早一条（其余不再新增）。
         // 有 UtteranceKey 时优先按它定位（pushCurrentUp 可能已清掉 sentenceID）；否则退回句号。
         let matchedIdx: Int? = {
@@ -200,9 +200,9 @@ public final class CueRecorder: ObservableObject {
         let wasFinal = cues[idx].isFinal
         let alreadySameFinalTarget = wasFinal && cues[idx].target == target
         if let revision { cues[idx].revision = revision }
-        if !alreadySameFinalTarget {
-            updateCueTarget(idx, target)
+        if !alreadySameFinalTarget || (verified && !cues[idx].targetState.verified) {
             cues[idx].isFinal = true
+            updateCueTarget(idx, target, verified: verified)
             cues[idx].degraded = false
         }
         // 草稿行创建时不注册 HistoryMark（不能让未翻译原文进入已播清单）；
@@ -216,7 +216,7 @@ public final class CueRecorder: ObservableObject {
                 subLog.setMarkID(row: row, markID: id)
             }
         }
-        noteCommitWithKey(cues[idx].source, cues[idx].utteranceKey)
+        if !wasFinal { noteCommitWithKey(cues[idx].source, cues[idx].utteranceKey) }
         // 终稿交付与队列迟到回填可能会各调一次 finalizeHistory：同一行已是终稿时幂等返回，
         // 不再重复写日志/重复打标（日志一句最多一条「草稿升终稿」）。
         if !alreadySameFinalTarget {

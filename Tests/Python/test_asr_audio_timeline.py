@@ -86,3 +86,89 @@ class AudioTimelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FramedAudioAssemblerTests(unittest.TestCase):
+    def test_small_capture_frames_assemble_to_fixed_200ms_blocks(self):
+        from asr_audio_timeline import FramedAudioAssembler
+        asm = FramedAudioAssembler(block_samples=3200)
+        out = []
+        clock = 0
+        # 模拟 Swift AVAudioConverter：48k 1024 帧 → 16k 约 341 样本/帧，共 50 帧 ≈ 1.066s。
+        for i in range(50):
+            n = 341 if i % 3 else 342
+            payload = bytes([i % 251]) * (n * 4)
+            out.extend(asm.feed(KIND_AUDIO, i, clock, n, payload))
+            clock += n
+        out.extend(asm.finish())
+        full = [p for p in out if p.n_samples == 3200]
+        self.assertEqual(len(full), 5, "1.066s 小帧应重组为 5 个 0.2s 块 + 1 个尾巴")
+        self.assertEqual(sum(p.n_samples for p in out), clock)
+        for a, b in zip(out, out[1:]):
+            self.assertEqual(a.end_sample, b.start_sample, "块必须首尾连续且绝对样本号不漂移")
+        tail = out[-1]
+        self.assertLess(tail.n_samples, 3200)
+        self.assertEqual(tail.end_sample, clock)
+
+    def test_assembled_blocks_fit_queue_capacity_without_drops(self):
+        from asr_audio_timeline import FramedAudioAssembler
+        q = AudioInputQueue(max_blocks=10)  # 10 × 0.2s = 2.0s
+        asm = FramedAudioAssembler(block_samples=3200)
+        clock = 0
+        for i in range(50):  # 1s 的 20ms 小帧，未消费也不应触发丢弃
+            n = 320
+            for pkt in asm.feed(KIND_AUDIO, i, clock, n, b"\x00" * (n * 4)):
+                q.submit_framed(KIND_AUDIO, 0, pkt.start_sample, pkt.n_samples, pkt.data)
+            clock += n
+        self.assertEqual(q.dropped_samples_total, 0)
+        self.assertEqual(q.qsize(), 5)
+        self.assertEqual(q.captured_samples, 16000)
+
+    def test_gap_flushes_partial_and_preserves_order(self):
+        from asr_audio_timeline import FramedAudioAssembler
+        asm = FramedAudioAssembler(block_samples=3200)
+        out = []
+        out.extend(asm.feed(KIND_AUDIO, 0, 0, 1000, b"\x00" * 4000))
+        out.extend(asm.feed(KIND_GAP, 1, 1000, 5000, b""))
+        out.extend(asm.feed(KIND_AUDIO, 2, 6000, 3200, b"\x11" * 12800))
+        out.extend(asm.finish())
+        self.assertEqual([(p.kind, p.start_sample, p.end_sample) for p in out],
+                         [("audio", 0, 1000), ("gap", 1000, 6000),
+                          ("audio", 6000, 9200)])
+
+
+class DecodeBudgetTrackerTests(unittest.TestCase):
+    """B2 实时容量契约：连续 decode 超块预算提前发健康信号，不依赖结果返回后的 lag。"""
+
+    def test_two_consecutive_slow_decodes_emit_health_event(self):
+        from asr_audio_timeline import DecodeBudgetTracker
+        t = DecodeBudgetTracker(chunk_sec=1.0, slow_streak=2, emit_interval_sec=1.0)
+        self.assertIsNone(t.observe(1200, 10.0))
+        ev = t.observe(1300, 11.0, stream_epoch=7)
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev["type"], "health")
+        self.assertEqual(ev["kind"], "decode_slow")
+        self.assertEqual(ev["decode_ms"], 1300.0)
+        self.assertEqual(ev["budget_ms"], 1000.0)
+        self.assertEqual(ev["consecutive"], 2)
+        self.assertEqual(ev["stream_epoch"], 7)
+
+    def test_slow_under_budget_resets_streak_and_no_event(self):
+        from asr_audio_timeline import DecodeBudgetTracker
+        t = DecodeBudgetTracker(chunk_sec=0.5, slow_streak=2, emit_interval_sec=1.0)
+        self.assertIsNone(t.observe(400, 1.0))     # 正常
+        self.assertIsNone(t.observe(620, 2.0))     # 超预算 1 次
+        self.assertIsNone(t.observe(450, 2.5))     # 正常 → 清零
+        self.assertIsNone(t.observe(700, 3.0))     # 重新计数第 1 次，不触发
+        self.assertEqual(t.consecutive_slow, 1)
+        self.assertIsNotNone(t.observe(700, 4.0))
+
+    def test_health_event_is_throttled_while_still_slow(self):
+        from asr_audio_timeline import DecodeBudgetTracker
+        t = DecodeBudgetTracker(chunk_sec=1.0, slow_streak=2, emit_interval_sec=2.0)
+        self.assertIsNone(t.observe(1500, 10.0))
+        self.assertIsNotNone(t.observe(1500, 11.0))
+        self.assertIsNone(t.observe(1500, 12.0))   # 1s < 2s 节流
+        ev = t.observe(1500, 13.0)
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev["consecutive"], 4)
