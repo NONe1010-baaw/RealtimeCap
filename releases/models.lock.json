@@ -1,0 +1,440 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-29T17:40:23+08:00",
+  "appVersion": "0.2.10",
+  "promptVersion": "v1",
+  "note": "发布级模型锁：只锁版本/校验码/体积，不包含权重本体。换模型=改本文件+跑 eval/run.sh + 记项目日志。",
+  "packs": [
+    {
+      "packID": "realtimecap-standard",
+      "displayName": "标准包",
+      "version": "1.0.0",
+      "manifestChecksum": "de019b10ecfed8c3fc833348ac541cfc0dd6f3da750b007d8951e208d0309dde",
+      "bundleSizeBytes": 1905125340,
+      "minMemoryGB": 8,
+      "tags": [
+        "standard",
+        "fast"
+      ],
+      "files": [
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/.gitattributes",
+          "bytes": 1519,
+          "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/README.md",
+          "bytes": 2676,
+          "sha256": "9eee01c419d4e67f8001008bcb968ac9153cd21b738754b9997bd19dba79d0a3"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/config.json",
+          "bytes": 6193,
+          "sha256": "76d3ae4601ce939830b2517f4a6cadb86cc51316c3900af6b020b051c21a478c"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/merges.txt",
+          "bytes": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/quantization_config.json",
+          "bytes": 35,
+          "sha256": "964fe0bcf1c9cb41a0a66616e64c2bfcf93bd5581f3abd869b0e72d3dbc66154"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/tokenizer_config.json",
+          "bytes": 12487,
+          "sha256": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/vocab.json",
+          "bytes": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit/weights.safetensors",
+          "bytes": 835619431,
+          "sha256": "940d73134ef51218d923cce36a58f23e2286b16313a35e3b273937041069f844"
+        },
+        {
+          "path": "models/mt/qwen3.5-0.8b/Modelfile",
+          "bytes": 105,
+          "sha256": "1d81548a258713380ab5ed06cfae7f475654442eaf1bd0665c0f116e8bb4a3a0"
+        },
+        {
+          "path": "models/mt/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M-nothink.gguf",
+          "bytes": 532517088,
+          "sha256": "0c8f48ea09ba18858b5d14411a70153be99ece7c8f0cd723336168820a74f44d"
+        },
+        {
+          "path": "models/mt/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf",
+          "bytes": 532517120,
+          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+        }
+      ],
+      "models": [
+        {
+          "slot": "asr",
+          "name": "Qwen3-ASR 0.6B",
+          "version": "1.0.0",
+          "modelID": "qwen3-asr-0.6b",
+          "variant": "official",
+          "source": "model-pack:realtimecap-standard/models/asr/qwen3-asr-mlx-8bit",
+          "license": "Apache-2.0",
+          "sha256": "940d73134ef51218d923cce36a58f23e2286b16313a35e3b273937041069f844",
+          "bytes": 835619431,
+          "minMemoryGB": 8,
+          "mode": "transformer,auto_fallback",
+          "weightFile": "models/asr/qwen3-asr-mlx-8bit/weights.safetensors"
+        },
+        {
+          "slot": "mt",
+          "name": "Qwen3.5 0.8B 官方",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-0.8b",
+          "variant": "official",
+          "source": "model-pack:realtimecap-standard/models/mt/qwen3.5-0.8b",
+          "license": "Qwen License",
+          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+          "bytes": 532517120,
+          "minMemoryGB": 4,
+          "mode": "auto_fallback,transformer（标准包默认 0.8B 官方）",
+          "weightFile": "models/mt/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf"
+        },
+        {
+          "slot": "review",
+          "name": "Qwen3.5 0.8B 官方",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-0.8b",
+          "variant": "official",
+          "source": "model-pack:realtimecap-standard/models/mt/qwen3.5-0.8b",
+          "license": "Qwen License",
+          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+          "bytes": 532517120,
+          "minMemoryGB": 4,
+          "mode": "manual review option",
+          "weightFile": "models/mt/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "packID": "realtimecap-standard-uncensored",
+      "displayName": "标准包自由版",
+      "version": "1.0.0",
+      "manifestChecksum": "84772a7eddb5ea16343e9bbc64c29ace799443ce034d1cf1450f80c5dca76ab1",
+      "bundleSizeBytes": 1058593857,
+      "minMemoryGB": 8,
+      "tags": [
+        "uncensored",
+        "review"
+      ],
+      "files": [
+        {
+          "path": "models/mt/qwen3.5-0.8b-abliterated/Modelfile",
+          "bytes": 129,
+          "sha256": "830b077a0c364ff60c3cac0634bf16efe0e9514357cd445ef321fc4fb320ba74"
+        },
+        {
+          "path": "models/mt/qwen3.5-0.8b-abliterated/Qwen3.5-0.8B-abliterated.Q4_K_M-nothink.gguf",
+          "bytes": 529296832,
+          "sha256": "c90ff6a02611d271ff674040b995c53717037c49fa2865480d3c6fa73bb2dd71"
+        },
+        {
+          "path": "models/mt/qwen3.5-0.8b-abliterated/Qwen3.5-0.8B-abliterated.Q4_K_M.gguf",
+          "bytes": 529296896,
+          "sha256": "977d9299e899da18e6cda3416b4a7312870f2ca6e2c325815754731c513041b5"
+        }
+      ],
+      "models": [
+        {
+          "slot": "mt",
+          "name": "Qwen3.5 0.8B 自由版",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-0.8b-uncensored",
+          "variant": "uncensored",
+          "source": "model-pack:realtimecap-standard-uncensored/models/mt/qwen3.5-0.8b-abliterated",
+          "license": "Qwen License",
+          "sha256": "977d9299e899da18e6cda3416b4a7312870f2ca6e2c325815754731c513041b5",
+          "bytes": 529296896,
+          "minMemoryGB": 4,
+          "mode": "transformer,auto_fallback (手动选择)",
+          "weightFile": "models/mt/qwen3.5-0.8b-abliterated/Qwen3.5-0.8B-abliterated.Q4_K_M.gguf"
+        },
+        {
+          "slot": "review",
+          "name": "Qwen3.5 0.8B 自由版",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-0.8b-uncensored",
+          "variant": "uncensored",
+          "source": "model-pack:realtimecap-standard-uncensored/models/mt/qwen3.5-0.8b-abliterated",
+          "license": "Qwen License",
+          "sha256": "977d9299e899da18e6cda3416b4a7312870f2ca6e2c325815754731c513041b5",
+          "bytes": 529296896,
+          "minMemoryGB": 4,
+          "mode": "manual review option",
+          "weightFile": "models/mt/qwen3.5-0.8b-abliterated/Qwen3.5-0.8B-abliterated.Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "packID": "realtimecap-high-precision",
+      "displayName": "高精度包",
+      "version": "1.0.0",
+      "manifestChecksum": "41e1571553299b69ba944e6317e6bd8cf42ed12c13ed97c82a52c2a0f61766eb",
+      "bundleSizeBytes": 4822966683,
+      "minMemoryGB": 16,
+      "tags": [
+        "high-precision",
+        "review"
+      ],
+      "files": [
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit-1.7b/README.md",
+          "bytes": 2676,
+          "sha256": "1d5a1320139af1967cc4f439aef0b2c4c1036d29ba32a8cbbdeed16f529a0c37"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit-1.7b/config.json",
+          "bytes": 6194,
+          "sha256": "2e74a751548b8ad7d7526d29365ad8144c345d8b412b1152d25dc6698452712f"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit-1.7b/merges.txt",
+          "bytes": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit-1.7b/quantization_config.json",
+          "bytes": 35,
+          "sha256": "964fe0bcf1c9cb41a0a66616e64c2bfcf93bd5581f3abd869b0e72d3dbc66154"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit-1.7b/tokenizer_config.json",
+          "bytes": 12487,
+          "sha256": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit-1.7b/vocab.json",
+          "bytes": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "models/asr/qwen3-asr-mlx-8bit-1.7b/weights.safetensors",
+          "bytes": 2169903389,
+          "sha256": "eba2bdb1ec74f5df99345f9f81492ba551f6b072eedfef564b353ef0dde90bb8"
+        },
+        {
+          "path": "models/mt/qwen3.5-4b-official/Qwen3.5-4B-Q4_K_M.gguf",
+          "bytes": 2648593216,
+          "sha256": "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50"
+        }
+      ],
+      "models": [
+        {
+          "slot": "asr",
+          "name": "Qwen3-ASR 1.7B",
+          "version": "1.0.0",
+          "modelID": "qwen3-asr-1.7b",
+          "variant": "official",
+          "source": "model-pack:realtimecap-high-precision/models/asr/qwen3-asr-mlx-8bit-1.7b",
+          "license": "Apache-2.0",
+          "sha256": "eba2bdb1ec74f5df99345f9f81492ba551f6b072eedfef564b353ef0dde90bb8",
+          "bytes": 2169903389,
+          "minMemoryGB": 16,
+          "mode": "transformer,auto_fallback",
+          "weightFile": "models/asr/qwen3-asr-mlx-8bit-1.7b/weights.safetensors"
+        },
+        {
+          "slot": "mt",
+          "name": "Qwen3.5 4B 官方",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-4b-official",
+          "variant": "official",
+          "source": "model-pack:realtimecap-high-precision/models/mt/qwen3.5-4b-official",
+          "license": "Qwen License",
+          "sha256": "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
+          "bytes": 2648593216,
+          "minMemoryGB": 8,
+          "mode": "transformer,auto_fallback（高精度包默认 4B 官方）",
+          "weightFile": "models/mt/qwen3.5-4b-official/Qwen3.5-4B-Q4_K_M.gguf"
+        },
+        {
+          "slot": "review",
+          "name": "Qwen3.5 4B 官方",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-4b-official",
+          "variant": "official",
+          "source": "model-pack:realtimecap-high-precision/models/mt/qwen3.5-4b-official",
+          "license": "Qwen License",
+          "sha256": "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
+          "bytes": 2648593216,
+          "minMemoryGB": 8,
+          "mode": "manual review option",
+          "weightFile": "models/mt/qwen3.5-4b-official/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "packID": "realtimecap-high-precision-uncensored",
+      "displayName": "高精度包自由版",
+      "version": "1.0.0",
+      "manifestChecksum": "871da657e77eddb72a23d5a798900b02e452b709dcfdf94b875c0532ae7f8836",
+      "bundleSizeBytes": 3074409779,
+      "minMemoryGB": 16,
+      "tags": [
+        "uncensored",
+        "review"
+      ],
+      "files": [
+        {
+          "path": "models/mt/qwen3.5-4b-abliterated/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf",
+          "bytes": 2707514688,
+          "sha256": "423f10b6ec2d99c3378143d7cd3b80eb4887b3ed92103103ac59173b404f4f7c"
+        },
+        {
+          "path": "models/mt/qwen3.5-4b-abliterated/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf",
+          "bytes": 366894720,
+          "sha256": "650e2af8754b8b10e21debdbaf352cab43cd2435ec8ed56b893b9b581ae4a95c"
+        },
+        {
+          "path": "models/mt/qwen3.5-4b-abliterated/Modelfile",
+          "bytes": 371,
+          "sha256": "2fa2a3dfe909400134a9c37f0d27aaf950c07314e469d69441bb5d7c0f57c6f8"
+        }
+      ],
+      "models": [
+        {
+          "slot": "mt",
+          "name": "Qwen3.5 4B 自由版",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-4b",
+          "variant": "uncensored",
+          "source": "model-pack:realtimecap-high-precision-uncensored/models/mt/qwen3.5-4b-abliterated",
+          "license": "Qwen License",
+          "sha256": "423f10b6ec2d99c3378143d7cd3b80eb4887b3ed92103103ac59173b404f4f7c",
+          "bytes": 2707514688,
+          "minMemoryGB": 8,
+          "mode": "transformer,auto_fallback (手动选择)",
+          "weightFile": "models/mt/qwen3.5-4b-abliterated/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf"
+        },
+        {
+          "slot": "review",
+          "name": "Qwen3.5 4B 自由版",
+          "version": "1.0.0",
+          "modelID": "qwen3.5-4b",
+          "variant": "uncensored",
+          "source": "model-pack:realtimecap-high-precision-uncensored/models/mt/qwen3.5-4b-abliterated",
+          "license": "Qwen License",
+          "sha256": "423f10b6ec2d99c3378143d7cd3b80eb4887b3ed92103103ac59173b404f4f7c",
+          "bytes": 2707514688,
+          "minMemoryGB": 8,
+          "mode": "manual review option",
+          "weightFile": "models/mt/qwen3.5-4b-abliterated/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "packID": "realtimecap-asr-fallback",
+      "displayName": "兜底识别包",
+      "version": "1.0.0",
+      "manifestChecksum": "213c9502272d1d315572cd39cb351ba42d9e7d82f06edb55434c1af8d28c7c0c",
+      "bundleSizeBytes": 465174452,
+      "minMemoryGB": 4,
+      "tags": [
+        "fast"
+      ],
+      "files": [
+        {
+          "path": "models/asr/sense-voice/model.int8.onnx",
+          "bytes": 239233841,
+          "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
+        },
+        {
+          "path": "models/asr/sense-voice/tokens.txt",
+          "bytes": 315894,
+          "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+        },
+        {
+          "path": "models/asr/silero_vad.onnx",
+          "bytes": 643854,
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+        },
+        {
+          "path": "models/asr/zipformer-zh-en/decoder.int8.onnx",
+          "bytes": 13091040,
+          "sha256": "1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa"
+        },
+        {
+          "path": "models/asr/zipformer-zh-en/decoder.onnx",
+          "bytes": 13876452,
+          "sha256": "2e3b5ec371f8899ee6acd829fd753ba45772df57a91bdf37cde3136354e7db7d"
+        },
+        {
+          "path": "models/asr/zipformer-zh-en/encoder.int8.onnx",
+          "bytes": 181895032,
+          "sha256": "8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b"
+        },
+        {
+          "path": "models/asr/zipformer-zh-en/joiner.int8.onnx",
+          "bytes": 3228404,
+          "sha256": "1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0"
+        },
+        {
+          "path": "models/asr/zipformer-zh-en/joiner.onnx",
+          "bytes": 12833618,
+          "sha256": "5f2adc585dd1bec6421c8bb8660d2a73fc8b9ceb24491ef51399ba2a2f0fc31b"
+        },
+        {
+          "path": "models/asr/zipformer-zh-en/tokens.txt",
+          "bytes": 56317,
+          "sha256": "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3"
+        }
+      ],
+      "models": [
+        {
+          "slot": "fallback-asr",
+          "name": "SenseVoice",
+          "version": "1.0.0",
+          "modelID": "sense-voice",
+          "variant": "official",
+          "source": "model-pack:realtimecap-asr-fallback/models/asr/sense-voice",
+          "license": "FunAudioLLM License",
+          "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
+          "bytes": 239233841,
+          "minMemoryGB": 4,
+          "mode": "fallback_only",
+          "weightFile": "models/asr/sense-voice/model.int8.onnx"
+        },
+        {
+          "slot": "fallback-asr",
+          "name": "Zipformer",
+          "version": "1.0.0",
+          "modelID": "zipformer",
+          "variant": "official",
+          "source": "model-pack:realtimecap-asr-fallback/models/asr/zipformer-zh-en",
+          "license": "Apache-2.0",
+          "sha256": "8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b",
+          "bytes": 181895032,
+          "minMemoryGB": 4,
+          "mode": "fallback_only",
+          "weightFile": "models/asr/zipformer-zh-en/encoder.int8.onnx"
+        },
+        {
+          "slot": "runtime",
+          "name": "Silero VAD",
+          "version": "1.0.0",
+          "modelID": "silero-vad",
+          "variant": "official",
+          "source": "model-pack:realtimecap-asr-fallback/models/asr/silero_vad.onnx",
+          "license": "MIT",
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+          "bytes": 643854,
+          "minMemoryGB": 4,
+          "mode": "fallback_only",
+          "weightFile": "models/asr/silero_vad.onnx"
+        }
+      ]
+    }
+  ]
+}

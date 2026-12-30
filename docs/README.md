@@ -46,7 +46,7 @@
 
 ## 图片（`images/`）
 
-- README 引用的界面截图：`icon.png`、`overlay.png`、`settings-model.png`（0.2.10 设置 › 模型实机）、`verify.png`（0.2.10 设置 › 验证实机）；`settings.png`/`models.png`/`hold.png` 为历史截图保留。
+- README 引用的 0.2.17 实机界面截图：`icon.png`、`overlay.png`（真实播放浮层裁剪）、`main-window.png`、`settings-general.png`、`settings-subtitles.png`、`settings-model.png`、`verify.png`、`model-management.png`、`model-management-runtime.png`、`model-management-available.png`、`model-management-offline.png`；`settings.png`/`models.png`/`hold.png` 为历史截图保留。
 
 ## 说明
 

@@ -22,14 +22,34 @@
 
 <p align="center">
   <img src="docs/images/overlay.png" alt="双语字幕浮层" width="820">
-  <br><sub>双语字幕浮层：译文主行 + 原文副行；浮层可设鼠标穿透、始终置顶、位置与样式预设</sub>
+  <br><sub>双语字幕浮层：译文主行 + 原文副行；浮层可设鼠标穿透、始终置顶、位置与样式预设（0.2.17 真实播放截取）</sub>
 </p>
 
 <p align="center">
+  <img src="docs/images/settings-general.png" alt="设置 › 通用" width="360">
+  &nbsp;&nbsp;
+  <img src="docs/images/settings-subtitles.png" alt="设置 › 字幕" width="360">
+  <br>
   <img src="docs/images/settings-model.png" alt="设置 › 模型" width="360">
   &nbsp;&nbsp;
   <img src="docs/images/verify.png" alt="设置 › 验证" width="360">
-  <br><sub>0.2.10 实机界面：设置 › 模型（运行模式 / 识别与翻译模型 / 兜底机翻）与设置 › 验证（复核模型与资源卡片）</sub>
+  <br><sub>0.2.17 实机界面：设置 › 通用 / 字幕（预览 · 显示译文 · 原文字幕 · 渐进式翻译）/ 模型（运行模式 · 本机推荐 · 延迟阈值 · 兜底机翻）/ 验证（复核模型 · 资源状态）</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/main-window.png" alt="主窗口：实时翻译" width="720">
+  <br><sub>0.2.17 实机主窗口：实时双语字幕与历史记录（监听中）</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/model-management.png" alt="模型管理 › 已安装" width="360">
+  &nbsp;&nbsp;
+  <img src="docs/images/model-management-runtime.png" alt="模型管理 › 运行时" width="360">
+  <br>
+  <img src="docs/images/model-management-available.png" alt="模型管理 › 获取模型" width="360">
+  &nbsp;&nbsp;
+  <img src="docs/images/model-management-offline.png" alt="模型管理 › 离线包" width="360">
+  <br><sub>0.2.17 实机界面：模型管理四段 —— 已安装 / 获取模型 / 运行时（一键安装 Python + llama.cpp）/ 离线包</sub>
 </p>
 
 ## 功能

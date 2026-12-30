@@ -5,6 +5,6 @@ build/
 *.swp
 dist/
 models/
-releases/
+releases/backup-*/
 __pycache__/
 *.pyc
