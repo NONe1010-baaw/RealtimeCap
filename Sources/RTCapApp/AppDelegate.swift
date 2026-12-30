@@ -16,13 +16,42 @@ import RTProbes
 /// 这两项永远是灰的,留着只是噪音。要移除必须在 AppKit 层动手:
 /// SwiftUI 的 Commands 只能往后追加,删不掉系统预置项。
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var signalSources: [DispatchSourceSignal] = []
+    private var isTerminatingFromSignal = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 兜底：App 内有往子进程 stdin 写音频的管道（本地识别桥），对端退出后继续写会发 SIGPIPE，
         // 默认处置是直接杀进程（2026-12-27 实测崩过）。忽略之，写失败由写入方 catch 成错误。
         signal(SIGPIPE, SIG_IGN)
+        installTerminationSignalHandlers()
+        // P1-1：启动先清掉上次异常退出（SIGKILL/崩溃）遗留的本应用 llama-server ledger 精确匹配项。
+        let keys: [Int: String] = [
+            8088: LocalLLMTranslator.key(for: .qwen3_0_8b),
+            8089: LocalLLMTranslator.key(for: .qwen3_4b),
+            8090: LocalLLMTranslator.key(for: .qwen3_4b_official),
+            8091: LocalLLMTranslator.key(for: .qwen3_0_8b_uncensored),
+        ]
+        let cleaned = LlamaServerSupervisor.cleanupStaleLedger(reason: "应用启动清理上次遗留", currentKeys: keys)
+        if cleaned > 0 { Log.write("llm: 启动清理遗留 llama-server \(cleaned) 个") }
         removeServicesMenu()
         applyDefaultWindowSizeOnce()
+    }
+
+    /// SIGTERM/SIGINT 不再让进程直接死掉（否则 applicationWillTerminate 不执行、llama-server 变孤儿）：
+    /// 忽略默认处置并转成 NSApp.terminate，让正常退出清理路径执行（防重入）。
+    private func installTerminationSignalHandlers() {
+        for sig in [SIGTERM, SIGINT] {
+            signal(sig, SIG_IGN)
+            let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            src.setEventHandler { [weak self] in
+                guard let self, !self.isTerminatingFromSignal else { return }
+                self.isTerminatingFromSignal = true
+                Log.write("app: 收到终止信号 \(sig)，走正常退出清理")
+                NSApp.terminate(nil)
+            }
+            src.resume()
+            signalSources.append(src)
+        }
     }
 
     /// 主窗口默认 1080×720（最小 920×600）。
@@ -55,7 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 样式是防抖写盘的(拖滑块时每 400ms 才落一次),
     /// 所以退出时必须强制 flush 一次,否则最后一次调整可能丢。
     func applicationWillTerminate(_ notification: Notification) {
-        LocalLLMTranslator.shutdownReviewServer()
+        // 退出时停掉本应用拉起的全部 llama-server（外部 8088 不在 spawned 表，绝不误杀）。
+        LocalLLMTranslator.shutdownAllSpawnedServers(reason: "应用退出")
         MainActor.assumeIsolated {
             let model = AppModel.shared
             model.styleStore.flush()

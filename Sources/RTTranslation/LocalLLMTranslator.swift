@@ -29,6 +29,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         case empty
         case serverNotReady(String)
         case truncated
+        case degenerate
 
         public var description: String {
             switch self {
@@ -37,6 +38,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             case .empty: return "翻译服务返回空译文"
             case .serverNotReady(let s): return "翻译服务未就绪：\(s)"
             case .truncated: return "翻译服务输出达到 token 上限被截断"
+            case .degenerate: return "翻译服务输出退化重复，已丢弃"
             }
         }
     }
@@ -524,58 +526,172 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
-    /// 真实网络请求 + 动态 token 预算 + 截断检测 + 数字/时间校验。
+    /// 预览只翻译稳定最近子句：超长 partial 截到末尾 80 字符，并优先从子句边界开始。
+    public static func previewSource(_ text: String, maxChars: Int = 80) -> String {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard s.count > maxChars else { return s }
+        let tail = String(s.suffix(maxChars))
+        let separators: Set<Character> = [".", "!", "?", ";", "。", "！", "？", "；", "，", ","]
+        if let idx = tail.lastIndex(where: { separators.contains($0) }) {
+            let after = tail[tail.index(after: idx)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if after.count >= 4 { return String(after) }
+        }
+        return tail
+    }
+
+    /// 定稿超长源文按子句边界分段（每段 ≤ maxChars），逐段翻译后拼接，避免单次预算被截断。
+    public static func splitForFinal(_ text: String, maxChars: Int = 120) -> [String] {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard s.count > maxChars else { return s.isEmpty ? [] : [s] }
+        let boundaries: Set<Character> = [".", "!", "?", ";", "。", "！", "？", "；", ",", "，"]
+        var parts: [String] = []
+        var cur = ""
+        for ch in s {
+            cur.append(ch)
+            if cur.count >= maxChars || (cur.count >= maxChars - 24 && boundaries.contains(ch)) {
+                let t = cur.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { parts.append(t) }
+                cur = ""
+            }
+        }
+        let tail = cur.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !tail.isEmpty { parts.append(tail) }
+        return parts
+    }
+
+    private static let previewTokenCap = 96
+    private static let finalTokenCap = 192
+
+    private static func finalBudget(for text: String) -> Int {
+        min(finalTokenCap, max(96, text.count * 2 + 32))
+    }
+
+    /// 真实网络请求 + 分场景 token 预算 + 截断/退化检测 + 数字/时间校验。
+    ///  - preview：只译稳定最近子句（≤80 字），max_tokens 固定 ≤96；截断/退化直接抛错由上层隔离；
+    ///  - final：按完整源文估算但硬上限 192，超长分段；finish_reason=length 最多一次严格重试，
+    ///    仍截断则抛错（不把半句译文上屏，保留已有预览/待补翻状态）。
     private func performNetwork(_ request: TranslationRequest) async throws -> String {
         Self.countRequest()
         try await Self.ensureServer(for: model)
-        let text = request.text
         let target = request.targetLocale.isEmpty ? targetLocale : request.targetLocale
-        let prompt = Self.systemPromptWithContext(Self.systemPrompt(target: target), context: request.context)
-        // 根因修复：max_tokens 不再固定 96；按源文长度动态给预算，避免长句被截断后静默上屏。
-        let budget = request.maxTokens ?? min(320, max(96, text.count * 2 + 32))
-        var firstResult = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget)
-        if firstResult.finishReason == "length" {
-            TranslationEngine.writeLog("llm: 译文达到 token 上限（\(budget)）→ 加大预算重试 1 次")
-            let bumped = min(384, max(budget * 2, budget + 64))
-            firstResult = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: bumped)
+        let fullText = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if request.priority != .preview, fullText.count > 120 {
+            let parts = Self.splitForFinal(fullText, maxChars: 120)
+            var outs: [String] = []
+            for (i, part) in parts.enumerated() {
+                var sub = request
+                sub.text = part
+                sub.maxTokens = min(Self.finalTokenCap, request.maxTokens ?? Self.finalBudget(for: part))
+                let out = try await performNetworkSingle(sub, target: target, preview: false,
+                                                        partInfo: "\(i + 1)/\(parts.count)")
+                outs.append(out)
+            }
+            return outs.joined(separator: target.hasPrefix("zh") ? "" : " ")
         }
-        if firstResult.finishReason == "length" { throw LLMError.truncated }
-        let firstRaw = Self.clean(firstResult.content)
+        return try await performNetworkSingle(request, target: target,
+                                              preview: request.priority == .preview, partInfo: nil)
+    }
+
+    private func performNetworkSingle(_ request: TranslationRequest, target: String,
+                                      preview: Bool, partInfo: String?) async throws -> String {
+        let text = preview ? Self.previewSource(request.text) : request.text
+        let prompt = Self.systemPromptWithContext(Self.systemPrompt(target: target), context: request.context)
+        let cap = preview ? Self.previewTokenCap : Self.finalTokenCap
+        let initial = preview
+            ? min(Self.previewTokenCap, max(48, request.maxTokens ?? Self.previewTokenCap))
+            : min(Self.finalTokenCap, max(96, request.maxTokens ?? Self.finalBudget(for: text)))
+        var budget = initial
+        var bumped = false
+        let tag = preview ? "preview" : "final" + (partInfo.map { "[\($0)]" } ?? "")
+        let prefix = String(text.prefix(32)).replacingOccurrences(of: "\n", with: " ")
+        func logResult(_ finish: String?, _ note: String = "") {
+            TranslationEngine.writeLog("llm: \(tag) sourcePrefix=「\(prefix)」 len=\(text.count) budget=\(budget) bumped=\(bumped) finishReason=\(finish ?? "nil") \(note)")
+        }
+        var result = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget)
+        logResult(result.finishReason)
+        if result.finishReason == "length" {
+            if !preview {
+                let next = min(Self.finalTokenCap, max(budget + 48, budget * 2))
+                if next > budget {
+                    TranslationEngine.writeLog("llm: \(tag) 译文达到 token 上限（\(budget)）→ 加大预算重试 1 次（上限 \(Self.finalTokenCap)）")
+                    budget = next
+                    bumped = true
+                    result = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget)
+                    logResult(result.finishReason, "bumped=true")
+                }
+            }
+            if result.finishReason == "length" {
+                TranslationEngine.writeLog("llm: \(tag) 截断丢弃（不显示半句译文）sourcePrefix=「\(prefix)」 len=\(text.count) budget=\(budget) bumped=\(bumped) finishReason=length")
+                throw LLMError.truncated
+            }
+        }
+        let firstRaw = Self.clean(result.content)
         guard !firstRaw.isEmpty else { throw LLMError.empty }
-        // 2026-12-30 真实《老友记》实测：0.8B 产出「I 是。」这类中英混杂译文曾直接进入屏显/历史。
-        // 语言契约失败时，用严格提示词且**不带上下文**重试一次（避免上下文回显），取可用结果。
-        var chosen = firstRaw
-        if let problem = TranslationText.languageViolation(source: text, target: firstRaw, targetLocale: target) {
-            TranslationEngine.writeLog("llm: 译文语言校验未通过（\(problem)）→ 严格提示词重试 1 次")
+
+        func strictRetry(note: String) async -> String? {
+            TranslationEngine.writeLog("llm: \(tag) \(note) → 严格提示词重试 1 次")
+            let retryBudget = min(cap, max(96, PromptLibrary.params.strictRetry.maxTokens(forTextLength: text.count)))
             do {
-                let secondRaw = try await call(model: model, text: text,
+                let r = try await callWithMeta(model: model, text: text,
                                                prompt: Self.strictPrompt(target: target),
                                                temperature: PromptLibrary.params.strictRetry.temperature,
-                                               maxTokens: PromptLibrary.params.strictRetry.maxTokens(forTextLength: text.count))
-                let second = Self.clean(secondRaw)
-                if !second.isEmpty,
-                   TranslationText.languageViolation(source: text, target: second, targetLocale: target) == nil {
-                    chosen = second
-                } else {
-                    TranslationEngine.writeLog("llm: 严格重试仍不满足语言契约，保留首次结果待上层拒绝")
+                                               maxTokens: retryBudget)
+                TranslationEngine.writeLog("llm: \(tag) strict retry budget=\(retryBudget) finishReason=\(r.finishReason ?? "nil")")
+                guard r.finishReason != "length" else {
+                    TranslationEngine.writeLog("llm: \(tag) 严格重试仍被截断 → 丢弃")
+                    return nil
                 }
+                let cleaned = Self.clean(r.content)
+                guard !cleaned.isEmpty else { return nil }
+                return cleaned
             } catch is CancellationError {
-                throw CancellationError()
+                return nil
             } catch {
-                TranslationEngine.writeLog("llm: 严格重试请求失败（\(error)）")
+                TranslationEngine.writeLog("llm: \(tag) 严格重试请求失败（\(error)）")
+                return nil
             }
+        }
+
+        var chosen = firstRaw
+        if let problem = TranslationText.languageViolation(source: text, target: chosen, targetLocale: target) {
+            if let second = await strictRetry(note: "译文语言校验未通过（\(problem)）"),
+               TranslationText.languageViolation(source: text, target: second, targetLocale: target) == nil {
+                chosen = second
+            } else {
+                TranslationEngine.writeLog("llm: \(tag) 严格重试仍不满足语言契约，保留首次结果待上层拒绝")
+            }
+        }
+        if let rep = TranslationText.degenerateRepetition(source: text, target: chosen) {
+            if let second = await strictRetry(note: "译文退化重复（\(rep)）"),
+               TranslationText.languageViolation(source: text, target: second, targetLocale: target) == nil,
+               TranslationText.degenerateRepetition(source: text, target: second) == nil {
+                chosen = second
+            }
+        }
+        if let rep = TranslationText.degenerateRepetition(source: text, target: chosen) {
+            TranslationEngine.writeLog("llm: \(tag) 译文退化重复丢弃（不显示）sourcePrefix=「\(prefix)」 len=\(text.count) reason=\(rep)")
+            throw LLMError.degenerate
         }
         let first = chosen
         // 数字/时间确定性校验（认中文数字/「点半」）只对中文目标启用；其他目标语言只靠提示词约束。
-        if target.hasPrefix("zh"), let problem = Self.numberMismatch(source: text, translation: first) {
-            TranslationEngine.writeLog("llm: 数字校验未通过（\(problem)）→ 用更严格提示词重试 1 次")
-            let second = Self.clean(try await call(model: model, text: text, prompt: Self.systemPromptWithContext(Self.strictPrompt(target: target), context: request.context)))
+        if !preview, target.hasPrefix("zh"), let problem = Self.numberMismatch(source: text, translation: first) {
+            TranslationEngine.writeLog("llm: \(tag) 数字校验未通过（\(problem)）→ 用更严格提示词重试 1 次")
+            let retryBudget = min(cap, max(96, PromptLibrary.params.strictRetry.maxTokens(forTextLength: text.count)))
+            let retry = try await callWithMeta(model: model, text: text,
+                                               prompt: Self.systemPromptWithContext(Self.strictPrompt(target: target), context: request.context),
+                                               temperature: PromptLibrary.params.strictRetry.temperature,
+                                               maxTokens: retryBudget)
+            guard retry.finishReason != "length" else {
+                TranslationEngine.writeLog("llm: \(tag) 数字校验重试被截断 → 保留首次结果")
+                return first
+            }
+            let second = Self.clean(retry.content)
             guard !second.isEmpty else {
-                TranslationEngine.writeLog("llm: 重试返回空译文 → 仍用首次结果")
+                TranslationEngine.writeLog("llm: \(tag) 重试返回空译文 → 仍用首次结果")
                 return first
             }
             if let again = Self.numberMismatch(source: text, translation: second) {
-                TranslationEngine.writeLog("llm: 数字校验重试后仍未通过（\(again)）→ 仍采用重试结果")
+                TranslationEngine.writeLog("llm: \(tag) 数字校验重试后仍未通过（\(again)）→ 仍采用重试结果")
             }
             return second
         }
@@ -614,8 +730,8 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     public var reviewPreferenceProvider: (() -> ReviewModelPreference?)? = nil
     /// 资源保护快照来源（单测/探针可注入；生产走 ReviewResourcePolicy.cachedSnapshot）。
     public var reviewResourceSnapshotProvider: (() -> ReviewResourceSnapshot)? = nil
-    private let downgradeLogLock = NSLock()
-    private var lastDowngradeLogNote = ""
+    private static let downgradeLogLock = NSLock()
+    private static var lastDowngradeLogNote = ""
 
     /// 旧解析结果（choice + 当前翻译模型 + 4B 文件是否存在）。
     public var reviewResolution: ReviewModelService.Resolution {
@@ -650,10 +766,10 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         let eff = ReviewResourcePolicy.effectiveTarget(base: base, translationModel: model, snapshot: snap)
         if eff.didDowngrade, let reason = eff.downgradeReason {
             let note = "\(eff.downgradedFrom?.label ?? "4B")→\(eff.target.model.label)（\(reason)）"
-            downgradeLogLock.lock()
-            let shouldLog = note != lastDowngradeLogNote
-            if shouldLog { lastDowngradeLogNote = note }
-            downgradeLogLock.unlock()
+            Self.downgradeLogLock.lock()
+            let shouldLog = note != Self.lastDowngradeLogNote
+            if shouldLog { Self.lastDowngradeLogNote = note }
+            Self.downgradeLogLock.unlock()
             if shouldLog {
                 TranslationEngine.writeLog("procverify: 资源保护自动降级复核模型 \(note)；可用内存 \(String(format: "%.2f", snap.availableGB))GB")
             }
@@ -900,6 +1016,9 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             ],
             "temperature": temperature,
             "max_tokens": maxTokens,
+            "repeat_penalty": 1.08,
+            "frequency_penalty": 0.15,
+            "presence_penalty": 0.1,
             "stream": false,
             "chat_template_kwargs": ["enable_thinking": false],
         ]
@@ -1202,6 +1321,12 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     ///     期限内没就绪、或进程提前退出 → 清掉自己拉起的子进程并记原因。
     public static func ensureServer(for model: TranslateTransformerModel) async throws {
         let port = Self.port(for: model)
+        lock.lock()
+        let liveOwned = Set(spawned.values.map { $0.processIdentifier })
+        lock.unlock()
+        LlamaServerSupervisor.cleanupStaleLedger(reason: "拉起 llama-server 前清理遗留",
+                                                 currentKeys: [port: key(for: model)],
+                                                 excludePIDs: liveOwned)
         // P2-3：先快速看健康（1s）；端口在监听但还在加载时直接进入「复用已有服务」轮询，
         // 不再先做 3×5s 的 probeHealthy 把首次 4B 冷启动复核的 25s 预算耗光。
         if await portReady(port, timeout: 1.0) {
@@ -1269,6 +1394,8 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             "--alias", model.serverModelID, "--reasoning", "off",
             "--api-key", key(for: model), "--no-webui",
         ]
+        // P0-1/P1-1：降 LLM 服务调度优先级，减少与 1.7B 流式 ASR 抢 CPU/GPU；线程 4B 用 4 线程。
+        p.qualityOfService = .utility
         let logURL = llamaLogURL(port: port)
         // 每次重新拉起先截断旧日志，权限 0600（同机其他用户不可读）
         FileManager.default.createFile(atPath: logURL.path, contents: nil,
@@ -1282,6 +1409,9 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         do {
             try p.run()
             spawned[port] = p
+            LlamaServerSupervisor.recordSpawn(pid: p.processIdentifier, port: port,
+                                              modelPath: gguf.path, key: key(for: model))
+            LlamaServerSupervisor.installWatchdog(port: port, serverPID: p.processIdentifier)
             TranslationEngine.writeLog("llm: llama-server 已拉起 port=\(port) pid=\(p.processIdentifier) model=\(model.serverModelID)")
             return p
         } catch {
@@ -1330,8 +1460,11 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             if let p = spawned.removeValue(forKey: port) { toStop.append((port, p)) }
         }
         lock.unlock()
-        for (port, p) in toStop where p.isRunning {
+        for (port, p) in toStop {
             let pid = p.processIdentifier
+            LlamaServerSupervisor.cancelWatchdog(port: port)
+            LlamaServerSupervisor.removeRecord(pid: pid)
+            guard p.isRunning else { continue }
             p.terminate()
             DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
                 if p.isRunning { kill(pid, SIGKILL) }
@@ -1340,12 +1473,37 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         }
     }
 
+    /// 应用退出时停掉本应用拉起的全部 llama-server（包括翻译端口），外部服务不在 spawned 表绝不碰。
+    public static func shutdownAllSpawnedServers(reason: String = "退出应用") {
+        lock.lock()
+        reviewIdleGeneration += 1
+        reviewIdleWorkItem?.cancel()
+        reviewIdleWorkItem = nil
+        let all = spawned
+        spawned.removeAll()
+        lock.unlock()
+        LlamaServerSupervisor.cancelAllWatchdogs()
+        for (port, p) in all {
+            let pid = p.processIdentifier
+            LlamaServerSupervisor.removeRecord(pid: pid)
+            if p.isRunning {
+                p.terminate()
+                usleep(150_000)
+                if p.isRunning { kill(pid, SIGKILL) }
+            }
+            TranslationEngine.writeLog("llm: 退出清理本次拉起的 llama-server port=\(port) pid=\(pid)（\(reason)）")
+        }
+        LlamaServerSupervisor.cleanupStaleLedger(reason: reason)
+    }
+
     private static func terminateSpawned(port: Int, reason: String) {
         lock.lock()
         let p = spawned.removeValue(forKey: port)
         lock.unlock()
         guard let p else { return }
         let pid = p.processIdentifier
+        LlamaServerSupervisor.cancelWatchdog(port: port)
+        LlamaServerSupervisor.removeRecord(pid: pid)
         if p.isRunning { p.terminate() }
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
             if p.isRunning { kill(pid, SIGKILL) }

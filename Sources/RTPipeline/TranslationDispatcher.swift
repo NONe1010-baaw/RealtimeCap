@@ -106,12 +106,14 @@ public final class TranslationDispatcher {
         }
     }
     private func makeRequest(_ text: String, priority: TranslationPriority,
-                             context: String, deadlineSeconds: Double?) -> TranslationRequest {
+                             context: String, deadlineSeconds: Double?,
+                             maxTokens: Int? = nil) -> TranslationRequest {
         TranslationRequest(text: text,
                            sourceLocale: settings?.sourceLocale ?? "",
                            targetLocale: settings?.targetLocale ?? "zh-Hans",
                            context: context,
                            priority: priority,
+                           maxTokens: maxTokens ?? (priority == .preview ? 96 : nil),
                            deadlineSeconds: deadlineSeconds)
     }
 
@@ -934,11 +936,8 @@ public final class TranslationDispatcher {
             if outcome.status == .requestFailed {
                 let desc = outcome.reason
                 if !job.cancelled, desc != "cancelled", desc != "cancelled_or_expired" {
-                    RuntimeClock.trace("translate error: \(desc)")
-                    self.engine.noteBackend("重试中")
-                    if self.session != nil, self.session.errorText == nil {
-                        self.session.errorText = "翻译失败:\(desc)"
-                    }
+                    // P0-2：预览失败只写调试日志并隔离，不改后端状态、不污染错误条、不影响采集/看门狗/定稿。
+                    RuntimeClock.trace("translate: 预览失败已隔离（\(desc)）")
                 }
             } else {
                 self.applyPreview(outcome: outcome, job: job, source: src,

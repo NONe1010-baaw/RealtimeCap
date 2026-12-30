@@ -1,0 +1,8 @@
+[16:28:14] app launched
+[16:28:14] engine: routing: runMode=transformer mtModel=qwen3.5-0.8b thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15
+[16:28:15] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+[16:28:17] menu: 应用菜单 = ["关于实时翻译", "---", "设置…", "---", "隐藏实时翻译", "隐藏其他", "全部显示", "---", "退出实时翻译"]
+[16:28:17] engine: 预热失败
+[16:28:17] engine: watch: isReady -> ready
+[16:28:49] app: 收到终止信号 15，走正常退出清理
+[16:28:49] subtitlelog: endSession 删除会话流水

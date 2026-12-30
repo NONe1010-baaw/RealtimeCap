@@ -292,4 +292,55 @@ public enum TranslationText {
     public static func isUsableTranslation(source: String, target: String, targetLocale: String) -> Bool {
         languageViolation(source: source, target: target, targetLocale: targetLocale) == nil
     }
+
+    /// 退化重复检测（P0-2）：小模型在长预览/长定稿上可能陷入复读循环，或输出异常膨胀。
+    /// 只拦明确的机械重复，不误杀正常短句（如 "I love you"、单独的“哈哈哈”）。
+    /// 返回原因；nil 表示正常。
+    public static func degenerateRepetition(source: String, target: String) -> String? {
+        let norm = normalized(target)
+        guard !norm.isEmpty else { return nil }
+        let chars = Array(norm)
+        // 1) 整句由同一片段重复 >=2 次（如“我喜欢你我喜欢你我喜欢你”）
+        if chars.count >= 6 {
+            for unit in 2...(chars.count / 2) where chars.count % unit == 0 {
+                let repeats = chars.count / unit
+                guard repeats >= 2, unit * repeats >= 6 else { continue }
+                let base = Array(chars[0..<unit])
+                var same = true
+                for k in 1..<repeats where same {
+                    if Array(chars[(k * unit)..<((k + 1) * unit)]) != base { same = false }
+                }
+                if same { return "整句机械重复（片段重复 \(repeats) 次）" }
+            }
+        }
+        // 2) 连续 n-gram 重复 >=3 次：
+        //    n>=2 时只要连续 3 次即拦；n==1 时要求连续 >=5 次，避免误杀“不不不”“好好好”。
+        let maxN = min(12, chars.count / 3)
+        if maxN >= 1 {
+            for n in 1...maxN {
+                let need = n == 1 ? 5 : 3
+                guard chars.count >= n * need else { continue }
+                var i = 0
+                while i + n * need <= chars.count {
+                    let unit = Array(chars[i..<(i + n)])
+                    var reps = 1
+                    while i + (reps + 1) * n <= chars.count,
+                          Array(chars[(i + reps * n)..<(i + (reps + 1) * n)]) == unit {
+                        reps += 1
+                    }
+                    if reps >= need {
+                        return "连续片段重复（\(String(unit).prefix(16)) ×\(reps)）"
+                    }
+                    i += 1
+                }
+            }
+        }
+        // 3) 长度比异常：译文相对原文无理由膨胀。
+        let srcN = normalized(source).count
+        if srcN >= 8, chars.count > max(160, srcN * 8 + 80) {
+            return "译文异常膨胀（源 \(srcN) 字，译 \(chars.count) 字）"
+        }
+        if chars.count > 600 { return "译文过长（\(chars.count) 字）" }
+        return nil
+    }
 }

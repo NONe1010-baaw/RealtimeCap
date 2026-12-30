@@ -43,6 +43,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from asr_sentence_cutter import SentenceCutter, SentenceEvent, ends_sentence  # 断句模块（句子槽状态机，见其头部注释）
+from asr_audio_timeline import (AudioInputQueue, FrameDecoder, KIND_AUDIO, KIND_GAP)  # 采集时钟/分帧/丢块队列
 
 BLOCK = 3200  # 0.2 s @ 16 kHz
 BLOCK_SEC = BLOCK / 16000.0
@@ -575,6 +576,10 @@ def main():
                     help="每秒输出一行输入电平/门控决策日志（level: ... dBFS）")
     ap.add_argument("--batch-input", action="store_true",
                     help="离线/评测批量输入：读线程队列满时阻塞反压而不是丢最旧块（实时采集不传此参数）")
+    ap.add_argument("--framed-stdin", action="store_true",
+                    help="带帧头的 stdin 协议（Swift FramedAudioWriter）：帧头携带绝对样本号与显式 gap 帧")
+    ap.add_argument("--max-audio-queue-sec", type=float, default=2.0,
+                    help="实时输入队列积压上限（秒，默认 2.0；超过丢最旧块并在桥端记录 gap/reset）")
     args = ap.parse_args()
 
     # HV-34：qwen3 声学门控默认找模型目录同级的 silero_vad.onnx；缺失时回退能量门控（兼容旧环境）
@@ -759,10 +764,10 @@ def main():
                            is_replay_candidate=bool(replay_candidate))
         _send_event(ev, dt_ms)
 
-    def _reset_stream_context():
+    def _reset_stream_context(base_samples=None):
         nonlocal prev_text, last_full, stream_epoch, epoch_audio_samples, epoch_voiced_ms
         nonlocal last_final_audio_ms, prev_epoch_full, replay_candidate, epoch_base_samples, prev_partial_sig
-        nonlocal last_decode_id, last_stable_text
+        nonlocal last_decode_id, last_stable_text, force_feed_blocks
         prev_epoch_full = last_full
         prev_text = ""
         last_full = ""
@@ -772,17 +777,59 @@ def main():
         prev_partial_sig = None
         epoch_min_probability[0] = 1.0
         stream_epoch += 1
-        epoch_base_samples = total
+        # 权威采集时钟：默认取当前已处理块末尾（total=当前块绝对 end_sample）；
+        # gap reset 时显式传入下一块绝对 start_sample，后续事件自动跳过缺口，不永久落后。
+        epoch_base_samples = int(base_samples) if base_samples is not None else int(total)
         epoch_audio_samples = 0
         epoch_voiced_ms = 0
         last_final_audio_ms = 0
+        endpoint_flushed[0] = False
+        force_feed_blocks = 0
         preroll.clear()
+        if qgate is not None:
+            qgate.silence = 0.0
+            qgate.gating = False
+            qgate._did_reset = False
+            qgate._leading_silence = True
         if silero is not None:
             silero.reset()
         if hasattr(backend, "reset_stream"):
             backend.reset_stream()
         if cutter is not None:
             cutter.reset()
+
+    def _handle_audio_gap(gap_start_sample, gap_end_sample, next_start_sample, source):
+        """显式音频缺口：先把旧 epoch 未定稿槽定稿，再重置流式上下文到下一块绝对样本号。"""
+        gap_samples = max(0, int(gap_end_sample) - int(gap_start_sample))
+        if gap_samples <= 0:
+            return
+        gap_ms = int(round(gap_samples / 16.0))
+        old_epoch = stream_epoch
+        if cutter is not None and cutter.slots:
+            try:
+                evs = cutter.finalize_open(boundary_reason="audio_gap",
+                                           audio_ms=_epoch_audio_ms(),
+                                           replay_candidate=replay_candidate)
+                for ev in evs:
+                    _send_event(ev, 0.0)
+            except Exception as e:  # noqa: BLE001
+                emit({"type": "log", "message": "cutter: audio_gap 定稿异常：%s" % e})
+        _reset_stream_context(base_samples=int(next_start_sample))
+        emit({
+            "type": "gap",
+            "source": source,
+            "stream_epoch": int(old_epoch),
+            "new_stream_epoch": int(stream_epoch),
+            "gap_start_sample": int(gap_start_sample),
+            "gap_end_sample": int(gap_end_sample),
+            "dropped_samples": int(gap_samples),
+            "dropped_ms": int(gap_ms),
+            "gap_ms": int(gap_ms),
+            "global_audio_start_ms": int(round(gap_start_sample / 16.0)),
+            "global_audio_end_ms": int(round(gap_end_sample / 16.0)),
+        })
+        emit({"type": "log", "message": "audio_gap: 跳过 %.1fs（%d 样本，来源=%s），旧流定稿并重置上下文 epoch %d→%d" % (
+            gap_ms / 1000.0, gap_samples, source, old_epoch, stream_epoch)})
 
     wd = (CutterWatchdog(cutter,
                          log=lambda m: emit({"type": "log", "message": "cutter: " + m}))
@@ -944,51 +991,49 @@ def main():
             wd.reset_streak(clear_failures=True)
 
     need = BLOCK_BYTES
-    raw = b""
     fd = sys.stdin.fileno()
-    # 根因修复：stdin 读取与解码解耦。独立读线程持续吞吐 16k float32 块，避免主循环在端点
-    # confirm/flush 同步解码时阻塞管道写端（LocalASR writerQueue 背压→实时音频堆积）。
-    # 根因修复（RC-5）：输入缓冲必须有硬上限（50 块 ≈ 10s）；原 2048 块 ≈ 409.6s
-    # 在解码/端点慢时会让延迟和内存无限堆积。满时丢最旧块并计数在主循环限频告警，优先保最新语音。
-    audio_q = queue.Queue(maxsize=50)
-    reader_done = object()
-    audio_dropped = [0]
-
-    def _enqueue_audio(item):
-        if args.batch_input:
-            # 批量/离线输入必须完整保留：队列满时阻塞反压（写端受管道背压），不丢任何音频块。
-            audio_q.put(item)
-            return
-        while True:
-            try:
-                audio_q.put_nowait(item)
-                return
-            except queue.Full:
-                try:
-                    audio_q.get_nowait()
-                    audio_dropped[0] += 1
-                except queue.Empty:
-                    pass
+    # 根因修复：stdin 读取与解码解耦；每块携带绝对采集样本号，队列满时丢最旧块但样本号入账，
+    # 主循环通过 take_gaps_before() 得到真实缺口并重置流式上下文（不再用已处理样本数当时钟）。
+    max_queue_blocks = max(1, int(round(max(0.4, float(args.max_audio_queue_sec)) / BLOCK_SEC)))
+    audio_in = AudioInputQueue(max_blocks=max_queue_blocks, batch_input=args.batch_input)
+    frame_decoder = FrameDecoder(framed=bool(args.framed_stdin))
 
     def _stdin_reader():
         pending = b""
         try:
             while True:
                 try:
-                    part = os.read(fd, max(1, need - len(pending)))
+                    part = os.read(fd, max(1, 65536))
                 except OSError:
                     break
                 if not part:
                     break
-                pending += part
-                while len(pending) >= need:
-                    _enqueue_audio(pending[:need])
-                    pending = pending[need:]
+                if args.framed_stdin:
+                    pending += part
+                    try:
+                        frames = frame_decoder.feed(pending)
+                    except ValueError as e:
+                        emit({"type": "error", "message": "framed stdin 解析失败: %s" % e})
+                        break
+                    pending = bytes(frame_decoder._buf)  # 保留半帧
+                    frame_decoder._buf.clear()
+                    for kind, _seq, start, n, payload in frames:
+                        if kind == KIND_GAP:
+                            audio_in.submit_framed(KIND_GAP, _seq, start, n, b"")
+                        else:
+                            audio_in.submit_framed(KIND_AUDIO, _seq, start, n, payload)
+                else:
+                    pending += part
+                    while len(pending) >= need:
+                        audio_in.submit_raw(pending[:need])
+                        pending = pending[need:]
         finally:
-            _enqueue_audio(reader_done)
+            audio_in.finish()
 
     threading.Thread(target=_stdin_reader, daemon=True, name="asr-stdin-reader").start()
     last_qlog_t = time.monotonic()
+    last_processed_end_sample = None
+    last_dropped_packets_logged = 0
     while True:
         if resync_requested[0]:
             resync_requested[0] = False
@@ -998,18 +1043,36 @@ def main():
                 emit({"type": "log", "message": "cutter: App resync 处理异常：%s" % e})
         if args.backend == "qwen3" and args.debug_levels and time.monotonic() - last_qlog_t >= 1.0:
             last_qlog_t = time.monotonic()
-            qs = audio_q.qsize()
-            if qs >= 5 or audio_dropped[0] > 0:
-                emit({"type": "log", "message": "queue: 音频积压 %.1fs（%d 块），已丢最旧 %d 块" % (
-                    qs * BLOCK_SEC, qs, audio_dropped[0])})
-                if audio_dropped[0] > 0:
-                    audio_dropped[0] = 0
-        if len(raw) >= need:
-            chunk_bytes, raw = raw[:need], raw[need:]
-            block = np.frombuffer(chunk_bytes, dtype="<f4").astype(np.float32)
-            total += block.size
-            # HV-34 RC-2：独立单调采集时钟：每一块（包括被门控跳过/静音块）都推进 epoch 音频时间。
-            epoch_audio_samples += int(block.size)
+            qs = audio_in.qsize()
+            dropped_delta = audio_in.dropped_packets_total - last_dropped_packets_logged
+            if qs >= max(2, max_queue_blocks // 2) or dropped_delta > 0:
+                emit({"type": "log", "message": "queue: 音频积压 %.1fs（%d 块），已丢最旧 %d 块（累计丢 %.1fs）" % (
+                    qs * BLOCK_SEC, qs, dropped_delta, audio_in.dropped_samples_total / 16000.0)})
+                last_dropped_packets_logged = audio_in.dropped_packets_total
+        try:
+            packet = audio_in.get(timeout=0.2)
+        except queue.Empty:
+            continue
+        except EOFError:
+            break
+        if packet.kind == "gap":
+            _handle_audio_gap(packet.start_sample, packet.end_sample, packet.end_sample, "swift_pending_drop")
+            last_processed_end_sample = max(last_processed_end_sample or 0, packet.end_sample)
+            continue
+        # 队列丢块区间：处理下一块前先结算 gap + 重置上下文，绝不让缺口两侧拼成一句。
+        dropped = audio_in.take_gaps_before(packet.start_sample)
+        if last_processed_end_sample is not None and packet.start_sample > last_processed_end_sample:
+            gap_start = dropped[0][0] if dropped else last_processed_end_sample
+            _handle_audio_gap(gap_start, packet.start_sample, packet.start_sample,
+                              "queue_drop" if dropped else "capture_discontinuity")
+        elif dropped:
+            _handle_audio_gap(dropped[0][0], dropped[0][1], packet.start_sample, "queue_drop")
+        if packet.kind == "audio" and packet.start_sample >= 0:
+            total = packet.end_sample
+            # 绝对采集样本号 → 本 epoch 本地毫秒；reset 后自动从 0 开始，不再累计漂移。
+            epoch_audio_samples = max(0, total - epoch_base_samples)
+            block = np.frombuffer(packet.data, dtype="<f4").astype(np.float32)
+            last_processed_end_sample = packet.end_sample
             try:
                 d0 = time.monotonic()
                 if args.backend == "qwen3":
@@ -1035,8 +1098,8 @@ def main():
                         qgate.silence = 0.0
                         qgate._did_reset = True
                         qgate._leading_silence = False
-                    if args.debug_levels and (total / 16000.0 - debug_last_t) >= 1.0:
-                        debug_last_t = total / 16000.0
+                    if args.debug_levels and (audio_in.captured_samples / 16000.0 - debug_last_t) >= 1.0:
+                        debug_last_t = audio_in.captured_samples / 16000.0
                         emit({"type": "log",
                               "message": "level: %.1f dBFS voice=%d prob=%.2f action=%s silence=%.1fs" % (
                                   dbfs, 1 if is_voice else 0, speech_prob, action, qgate.silence)})
@@ -1083,8 +1146,8 @@ def main():
                     process_qwen_block(block, audio_ms=block_end_ms, block_start_ms=block_start_ms,
                                        voiced_ms=epoch_voiced_ms, speech_probability=speech_prob)
                 elif args.backend == "sensevoice":
-                    if args.debug_levels and (total / 16000.0 - debug_last_t) >= 1.0:
-                        debug_last_t = total / 16000.0
+                    if args.debug_levels and (audio_in.captured_samples / 16000.0 - debug_last_t) >= 1.0:
+                        debug_last_t = audio_in.captured_samples / 16000.0
                         emit({"type": "log", "message": "level: %.1f dBFS voice=1 action=feed" % block_dbfs(block)})
                     text, dt = backend.feed(block)
                     if text:
@@ -1100,14 +1163,6 @@ def main():
                 emit({"type": "error", "message": f"feed failed: {e}"})
                 return 1
             continue
-        # 不足 1 块：从读线程队列取块（0.2s 超时保证 SIGUSR1 及时处理）。
-        try:
-            item = audio_q.get(timeout=0.2)
-        except queue.Empty:
-            continue
-        if item is reader_done:
-            break
-        raw += item
 
     # EOF：收尾
     try:

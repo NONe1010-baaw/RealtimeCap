@@ -90,7 +90,7 @@
 
 **容易误解的两点：**
 
-1. **0.2.10 的 DMG 不包含任何模型，也不包含 Python 与 llama-server 运行时**（`package.sh` 有“无模型/无大体积载荷”硬校验）。「获取模型」只下载模型权重；「运行时」页只读，**App 内没有安装 Python / llama-server 的按钮**。全新 Mac 要跑端侧 Transformer，需要先在 `~/LocalEngines` 或 `~/Library/Application Support/RealtimeCap/Runtime` 准备好运行时，或从另一台 Mac 导出并导入包含运行时的 `.rtmodelpack`。
+1. **0.2.11 的 DMG 不包含任何模型，也不包含 Python 与 llama-server 运行时**（`package.sh` 有“无模型/无大体积载荷”硬校验）。「获取模型」只下载模型权重；「运行时」页只读，**App 内没有安装 Python / llama-server 的按钮**。全新 Mac 要跑端侧 Transformer，需要先在 `~/LocalEngines` 或 `~/Library/Application Support/RealtimeCap/Runtime` 准备好运行时，或从另一台 Mac 导出并导入包含运行时的 `.rtmodelpack`。
 2. 程序不会在本地路线失败时偷偷改用在线翻译：`translationMode` 是显式二选一；缺模型/缺运行时会明确报错，不会静默替换模型。
 3. **兜底机翻的新配置初始值**：`SettingsStore.initialTranslationMode` 在没有已保存选择时默认 `online`，但在线通道受 `OnlineTranslationConsent` 拦截——未手动同意前不会发送识别文本，设置页会显示同意/拒绝按钮；要完全离线，请选「本地」并确认 Apple 语言包就绪。
 
@@ -144,9 +144,9 @@ open build/RealtimeCap.app
 
 当前版本产物（本机，`releases/` 已被 `.gitignore` 忽略，不随仓库提交）：
 
-- `releases/实时翻译-0.2.10-arm64.dmg`（约 4.8 MB；**不含模型和运行时**）
-- `releases/实时翻译-0.2.10-arm64.zip`（约 4.4 MB）
-- DMG SHA-256：`316a441e5b163ee11667f23be312becd62061e98e0bba34e31232de5200868e3`（同 `.sha256` 文件）
+- `releases/实时翻译-0.2.11-arm64.dmg`（约 4.9 MB；**不含模型和运行时**）
+- `releases/实时翻译-0.2.11-arm64.zip`（约 4.4 MB）
+- DMG SHA-256：`99e2a0110549f9335d26a784d3ef626cd859e4c78c06379cc25e23c1a658be77`（同 `.sha256` 文件）
 
 安装步骤：双击 DMG → 把「实时翻译.app」拖入 Applications → 首次打开若被系统拦截，右键 → 打开，或执行：
 
@@ -211,7 +211,7 @@ swift build -c release --disable-sandbox
 
 | # | 验收标准（可操作、可复现） |
 | --- | --- |
-| AC-1 | `./build.sh` 成功；`open build/RealtimeCap.app` 打开主工作台；`/Applications/实时翻译.app/Contents/Info.plist` 的版本为 `0.2.10`（build 39）。 |
+| AC-1 | `./build.sh` 成功；`open build/RealtimeCap.app` 打开主工作台；`/Applications/实时翻译.app/Contents/Info.plist` 的版本为 `0.2.11`（build 40）。 |
 | AC-2 | 首次启动在未检测到模型时出现安装模型包页；选择标准包可下载安装，或从 `.rtmodelpack` 导入；「已安装」与「运行时」页能看到对应模型及 Python/llama.cpp 状态。模型下载只读取 `Resources/models_link.json`（或 App Support 同名覆盖）。 |
 | AC-3 | 在「实时翻译」页选择识别语言英语（美国）、翻译语言中文（简体），采集打开「电脑内部」，点击开始后系统请求系统音频录制权限，允许后开始监听。 |
 | AC-4 | 播放英文语音时，浮层出现原文 + 中文字幕；同句补字原地更新，新句出现时老句上移后淡出；快速连换最多保留新旧两块；鼠标穿透开启时点击浮层下方播放器控件不被拦截。 |
@@ -222,9 +222,10 @@ swift build -c release --disable-sandbox
 
 **本次可复查的验证记录（2026-12-30）：**
 
-- `swift test --disable-sandbox`：**272 tests / 0 failures**；`python3 -m unittest discover -s Tests/Python`：**49 tests OK**；`./scripts/check-imports.sh`：**PASS（128 个 Swift 文件）**；
-- `.build/release/rtcap --help` 正常输出；`releases/实时翻译-0.2.10-arm64.dmg` 校验和与 `.sha256` 一致，`/Applications/实时翻译.app` 为 0.2.10 build 39；
-- 真实《老友记》音频、LIBVIO 播放–暂停–恢复、4B 复核内存与验证页资源卡片、首次 TCC 弹窗等已在 0.2.10 阶段四验证，VouchLens（模型 `qwen3-vl-4b`）对 5 个检查点判定 5/5 通过；完整报告见 `docs/TestLens验证报告-0.2.10-阶段四-build39-20261230.md`。
+- 0.2.11 回归：`swift test --disable-sandbox`：**282 tests / 0 failures**；`python3 -m unittest discover -s Tests/Python`：**55 tests OK**；`./scripts/check-imports.sh`：**PASS（130 个 Swift 文件）**；`python3 scripts/verify-model-lock.py`：**PASS（13 条权重）**；
+- `.build/release/rtcap --help` 正常输出；`releases/实时翻译-0.2.11-arm64.dmg` 校验和与 `.sha256` 一致，`/Applications/实时翻译.app` 为 0.2.11 build 40；
+- 真实《老友记》音频、LIBVIO 播放–暂停–恢复、4B 复核内存与验证页资源卡片、首次 TCC 弹窗等已在 0.2.10 阶段四验证，VouchLens（模型 `qwen3-vl-4b`）对 5 个检查点判定 5/5 通过；历史报告见 `docs/TestLens验证报告-0.2.10-阶段四-build39-20261230.md`。
+- 0.2.11 根因修复验收：VouchLens 4 次判定 7/7 检查点通过（runId：fc168b93f8009255091500f53b76bfbf、fe9d22b7349f421841c0b78b97d5e4b4、6b00acd286de960b49cf7b3de5ce02da、8249f7099735beacda964ce61cdfcce3）；完整报告见 `docs/TestLens验证报告-0.2.11-根因修复-20261230.md`。
 - **注意**：上述 VouchLens 5/5 通过只覆盖阶段四的 7 项收尾检查，不代表下面“已知限制”中的问题已消失。
 
 ## 目录结构
@@ -257,6 +258,7 @@ RealtimeCap/（本地交接包目录名：实时翻译-交接包）
 │   ├── 代码盘点与能力边界-20261230.md
 │   ├── 许可证评估-MITNC-1.0-20261230.md
 │   ├── TestLens验证报告-0.2.10-阶段四-build39-20261230.md
+│   ├── TestLens验证报告-0.2.11-根因修复-20261230.md
 │   ├── 产品实测改动交接-20261230.md
 │   ├── 项目日志.md
 │   ├── architecture-rules.md
@@ -341,11 +343,11 @@ python3 -m unittest discover -s Tests/Python -v
 ## 已知限制
 
 - **仅 macOS 27.0+ / Apple Silicon arm64**：只支持 macOS 27 才稳定的 `SpeechTranscriber` 等接口；Intel 未验证；**没有 iOS 构建目标**；Windows 需重写平台层（采集、识别、翻译、朗读、悬浮窗均绑定 Apple 框架）。
-- **DMG 不含模型和运行时，且 App 不提供运行时下载**：0.2.10 DMG 约 4.8 MB、ZIP 约 4.4 MB，`package.sh` 硬校验拒绝模型/大载荷；「获取模型」只下载权重；端侧识别/翻译还依赖本机 Python（`mlx_qwen3_asr` / `sherpa_onnx`）与 `llama-server`，新 Mac 需准备运行时或导入带运行时的离线包。
+- **DMG 不含模型和运行时，且 App 不提供运行时下载**：0.2.11 DMG 约 4.8 MB、ZIP 约 4.4 MB，`package.sh` 硬校验拒绝模型/大载荷；「获取模型」只下载权重；端侧识别/翻译还依赖本机 Python（`mlx_qwen3_asr` / `sherpa_onnx`）与 `llama-server`，新 Mac 需准备运行时或导入带运行时的离线包。
 - **签名与分发**：本地优先 `RealtimeCap Dev` 证书，否则 ad-hoc；未做 Apple 公证，拷贝到别的 Mac 首次打开可能被 Gatekeeper 拦截，需右键 → 打开或去 quarantine。
 - **在线翻译依赖公共接口**：实测历史上下文中腾讯 TCP 不通、有道未登录、MyMemory 曾可用；没有 SLA、可能限流，且**识别文本会离开本机**。隐私敏感内容请使用本地翻译并保持 `translationMode = local`。
 - **端侧系统语言包不稳定**：`prepareTranslation()` 在部分 macOS 版本上可能立即返回成功却不产生下载，因此保留在线通道；设置里二选一，不会悄悄切换。
-- **0.2.10 真机实测仍未根治的问题**（详见 `docs/TestLens验证报告-0.2.10-阶段四-build39-20261230.md`）：
+- **0.2.10 真机实测仍未根治的问题**（详见 `docs/TestLens验证报告-0.2.10-阶段四-build39-20261230.md`；0.2.11 已针对其中 P0-1/P0-2/P1-1 做根因修复并通过单测与 VouchLens 证据验收，但尚未完成 5–10 分钟 LIBVIO 连续播放实测与真实双后端切换实测）：
   1. 16GB M2 上 **1.7B 流式 ASR 与 4B 复核并发持续播放时严重积压**（decode 延迟 P50 1252 ms / P90 2223 ms；ASR 延迟一度升到 60–84 秒；界面出现“识别 31175ms”）；
   2. 0.6B 长音频流式识别仍有碎片/幻觉，0.5s/1.0s/2.0s 块长对比未根治（识别率 71.1% / 73.3% / 68.9%）；
   3. 1.7B 长预览可能触发翻译 token 上限（172）而报错并静音 8 秒；

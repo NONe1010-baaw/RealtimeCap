@@ -76,6 +76,10 @@ public final class ProcessGateAdapter {
     public private(set) var reviewBudgetSkippedCount = 0
     public private(set) var reviewExpiredCount = 0
     public private(set) var reviewScheduledCount = 0
+    /// P0-1：ASR 解码延迟过高（压力信号）时暂缓/跳过复核的次数。
+    public private(set) var reviewPressureSkippedCount = 0
+    private var lastPressureLogAt = 0.0
+    public static let asrPressureLatencyMs: Double = 1500.0
     public var reviewBudgetRatio: Double {
         get { reviewBudget.maxRatio }
         set {
@@ -404,7 +408,10 @@ public final class ProcessGateAdapter {
 
     /// 装配复核器依赖闭包：全部弱引用 self、只读现有状态，不改原状态机 / 默认值。
     public func installProcessReviewerWiring() {
-        processReviewer.canRun = { [weak self] in self?.reviewAllowedNow ?? false }
+        processReviewer.canRun = { [weak self] in
+            guard let self else { return false }
+            return self.reviewAllowedNow && !self.isASRPressureHigh
+        }
         // 根因修复（RC-4）：连续语音/连续对白不再算“复核忙”。独立 4B 复核有自己的服务端与低优先级队列；
         // 不再在 ASR 每 1.2s 有输出时直接让复核永远等不到空档。
         processReviewer.isASRBusy = { false }
@@ -492,6 +499,12 @@ public final class ProcessGateAdapter {
             && engine.transformerRouteActive
     }
 
+    /// P0-1：ASR 当前/定稿延迟超阈值 = 识别侧有压力，暂缓 4B 复核，优先保识别/翻译 CPU/GPU。
+    public var isASRPressureHigh: Bool {
+        guard let stage else { return false }
+        return max(stage.currentAsrMs, stage.lastFinalAsrMs) > Self.asrPressureLatencyMs
+    }
+
     /// P1-2：复核请求是否仍指向屏幕/历史中的同一句（防止已翻页/旧 revision 的复核结果回写）。
     public func isReviewRequestRelevant(_ req: ProcessReviewer.Request) -> Bool {
         guard let stage, let queue else { return true }
@@ -537,6 +550,17 @@ public final class ProcessGateAdapter {
                                   revision: Int?, ruleFlagged: Bool,
                                   lowConfidence: Bool = false, context: String = "") {
         guard reviewAllowedNow else { return }
+        if isASRPressureHigh {
+            reviewPressureSkippedCount += 1
+            let now = RuntimeClock.now()
+            if now - lastPressureLogAt >= 5.0 {
+                lastPressureLogAt = now
+                RuntimeClock.trace(String(format: "procverify: ASR 延迟 %.0fms 超过压力阈值 %.0fms，暂缓复核（累计 %d 次）",
+                                          max(stage?.currentAsrMs ?? 0, stage?.lastFinalAsrMs ?? 0),
+                                          Self.asrPressureLatencyMs, reviewPressureSkippedCount))
+            }
+            return
+        }
         let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let tgt = translation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty, !tgt.isEmpty,

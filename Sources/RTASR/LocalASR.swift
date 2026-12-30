@@ -201,9 +201,12 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     private var stdoutBuffer = Data()
     private var stderrText = ""
     private var pending: [AVAudioPCMBuffer] = []
-    /// 根因修复（RC-5）：待写管道缓冲硬上限；解码/管道短暂慢时不无限占内存（按 Block 计）。
-    private static let maxPendingBuffers = 256
+    /// 根因修复：待写管道缓冲硬上限（约 1.6–3.2s，取决于采集回调块长）；
+    /// 溢出块不再静默消失：估算其 16k 输出样本数，drain 时先发显式 gap 帧给桥端。
+    private static let maxPendingBuffers = 16
     private var droppedPendingBuffers = 0
+    private var droppedPendingSamples: UInt64 = 0
+    private var framedWriter = FramedAudioWriter()
     private var firstBufferAt: Date?
     private var gap: Double = 0
     private var lastCut: Double = 0
@@ -280,6 +283,7 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
                 if let vadPath { args += ["--vad", vadPath] }
             }
         }
+        args += ["--framed-stdin"]
         if debugLevels { args += ["--debug-levels"] }
         return args
     }
@@ -426,6 +430,15 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
                 dbg("桥: \(msg)")
                 onEvent(.log("桥: \(msg)"))
             }
+        case "gap":
+            // 桥端显式缺口：已定稿旧 epoch 并重置流式上下文；App 侧只记录，后续事件时间戳自动跳过缺口。
+            let ms = obj["dropped_ms"] as? Int ?? 0
+            let src = obj["source"] as? String ?? "unknown"
+            let oldE = obj["stream_epoch"] as? Int ?? 0
+            let newE = obj["new_stream_epoch"] as? Int ?? 0
+            let msg = String(format: "音频丢块跳过 %.2fs（来源 %@，epoch %d→%d），已重置识别上下文", Double(ms) / 1000.0, src, oldE, newE)
+            dbg(msg)
+            onEvent(.log("桥: " + msg))
         case "partial", "final":
             dbg("← \(line.prefix(140))")
             guard let text = obj["text"] as? String, !text.isEmpty else { return }
@@ -496,6 +509,13 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
 
     // MARK: 音频输入
 
+    /// 估算输入缓冲重采样到 16k 后的输出样本数（用于 pending 丢弃时给桥端 gap 帧计数）。
+    static func outputSampleEstimate(for buffer: AVAudioPCMBuffer) -> UInt64 {
+        let sr = buffer.format.sampleRate > 0 ? buffer.format.sampleRate : 16_000
+        let n = Double(buffer.frameLength) * 16_000.0 / sr
+        return UInt64(max(1, n.rounded()))
+    }
+
     public func ingest(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
         if finished { lock.unlock(); return }
@@ -507,10 +527,12 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
         pending.append(buffer)
         if pending.count > Self.maxPendingBuffers {
             let drop = pending.count - Self.maxPendingBuffers
+            let removed = Array(pending.prefix(drop))
             pending.removeFirst(drop)
             droppedPendingBuffers += drop
+            droppedPendingSamples &+= removed.reduce(UInt64(0)) { $0 + Self.outputSampleEstimate(for: $1) }
             if droppedPendingBuffers == drop || droppedPendingBuffers % 32 < drop {
-                Log.write("localasr[\(kind.backend)]: 音频待写积压超限，丢弃最旧 \(drop) 块（累计 \(droppedPendingBuffers)）")
+                Log.write("localasr[\(kind.backend)]: 音频待写积压超限，丢弃最旧 \(drop) 块（累计 \(droppedPendingBuffers)，累计 \(droppedPendingSamples) 样本，将通知桥端 gap）")
             }
         }
         lock.unlock()
@@ -523,14 +545,23 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
 
     private func drain() {
         lock.lock()
-        if inputClosed { pending.removeAll(); lock.unlock(); return }
+        if inputClosed { pending.removeAll(); droppedPendingSamples = 0; lock.unlock(); return }
         let items = pending
         pending.removeAll()
+        let pendingGap = droppedPendingSamples
+        droppedPendingSamples = 0
         lock.unlock()
+        if pendingGap > 0 {
+            framedWriter.recordDropped(samples: pendingGap)
+            Log.write("localasr[\(kind.backend)]: 向桥端显式发送 gap \(String(format: "%.2f", Double(pendingGap) / 16000.0))s（\(pendingGap) 样本）")
+        }
         for b in items {
             guard let data = convert(b) else { continue }
+            let frames = framedWriter.nextFrames(pcm: data)
             do {
-                try stdinPipe.fileHandleForWriting.write(contentsOf: data)
+                for frame in frames {
+                    try stdinPipe.fileHandleForWriting.write(contentsOf: frame)
+                }
                 dbgBlocks += 1
                 dbgBytes += data.count
                 if dbgBlocks % 25 == 0 {
