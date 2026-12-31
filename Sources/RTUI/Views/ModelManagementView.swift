@@ -343,7 +343,7 @@ public struct ModelManagementView<Model: AppFacade>: View {
                 Spacer(minLength: 8)
                 Text(row.statusText)
                     .font(.caption)
-                    .foregroundStyle(row.isInstalled ? (row.isDefault ? Color.primary : .secondary) : .orange)
+                    .foregroundStyle(row.isInstalled ? (row.role != .review && row.isDefault ? Color.primary : .secondary) : .orange)
                 rowMenu(row)
             }
             HStack(spacing: 12) {
@@ -363,7 +363,7 @@ public struct ModelManagementView<Model: AppFacade>: View {
 
     private func rowMenu(_ row: ModelAssetRow) -> some View {
         Menu("操作") {
-            Button("设为默认") { _ = store.setDefault(row) }
+            Button(row.selectionActionLabel) { _ = store.setDefault(row) }
                 .disabled(store.isRunning || !row.isInstalled)
             Button("查看文件") {
                 if let p = row.path { model.revealModelPath(p) } else { model.openModelStorageFolder() }

@@ -53,20 +53,23 @@ public final class PipelineCoordinator {
     /// P1-5：最近一次 partial 的音频结束点（秒，与 rangeEnd 同口径），用于 latency-anomaly 解释桥端滞后。
     private var lastPartialAudioEnd: Double = 0
 
-    /// P1-5：长句渐进预览合并阈值（2026-12-30 交接文档阶段二）。
-    public static let partialGrowThreshold = 8
-    public static let partialWaitThreshold = 1.2
+    /// 后续预览约跟上一个 0.5s 识别块，仍由调度器合并在途请求和限制换屏次数。
+    public static let partialGrowThreshold = 4
+    public static let partialWaitThreshold = 0.45
     public static let shortImmediateMaxChars = 16
 
     /// 纯决策：是否值得为一个新的 partial revision 发起预览翻译。
-    /// 首稿立即；短句（≤16 字）立即；否则要新增 ≥8 字或距上次请求 ≥1.2s，避免每个 partial 都取消重排。
+    /// 首稿、短句和改写立即请求。纯追加的小变化合并到下一次更新。
     public static func shouldRequestPartialPreview(text: String, lastTranslated: String,
                                                    waited: Double, isFirstPreview: Bool) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != lastTranslated.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+        guard !trimmed.isEmpty else { return false }
         if isFirstPreview { return true }
+        let previous = lastTranslated.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != previous else { return false }
         if trimmed.count <= shortImmediateMaxChars { return true }
-        if trimmed.count - lastTranslated.trimmingCharacters(in: .whitespacesAndNewlines).count >= partialGrowThreshold { return true }
+        if !CueText.canExtendPreview(from: previous, to: trimmed) { return true }
+        if trimmed.count - previous.count >= partialGrowThreshold { return true }
         return waited >= partialWaitThreshold
     }
 
@@ -356,15 +359,18 @@ public final class PipelineCoordinator {
 
     /// 把正在显示的这句推到上一行（HV-33：同 sentenceKey 原位更新，不同 key 才顶行）。
     public func pushCurrentUp() {
+        stage.beginDisplayUpdate()
+        defer { stage.endDisplayUpdate() }
         let shownFor = stage.fullShownAt > 0 ? max(0, RuntimeClock.now() - stage.fullShownAt) : 0
         let finishedFullShownAt = stage.fullShownAt
-        overlay.beginReplaceBlock(shownFor: shownFor)
+        stage.beginReplacement(shownFor: shownFor)
         let finished = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
         let finishedID = queue.currentSentenceID
         let finishedSourceRevision = queue.currentSourceRevision
         let finishedTargetRevision = queue.currentTargetRevision
         let finishedTranslationState = queue.currentTranslationState
         let finishedWasProvisional = stage.targetIsProvisional
+        let finishedDegraded = stage.currentDegraded
         if !finished.isEmpty {
             if stage.currentSentenceState == .provisional {
                 // HV-34：provisional 只是实时显示，换句时直接丢弃；不写历史、不注册 HistoryMark、不补翻/补念。
@@ -387,9 +393,7 @@ public final class PipelineCoordinator {
         let prevMark = stage.currentHistoryMark
         let prevKey = stage.currentUtteranceKey
 
-        stage.holdTask?.cancel()
-        stage.holdTask = nil
-        stage.holdGeneration += 1
+        stage.cancelHold()
 
         let t = stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
         let s = stage.currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -414,24 +418,16 @@ public final class PipelineCoordinator {
 
         guard !t.isEmpty || !s.isEmpty else { return }
         guard styleStore.style.hold.keepPrevious else {
-            stage.previousSource = ""
-            stage.previousTarget = ""
-            stage.previousTargetIsProvisional = false
-            stage.previousFullShownAt = 0
-            stage.previousHistoryMark = nil
-            stage.previousUtteranceKey = nil
+            stage.clearPreviousBlock()
             queue.previousSentenceID = nil
             queue.previousSourceRevision = 0
             queue.previousTargetRevision = 0
             queue.previousTranslationState = .pending
             return
         }
-        stage.previousSource = s
-        stage.previousTarget = t
-        stage.previousTargetIsProvisional = finishedWasProvisional
+        stage.setPrevious(source: s, target: t, origin: stage.currentOrigin, historyMark: prevMark,
+                          provisional: finishedWasProvisional, degraded: finishedDegraded, utteranceKey: prevKey)
         stage.previousFullShownAt = finishedWasProvisional ? 0 : finishedFullShownAt
-        stage.previousHistoryMark = prevMark
-        stage.previousUtteranceKey = prevKey
         queue.previousSentenceID = finishedID
         queue.previousSourceRevision = finishedSourceRevision
         queue.previousTargetRevision = finishedTargetRevision
@@ -832,7 +828,14 @@ public final class PipelineCoordinator {
                 }
             }
 
-            // HV-33：句子边界唯一由 sentenceKey 决定：同 key revision 原位更新，不同 key 才顶行。
+            stage.beginDisplayUpdate()
+            defer { stage.endDisplayUpdate() }
+            // 已丢弃的开放预览有时会以新序号重发。让这个显示位置沿用原有预览，
+            // 定稿和历史仍归属新 key。已提交的重复发言不走这条路径。
+            if stage.continueOpenPreview(source: text, key: utteranceKey) {
+                stage.currentUtteranceKey = utteranceKey
+                queue.currentUtteranceKey = utteranceKey
+            }
             let sameUtterance = stage.currentUtteranceKey == utteranceKey
             if !stage.currentSource.isEmpty, !sameUtterance {
                 pushCurrentUp()
@@ -865,6 +868,7 @@ public final class PipelineCoordinator {
                 queue.currentSourceRevision += 1
                 if sameUtterance, stage.currentCommitted {
                     // 同句 revision 改写：上一版已定稿过，但新 revision 尚未定稿 → 允许再次入队原位更新同一行。
+                    stage.cancelHold()
                     stage.currentCommitted = false
                 }
                 // 原文与译文分开发布，先撤下已被改写的旧译文，避免短暂错配。
@@ -877,7 +881,8 @@ public final class PipelineCoordinator {
                 stage.currentSource = text
                 if sameUtterance, !stage.currentTarget.isEmpty {
                     RuntimeClock.trace("渐进: 同句 revision 更新,保留已有译文")
-                } else if let cached = dispatcher.cachedTranslation(for: text, exactOnly: isFinalEvent) {
+                } else if settings.progressiveTranslationOn,
+                          let cached = dispatcher.cachedTranslation(for: text, exactOnly: isFinalEvent) {
                     // P1-5：缓存回填同样受“每句最多 3 次预览换屏”约束；超限时只保留历史/缓存，不换屏。
                     if dispatcher.noteProgressiveUpdate(sentenceID: queue.currentSentenceID,
                                                         from: stage.currentTarget, to: cached) {

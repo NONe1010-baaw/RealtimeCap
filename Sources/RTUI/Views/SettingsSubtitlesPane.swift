@@ -19,16 +19,10 @@ extension SettingsView {
                 Toggle("显示译文", isOn: $store.style.showTarget)
                 Toggle("原文字幕", isOn: $store.style.showSource)
                 Toggle("渐进式翻译", isOn: $model.settings.progressiveTranslationOn)
-                Text("渐进式翻译：识别到半句就先出预览译文，定稿后再替换；关闭后只在整句定稿后翻译。原文字幕：字幕中同时显示识别原文，与译文各自独立显示。")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("外观") {
                 backgroundRows
-                Text("字号、行距、字重、字体、文字颜色随屏幕与背景自动决定（不可调）。「模糊强度」仅毛玻璃可用；液态玻璃的「背景不透明度」调节玻璃底色浓度（0.2 完全清透 / 1.0 微烟色）；选无背景时文字自动加黑色描边。")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("停留与切换") {
@@ -55,9 +49,6 @@ extension SettingsView {
                     Slider(value: $store.style.transition.duration,
                            in: TransitionStyle.minDuration...TransitionStyle.maxDuration, step: 0.02)
                 }
-                Text("老句上移：换句时新句原地淡入，老句一帧移到新句上方保持清晰，读完所需时间后再淡出。")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("浮层位置与行为") {

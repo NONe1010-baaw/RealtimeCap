@@ -13,7 +13,6 @@ extension SettingsView {
     // MARK: 模型
 
     public var modelsPane: some View {
-        let p = model.routingPolicy
         return Form {
             Section("运行模式") {
                 Picker("运行模式", selection: $model.settings.runMode) {
@@ -22,8 +21,6 @@ extension SettingsView {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .disabled(model.isRunning)
-                Text(model.runMode.blurb)
-                    .font(.callout).foregroundStyle(.secondary)
 
                 // 按运行模式只显示生效的 Picker（2026-12-27 模型页改动：不生效的隐藏，不灰着占位）
                 if model.runMode != .fallbackOnly {
@@ -54,10 +51,6 @@ extension SettingsView {
                     }
                     .disabled(model.isRunning)
                     recommendationRows(for: .translation, currentModelID: model.settings.mtTransformerModel.rawValue)
-                    Text("翻译模型可选官方 / 自由版，默认官方；识别仅使用官方原版。复核模型在设置 › 验证页独立选择，互不绑定。")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text("本机按实测 P90 ≤300ms、参数量从大到小、同参数量官方优先自动标「· 推荐」；推荐只贴标签，不自动改当前选择。4B 官方是高质量手选档，是否推荐以本机测速为准；标准包默认 0.8B、高精度包默认 4B 官方，可随时手选切换。")
-                        .font(.caption).foregroundStyle(.secondary)
                     if !LocalLLMTranslator.modelInstalled(model.settings.mtTransformerModel) {
                         Text("所选翻译模型未安装：翻译时会明确报错，不会静默换模型。请到「模型与运行时」安装或改选。")
                             .font(.caption).foregroundStyle(.orange)
@@ -69,8 +62,6 @@ extension SettingsView {
                         Slider(value: $model.settings.fallbackThresholdMs, in: 300...3000, step: 100)
                     }
                     .disabled(model.isRunning)
-                    Text("连续 \(p.failStreak) 次超过阈值切到兜底；兜底后每 \(Int(p.trialIntervalSec)) 秒试切一次，连续 \(p.recoverStreak) 次正常切回。")
-                        .font(.callout).foregroundStyle(.secondary)
                 }
 
                 // 原「当前识别 / 当前翻译」两行合并为一行：未启动显示配置，运行中显示实际后端
@@ -82,13 +73,11 @@ extension SettingsView {
             }
 
             // 2026-12-27：从「通用页 › 高级」移来的两行（翻译方式 + 兜底机翻语言包状态）
-            Section("兜底机翻（从通用页移来）") {
+            Section("兜底机翻") {
                 Picker("翻译方式", selection: $model.settings.translationMode) {
                     ForEach(TranslationMode.allCases) { m in Text(m.label).tag(m) }
                 }
                 .pickerStyle(.segmented)
-                Text(model.translationMode.blurb)
-                    .font(.callout).foregroundStyle(.secondary)
                 // B-5：首次使用在线兜底前明示数据出口并让用户选择（未同意前 RemoteTranslator 不发任何请求）
                 if model.translationMode == .online {
                     onlineConsentRows

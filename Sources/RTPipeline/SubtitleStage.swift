@@ -23,6 +23,15 @@ public final class SubtitleStage: ObservableObject {
     public let settings: SettingsStore
     public let styleStore: StyleStore
     public let overlay: OverlayRendering
+    /// 展示快照独立于翻译/历史状态。修订期间可继续读整对旧字幕，绝不把旧译文写到新原文下。
+    @Published public private(set) var liveCaption = OverlayContent()
+    private var visibleSince: Double?
+    private var pendingCut = false
+    private var cutTask: Task<Void, Never>?
+    /// 在上一句读完前又来了下一句。只暂存已断句、尚未展示的实例，不排队播放同句的中间稿。
+    private var bufferedCuts: [OverlayContent] = []
+    private var updateDepth = 0
+    private var needsSnapshot = false
     /// 当前句/上一句对应的历史标记（仅定稿入历史后非 nil；历史行自身更新译文允许）
     @Published public var currentHistoryMark: HistoryMark?
     @Published public var previousHistoryMark: HistoryMark?
@@ -91,6 +100,8 @@ public final class SubtitleStage: ObservableObject {
                                            targetLocale: settings.targetLocale,
                                            provisional: targetIsProvisional,
                                            verified: currentTargetState.verified)
+        // 一次无效回包不能清空同一原文已经校验过的字幕。换句由 clearTargetPending 单独处理。
+        if !st.isDisplayable, currentTargetState.isDisplayable, !storedTarget.isEmpty { return }
         currentTargetState = st
         if st.isDisplayable {
             if storedTarget != st.text { storedTarget = st.text }
@@ -230,6 +241,29 @@ public final class SubtitleStage: ObservableObject {
     /// 显式预览模式判定。
     public var isPreviewing: Bool { previewSample != nil }
 
+    /// 只允许屏上同一实例改写自己的记录，不能借另一个 key 或已离屏的标记重放。
+    func revisesActiveMark(source: String, key: UtteranceKey?) -> Bool {
+        guard let key, currentUtteranceKey == key, let mark = currentHistoryMark,
+              mark.utteranceKey == key, currentSource == source else { return false }
+        return mark.source != source
+    }
+
+    /// 短停顿可能让识别器撤回未确认的预览，再用新序号发出同一段原文。
+    /// 仅接续同一条流上尚未定稿的显示位置，已定稿的真实重复发言仍各自换行。
+    func continueOpenPreview(source: String, key: UtteranceKey?) -> Bool {
+        guard currentSentenceState == .provisional, !currentSourceFinal,
+              !currentCommitted, currentHistoryMark == nil,
+              let old = currentUtteranceKey, let key, old.sessionID == key.sessionID,
+              old.origin == key.origin, old.streamEpoch == key.streamEpoch, key.seq > old.seq else { return false }
+        let before = TranslationText.normalized(currentSource)
+        let after = TranslationText.normalized(source)
+        guard !before.isEmpty, !after.isEmpty else { return false }
+        guard before == after || (min(before.count, after.count) >= 16 && CueText.isNearDuplicate(before, after))
+        else { return false }
+        if liveCaption.utteranceKey == old { liveCaption.utteranceKey = key }
+        return true
+    }
+
     /// 浮层实际显示的内容：预览激活时只展示预览快照（不再出现「实时源文 + 预览译文」混排）。
     public var displayTarget: String {
         previewSample?.target ?? currentTarget
@@ -245,6 +279,131 @@ public final class SubtitleStage: ObservableObject {
     }
 
     // MARK: 浮层快照推送（阶段 2 起浮层只吃快照）
+
+    // 识别事件可能先清旧句、再改身份、再写原译文。只发布本轮操作的完整快照。
+    func beginDisplayUpdate() { updateDepth += 1 }
+    func endDisplayUpdate() {
+        updateDepth -= 1
+        if updateDepth == 0, needsSnapshot { pushOverlayContent() }
+    }
+
+    func beginReplacement(shownFor: Double) {
+        if styleStore.style.transition.mode == .cut {
+            if currentSourceFinal, let key = currentUtteranceKey,
+               visibleSince == nil || liveCaption.utteranceKey != key {
+                bufferedCuts.append(OverlayContent(target: currentTarget, source: currentSource,
+                                                   targetIsProvisional: targetIsProvisional, backlogAlpha: backlogAlpha,
+                                                   origin: currentOrigin, degraded: currentDegraded, utteranceKey: key))
+            }
+            pendingCut = true
+        } else {
+            overlay.beginReplaceBlock(shownFor: shownFor)
+        }
+    }
+
+    private func cancelPendingCut() {
+        cutTask?.cancel()
+        cutTask = nil
+        bufferedCuts.removeAll()
+        pendingCut = false
+    }
+
+    /// 迟到的终稿只补已经通过历史校验且尚在等显示的那一句，已离屏的句子不回放。
+    func completeBufferedCut(_ cue: Cue) {
+        guard pendingCut, let key = cue.utteranceKey,
+              let index = bufferedCuts.firstIndex(where: { $0.utteranceKey == key && $0.source == cue.source }),
+              let target = cue.targetState.displayableText, cue.isFinal else { return }
+        bufferedCuts[index].target = target
+        bufferedCuts[index].targetIsProvisional = false
+        bufferedCuts[index].degraded = cue.degraded
+        pushOverlayContent()
+    }
+
+    /// 切换显示语言/方式时重新投影，旧模式的定时任务不能回写。
+    public func refreshDisplayStyle() {
+        let style = styleStore.style
+        if pendingCut, style.transition.mode == .fade, style.hold.keepPrevious,
+           let visibleSince, !currentSource.isEmpty, liveCaption.utteranceKey != currentUtteranceKey {
+            // 切到上移时，新句可能还在等译文。交接读者眼前的那一块，不能先清空它。
+            let old = liveCaption
+            cancelPendingCut()
+            beginDisplayUpdate()
+            overlay.beginReplaceBlock(shownFor: max(0, clock.now() - visibleSince))
+            setPrevious(source: old.source, target: old.target, origin: old.origin, historyMark: nil,
+                        provisional: old.targetIsProvisional, degraded: old.degraded, utteranceKey: old.utteranceKey)
+            endDisplayUpdate()
+        } else {
+            if style.transition.mode != .cut || (!style.showTarget && !style.showSource) { cancelPendingCut() }
+            pushOverlayContent()
+        }
+        overlay.applyStyle(style)
+    }
+
+    private var remainingCutTime: Double {
+        guard pendingCut, let visibleSince, styleStore.style.transition.mode == .cut else { return 0 }
+        let seconds = styleStore.style.minimumCutSeconds(target: liveCaption.target, source: liveCaption.source)
+        return max(0, seconds - max(0, clock.now() - visibleSince))
+    }
+
+    private var delayUntilCurrent: Double {
+        bufferedCuts.reduce(remainingCutTime) { delay, caption in
+            delay + styleStore.style.minimumCutSeconds(target: caption.target, source: caption.source)
+        }
+    }
+
+    private func scheduleCut(after seconds: Double) {
+        guard cutTask == nil, seconds > 0 else { return }
+        cutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            self.cutTask = nil
+            self.pushOverlayContent()
+            self.rescheduleHoldIfCommitted()
+        }
+    }
+
+    private func present(_ next: OverlayContent) {
+        let style = styleStore.style
+        let now = clock.now()
+        let same = next.utteranceKey != nil && next.utteranceKey == liveCaption.utteranceKey
+        let empty = next.source.isEmpty && next.target.isEmpty
+        let waiting = !next.source.isEmpty && next.target.isEmpty && style.showTarget
+        // 仅译文模式下，换句清槽和等待新译文均不是清屏指令。
+        if pendingCut, style.transition.mode == .cut, !same {
+            let ready = bufferedCuts.firstIndex { !style.lines(target: $0.target, source: $0.source).isEmpty }
+            if ready == nil && (empty || (waiting && !style.showSource)) { return }
+            let remaining = remainingCutTime
+            if remaining > 0 {
+                scheduleCut(after: remaining)
+                return
+            }
+            if let ready {
+                // 后一句已经可读时，前面一直没有可见行的占位不再回放。
+                liveCaption = bufferedCuts[ready]
+                bufferedCuts.removeFirst(ready + 1)
+                visibleSince = now
+                scheduleCut(after: remainingCutTime)
+                return
+            }
+        }
+        let switching = pendingCut
+        cancelPendingCut()
+        var display = next
+        if same, waiting, currentTargetState.isPending, !liveCaption.target.isEmpty {
+            display.source = liveCaption.source
+            display.target = liveCaption.target
+            display.targetIsProvisional = true
+        }
+        let lines = style.lines(target: display.target, source: display.source)
+        if lines.isEmpty {
+            visibleSince = nil
+        } else if switching || visibleSince == nil || liveCaption.utteranceKey != display.utteranceKey
+                    || (style.showTarget && display.target != liveCaption.target && !display.target.isEmpty)
+                    || (lines.target.isEmpty && display.source != liveCaption.source) {
+            visibleSince = now
+        }
+        if liveCaption != display { liveCaption = display }
+    }
 
     /// B-2：纯投影。上一句显示态清空（准入已由 PipelineCoordinator 调用前完成）。
     public func clearPreviousBlock() {
@@ -288,30 +447,22 @@ public final class SubtitleStage: ObservableObject {
     /// 把浮层要显示的内容（文本 / 临时态 / 积压透明度）推给浮层。
     /// B-2：纯投影（准入已在所有入口之前统一完成，不再在显示层做二次历史闸门）。
     public func pushOverlayContent() {
-        let content: OverlayContent
+        needsSnapshot = true
+        guard updateDepth == 0 else { return }
+        needsSnapshot = false
+        present(OverlayContent(target: currentTarget, source: currentSource,
+                               targetIsProvisional: targetIsProvisional, backlogAlpha: backlogAlpha,
+                               previousTarget: previousTarget, previousSource: previousSource,
+                               previousProvisional: previousTargetIsProvisional,
+                               origin: currentOrigin, previousOrigin: previousOrigin,
+                               degraded: currentDegraded, previousDegraded: previousDegraded,
+                               utteranceKey: currentUtteranceKey, previousUtteranceKey: previousUtteranceKey))
         if let p = previewSample {
-            content = OverlayContent(target: p.target, source: p.source,
-                                     targetIsProvisional: false,
-                                     backlogAlpha: 1,
-                                     previousTarget: p.previousTarget,
-                                     previousSource: p.previousSource,
-                                     previousProvisional: false,
-                                     origin: nil, previousOrigin: nil,
-                                     degraded: false, previousDegraded: false)
+            overlay.apply(OverlayContent(target: p.target, source: p.source,
+                                         previousTarget: p.previousTarget, previousSource: p.previousSource))
         } else {
-            content = OverlayContent(target: currentTarget,
-                                     source: currentSource,
-                                     targetIsProvisional: targetIsProvisional,
-                                     backlogAlpha: backlogAlpha,
-                                     previousTarget: previousTarget,
-                                     previousSource: previousSource,
-                                     previousProvisional: previousTargetIsProvisional,
-                                     origin: currentOrigin,
-                                     previousOrigin: previousOrigin,
-                                     degraded: currentDegraded,
-                                     previousDegraded: previousDegraded)
+            overlay.apply(liveCaption)
         }
-        overlay.apply(content)
     }
 
     /// 显示浮层：先把当前内容与样式推齐再显示。
@@ -379,13 +530,18 @@ public final class SubtitleStage: ObservableObject {
         rescheduleHoldIfCommitted()
     }
 
+    func cancelHold() {
+        holdTask?.cancel()
+        holdTask = nil
+        holdGeneration += 1
+    }
+
     /// 定稿后按「字幕停留」的设定把这一句留在屏幕上,到期才清。
     public func scheduleHold() {
-        holdTask?.cancel()
-        holdGeneration += 1
+        cancelHold()
         let gen = holdGeneration
         let style = styleStore.style
-        let secs = style.holdSeconds(target: currentTarget, source: currentSource)
+        let secs = delayUntilCurrent + style.holdSeconds(target: currentTarget, source: currentSource)
         let main = style.showTarget ? currentTarget : currentSource
         RuntimeClock.trace(String(format: "hold: 停留 %.2fs mode=%@ chars=%d",
                      secs, style.hold.mode.rawValue, main.count))
@@ -406,9 +562,25 @@ public final class SubtitleStage: ObservableObject {
                             historyMark: HistoryMark? = nil, utteranceKey: UtteranceKey? = nil,
                             sentenceState: SentenceState? = nil, voicedMs: Int = -1,
                             speechProbability: Double = -1.0) {
+        beginDisplayUpdate()
+        defer { endDisplayUpdate() }
         cancelLaneHold(origin)
         let oldCap = laneCaptions[origin]
         let sameSentence = oldCap?.sentenceID == sentenceID && laneUtteranceKeys[origin] == utteranceKey
+        // 分开识别也使用相同的浮层换块事件。保存切换前活跃的整块，不能从已经换句的车道取。
+        if let active = currentOrigin, !currentSource.isEmpty, active != origin || !sameSentence,
+           !continueOpenPreview(source: source, key: utteranceKey) {
+            let shownFor = fullShownAt > 0 ? max(0, clock.now() - fullShownAt) : 0
+            beginReplacement(shownFor: shownFor)
+            if styleStore.style.hold.keepPrevious {
+                setPrevious(source: currentSource, target: currentTarget, origin: active,
+                            historyMark: currentHistoryMark, provisional: targetIsProvisional,
+                            degraded: currentDegraded, utteranceKey: currentUtteranceKey)
+                previousFullShownAt = fullShownAt
+            } else {
+                clearPreviousBlock()
+            }
+        }
         var cap = LaneCaption(source: source, target: target, provisional: provisional, degraded: degraded,
                               sentenceID: sentenceID, revision: revision,
                               targetLocale: settings.targetLocale)
@@ -480,6 +652,11 @@ public final class SubtitleStage: ObservableObject {
         if let eid = expectedSentenceID, cap.sentenceID != eid { return }
         if let es = expectedSource, cap.source != es { return }
         if revision < cap.revision { return }
+        // 同版本的定稿失败不能抹掉已校验的预览，也不能把它升级为终稿。
+        if revision == cap.revision, cap.targetState.isDisplayable,
+           !TranslationText.isUsableTranslation(source: cap.source, target: target, targetLocale: settings.targetLocale) {
+            return
+        }
         let wasProvisional = cap.provisional
         if let failedReason, target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             cap.target = ""
@@ -506,6 +683,11 @@ public final class SubtitleStage: ObservableObject {
             currentTargetState = cap.targetState
             currentDegraded = degraded
             fullShownAt = cap.provisional ? 0 : cap.fullShownAt
+        } else if cap.provisional, previousTargetIsProvisional, previousOrigin == origin,
+                  let key = laneUtteranceKeys[origin], previousUtteranceKey == key,
+                  previousSource == cap.source, !cap.targetState.text.isEmpty {
+            // 等预览时另一条车道抢先开口。补到已上移的同一句，绝不切回主位置。
+            setPreviousTarget(cap.targetState.text, provisional: true, degraded: degraded)
         }
         if currentOrigin != origin, laneHoldTasks[origin] != nil {
             scheduleLaneHold(origin: origin)
@@ -581,8 +763,6 @@ public final class SubtitleStage: ObservableObject {
 
     /// 停掉停留计时并清空屏幕（含预览、双车道、上一句与队列身份复位）。
     public func clearOnScreen() {
-        holdTask?.cancel(); holdTask = nil
-        holdGeneration += 1
         cancelAllLaneHolds()
         laneHistoryMarks.removeAll()
         laneUtteranceKeys.removeAll()
@@ -631,8 +811,11 @@ public final class SubtitleStage: ObservableObject {
     /// 清掉所有实时屏显字段（不碰 previous / preview / 回调）。先把 currentCommitted 置 false
     /// 再改 currentTarget，防止 didSet 误排新停留计时。
     private func clearLiveDisplay(clearLanesToo: Bool) {
-        holdTask?.cancel(); holdTask = nil
-        holdGeneration += 1
+        cancelPendingCut()
+        visibleSince = nil
+        beginDisplayUpdate()
+        defer { endDisplayUpdate() }
+        cancelHold()
         currentCommitted = false
         currentHistoryMark = nil
         currentUtteranceKey = nil
@@ -655,6 +838,10 @@ public final class SubtitleStage: ObservableObject {
     }
 
     private func clearActiveLaneProjection() {
+        cancelPendingCut()
+        visibleSince = nil
+        beginDisplayUpdate()
+        defer { endDisplayUpdate() }
         currentCommitted = false
         currentHistoryMark = nil
         currentUtteranceKey = nil
@@ -668,12 +855,20 @@ public final class SubtitleStage: ObservableObject {
         currentTargetState = .pending
         targetIsProvisional = false
         currentDegraded = false
+        clearPreviousBlock()
     }
 
     private func applyLaneProjection(origin: CaptureSourceTag) {
+        beginDisplayUpdate()
+        defer { endDisplayUpdate() }
         guard let cap = laneCaptions[origin] else {
             clearActiveLaneProjection()
             return
+        }
+        // 活跃车道到期后，若原先在上方的另一条车道回到主位置，不能再叠放一份。
+        if previousOrigin == origin, previousUtteranceKey == laneUtteranceKeys[origin],
+           currentOrigin != origin {
+            clearPreviousBlock()
         }
         currentOrigin = origin
         currentSource = cap.source
@@ -700,7 +895,8 @@ public final class SubtitleStage: ObservableObject {
         let gen = (laneHoldGenerations[origin] ?? 0) + 1
         laneHoldGenerations[origin] = gen
         let style = styleStore.style
-        let secs = style.holdSeconds(target: cap.target, source: cap.source)
+        let secs = (currentOrigin == origin ? delayUntilCurrent : 0)
+            + style.holdSeconds(target: cap.target, source: cap.source)
         let main = style.showTarget ? cap.target : cap.source
         RuntimeClock.trace(String(format: "hold[%@]: 停留 %.2fs mode=%@ chars=%d",
                                   origin.displayName, secs, style.hold.mode.rawValue, main.count))

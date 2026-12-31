@@ -4,6 +4,29 @@ import RTModel
 import RTASR
 import RTTranslation
 
+/// 档位只决定哪些句子需要复核、最多检查多少句。所有修正共用同一采纳校验。
+public enum ProcessReviewLevel: String, CaseIterable, Sendable {
+    case high, medium, low
+
+    public var label: String {
+        switch self {
+        case .high: return "高"
+        case .medium: return "中"
+        case .low: return "低"
+        }
+    }
+
+    public var help: String {
+        switch self {
+        case .high: return "加查长句和专名，每 4 句最多复核 2 句"
+        case .medium: return "检查疑点句和短句，每 4 句最多复核 1 句"
+        case .low: return "只检查明确异常，每 4 句最多复核 1 句"
+        }
+    }
+
+    public var budgetRatio: Double { self == .high ? 0.5 : 0.25 }
+}
+
 // 过程验证第二层：Transformer 复核（2026-12-28；方案《过程验证-Transformer复核方案.md》§11–§15，v2 已确认口径）
 //
 // 定位：第一层规则（ProcessVerifier.swift）定稿后「有疑点」的译文，异步交给 LocalLLMTranslator.review：
@@ -20,9 +43,8 @@ import RTTranslation
 //   · 只写当前句 / 上一句 / 双车道字幕 / cues / SubtitleLog，不碰识别、翻译、切句、hold 计时。
 //
 // 数值口径（方案 §14 默认值；要调整只改这里的 static let，并同步方案文档）：
-//   · 疑点句触发规则（P1-2 风险触发，2026-12-29）：语言不对、数字/时间缺失、长度异常、
-//     重复/异常句式、低置信/规则 flagged；普通清晰短句（即使含专名或较长）不无条件送复核。
-//   · 预算：默认每 4 句最多 1 条（≤25%，高精度模式可提高）；请求带 TTL，句子离开屏幕/历史或过期后不再发送/采纳。
+//   · 低档检查明确异常；中档加查低置信和短句；高档再加长句和专名。
+//   · 滑动窗口每 4 句中、低档最多 1 条，高档最多 2 条；请求过期后不再发送/采纳。
 //   · 空档等待 ≤0.5s（50ms 轮询）；复核超时：0.8B 1.5s / 4B 25s（首次拉起服务端 35s）；同时在途 ≤1 + 最多 1 条待复核排队。
 //   · 修正采纳校验：非空、≠原译文、非解释、长度比 0.5–2.0、ProcessVerifier.verifyFinalTranslation == .ok。
 
@@ -61,6 +83,7 @@ public final class ProcessReviewer {
         public let index: Int
         public let targetLocale: String
         public let lowConfidence: Bool
+        public let level: ProcessReviewLevel
         public let createdAt: Double
         public let deadline: Double?
         /// 翻译时的最近对话上下文（仅参考，用于消解代词/专名；不得出现在输出中）。
@@ -73,10 +96,11 @@ public final class ProcessReviewer {
         public init(source: String, translation: String, sentenceID: Int?, revision: Int?, ruleFlagged: Bool, index: Int,
                     targetLocale: String = "zh-Hans", lowConfidence: Bool = false,
                     createdAt: Double = 0, deadline: Double? = nil, context: String = "",
-                    alternate: String? = nil, alternateConflict: Bool = false) {
+                    alternate: String? = nil, alternateConflict: Bool = false, level: ProcessReviewLevel = .medium) {
             self.source = source; self.translation = translation; self.sentenceID = sentenceID
             self.revision = revision; self.ruleFlagged = ruleFlagged; self.index = index
             self.targetLocale = targetLocale; self.lowConfidence = lowConfidence
+            self.level = level
             self.createdAt = createdAt; self.deadline = deadline; self.context = context
             self.alternate = alternate; self.alternateConflict = alternateConflict
         }
@@ -86,7 +110,7 @@ public final class ProcessReviewer {
             Request(source: source, translation: translation, sentenceID: sentenceID, revision: revision,
                     ruleFlagged: ruleFlagged, index: index, targetLocale: targetLocale,
                     lowConfidence: lowConfidence, createdAt: now, deadline: deadline ?? (now + ttl),
-                    context: context, alternate: alternate, alternateConflict: alternateConflict)
+                    context: context, alternate: alternate, alternateConflict: alternateConflict, level: level)
         }
 
         /// 复核真正开始执行后的有效截止时间（4B 冷启动/排队不能用 TTL 把执行本身掐断）。
@@ -94,7 +118,7 @@ public final class ProcessReviewer {
             Request(source: source, translation: translation, sentenceID: sentenceID, revision: revision,
                     ruleFlagged: ruleFlagged, index: index, targetLocale: targetLocale,
                     lowConfidence: lowConfidence, createdAt: createdAt, deadline: newDeadline,
-                    context: context, alternate: alternate, alternateConflict: alternateConflict)
+                    context: context, alternate: alternate, alternateConflict: alternateConflict, level: level)
         }
     }
 
@@ -110,6 +134,8 @@ public final class ProcessReviewer {
         case dialogueMismatch = "dialogue-mismatch"
         /// 短句/口语短句：模型最容易在习语、否定、反问上出错（如 "No way." → "这真是一句。"）。
         case shortUtterance = "short-utterance"
+        case longSentence = "long-sentence"
+        case properNoun = "proper-noun"
         /// 极短句双译（口语意译 vs 忠实直译）差异超阈值或第二译文语言合同失败。
         case doubleTranslationMismatch = "double-translation-mismatch"
     }
@@ -117,7 +143,7 @@ public final class ProcessReviewer {
     /// 固定窗口复核预算：每 windowSize 句最多 floor(windowSize * maxRatio) 条；
     /// 默认 0.25 → 每 4 句最多 1 条（≤25%），高精度模式可传 0.5/1.0。
     public struct ReviewBudget: Equatable, Sendable {
-        public let maxRatio: Double
+        public private(set) var maxRatio: Double
         public let windowSize: Int
         private var decisions: [Bool] = []
 
@@ -140,6 +166,9 @@ public final class ProcessReviewer {
         }
 
         public mutating func reset() { decisions.removeAll() }
+
+        /// 换档保留最近几句的使用记录，避免反复切换绕过滑动窗口。
+        public mutating func apply(_ level: ProcessReviewLevel) { maxRatio = level.budgetRatio }
     }
 
     /// 模型回复的解析结果。
@@ -327,7 +356,7 @@ public final class ProcessReviewer {
         return false
     }
 
-    /// 短句/口语短句（≤6 词或 ≤24 字符）：必须送独立复核，不能用比例预算跳过。
+    /// 短句/口语短句（≤6 词或 ≤24 字符）在中、高档进入候选。
     public static func isShortUtterance(_ source: String) -> Bool {
         let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return false }
@@ -338,14 +367,14 @@ public final class ProcessReviewer {
     /// 确定性风险列表：空或与原文相同由上游拦截；短句/口语短句也会命中 shortUtterance。
     public static func riskReasons(source: String, translation: String, ruleFlagged: Bool,
                                    index: Int = 0, targetLocale: String = "zh-Hans",
-                                   lowConfidence: Bool = false) -> [RiskKind] {
+                                   lowConfidence: Bool = false, level: ProcessReviewLevel = .medium) -> [RiskKind] {
         let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let t = translation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty, !t.isEmpty else { return [] }
         if ProcessVerifier.normalized(t) == ProcessVerifier.normalized(s) { return [] }
         var reasons: [RiskKind] = []
         if ruleFlagged { reasons.append(.ruleFlagged) }
-        if lowConfidence { reasons.append(.lowConfidence) }
+        if level != .low && lowConfidence { reasons.append(.lowConfidence) }
         if isNumberOrTimeMissing(source: s, translation: t, targetLocale: targetLocale) {
             reasons.append(.numberMissing)
         }
@@ -359,17 +388,22 @@ public final class ProcessReviewer {
         if hasShortQuestionMismatch(source: s, translation: t, targetLocale: targetLocale) {
             reasons.append(.dialogueMismatch)
         }
-        if isShortUtterance(s) {
+        if level != .low && isShortUtterance(s) {
             reasons.append(.shortUtterance)
+        }
+        if level == .high {
+            if isLongSentence(s) { reasons.append(.longSentence) }
+            if hasProperNoun(s) { reasons.append(.properNoun) }
         }
         return reasons
     }
 
-    /// 这一句要不要送复核（任一风险命中才送；普通清晰短句、空 / 原文占位不送）。
+    /// 按本句提交时的档位检查。排队期间切换档位不改变已提交的请求。
     public static func shouldReview(source: String, translation: String, ruleFlagged: Bool, index: Int,
-                                    targetLocale: String = "zh-Hans", lowConfidence: Bool = false) -> Bool {
+                                    targetLocale: String = "zh-Hans", lowConfidence: Bool = false,
+                                    level: ProcessReviewLevel = .medium) -> Bool {
         !riskReasons(source: source, translation: translation, ruleFlagged: ruleFlagged, index: index,
-                     targetLocale: targetLocale, lowConfidence: lowConfidence).isEmpty
+                     targetLocale: targetLocale, lowConfidence: lowConfidence, level: level).isEmpty
     }
 
     // MARK: 回复解析与二次校验（纯静态，方案 §11.3 / §11.4）
@@ -523,7 +557,7 @@ public final class ProcessReviewer {
         guard canRun() else { return }
         guard req.alternateConflict || Self.shouldReview(source: req.source, translation: req.translation,
                                 ruleFlagged: req.ruleFlagged, index: req.index,
-                                targetLocale: req.targetLocale, lowConfidence: req.lowConfidence) else { return }
+                                targetLocale: req.targetLocale, lowConfidence: req.lowConfidence, level: req.level) else { return }
         let stamped = req.createdAt > 0 ? req : req.stamped(now: now(), ttl: Self.requestTTL)
         guard requestIsCurrent(stamped) else {
             staleDroppedCount += 1
@@ -540,9 +574,8 @@ public final class ProcessReviewer {
     private func startPendingIfAny() {
         guard activeTask == nil, let next = pendingRequest else { return }
         pendingRequest = nil
-        guard canRun(), (next.alternateConflict || Self.shouldReview(source: next.source, translation: next.translation,
-                                          ruleFlagged: next.ruleFlagged, index: next.index,
-                                          targetLocale: next.targetLocale, lowConfidence: next.lowConfidence)) else { return }
+        // 排队的请求在 consider 时已按当时的档位检查过，内容不可变。
+        guard canRun() else { return }
         guard requestIsCurrent(next) else {
             staleDroppedCount += 1
             onGiveUp(next, "排队复核已过期/句子已翻页 → 丢弃")

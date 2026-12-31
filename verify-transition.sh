@@ -19,7 +19,7 @@
 #
 # 探针阶段（runAnimProbe 正式路径驱动）：
 #   firstShow / sameGrow / sameProvisional / nextSentence / sameGrowOld / oldUpdate / nextRead /
-#   rapid / clear / cut / restore / keepPrevOff / topNoSpace / preview / done
+#   rapid / clear / cut / restore / keepPrevOff / topNoSpace / targetOnly / visibility / preview / done
 #
 # 隔离约定（不打扰用户正在用的 /Applications/实时翻译.app 与其配置）：
 #   - 用 ./build/RealtimeCap.app 拷出来的独立副本（bundle id com.realtimecap.desktop.animtest）；
@@ -212,7 +212,9 @@ fi
 rm -f "$STYLE"
 mkdir -p "$TMP/frames"
 say "== 启动独立副本 ${DOMAIN}（后台、独立配置） =="
-open -g -n --env RTCAP_STYLE_PATH="$STYLE" --env RTCAP_LOG_PATH="$LOG" "$AT" --args -RTCAP_ANIMPROBE YES
+open -g -n --env RTCAP_STYLE_PATH="$STYLE" --env RTCAP_LOG_PATH="$LOG" \
+  --env RTCAP_HISTORY_PATH="$TMP/history.txt" --env RTCAP_LLAMA_LOG_DIR="$TMP/llm" \
+  --env RTCAP_LLAMA_LEDGER_PATH="$TMP/ledger.json" "$AT" --args -RTCAP_ANIMPROBE YES -translationMode local
 
 for _ in $(seq 1 400); do
   grep -q 'animprobe: canvas' "$LOG" 2>/dev/null && break
@@ -345,11 +347,11 @@ def fmt_rect(r):
 
 REQ_PHASES = ('firstShow', 'sameGrow', 'sameProvisional', 'nextSentence', 'sameGrowOld',
               'oldUpdate', 'nextRead', 'rapid', 'clear', 'cut', 'restore', 'keepPrevOff',
-              'topNoSpace', 'preview', 'done')
+              'topNoSpace', 'targetOnly', 'visibility', 'preview', 'done')
 print('== 探针阶段 ==')
 info(' · '.join('%s(+%.1fs)' % (n, (t - phases[0][1]) / 1000.0) for n, t in phases) if phases else '无')
 info('canvas=%s 逐帧日志 %d 条 事件 %d 条' % (canvas, len(entries), len(events)))
-chk('探针 15 个阶段全部出现且顺序正确',
+chk('探针 %d 个阶段全部出现且顺序正确' % len(REQ_PHASES),
     all(p in name2t for p in REQ_PHASES) and [p for p, _ in phases] == list(REQ_PHASES),
     str([p for p, _ in phases]))
 if canvas is None:
@@ -618,6 +620,10 @@ chk('cut 全程单块、alpha 只有 1、无淡入淡出、无老块',
     len(es) >= 2 and all(e['kind'] == 'cut' and e['blocks'] == 1 and e['old']['r'] is None and
                           e['cur']['a'] >= 0.999 for e in es),
     str([(e['kind'], e['blocks'], e['cur']['a']) for e in es]))
+cut_intervals = [b['t'] - a['t'] for a, b in zip(es, es[1:])]
+chk('cut 短句约 0.8s、长句约 1.7s，读完后各换一次',
+    len(cut_intervals) == 2 and 750 <= cut_intervals[0] <= 1050 and 1650 <= cut_intervals[1] <= 1950,
+    'intervals=%s ms' % cut_intervals)
 
 # ---------------------------------------------------------------- restore
 print('\n== restore（切回 fade 后清屏：单块 0.30s 淡出） ==')
@@ -658,6 +664,23 @@ chk('topNoSpace：换句仅当前一块、无老块，old-remove reason=nofit，
     all(e['blocks'] <= 1 for e in es) and len(rm_ev) == 1 and 'reason=nofit' in rm_ev[0] and
     not ev_match('topNoSpace', 'old-shift'),
     str(rm_ev))
+
+# ---------------------------------------------------------------- targetOnly
+print('\n== targetOnly（等待译文期间老块可见，预览到达后迅速淡入） ==')
+es = by['targetOnly']
+sws = [e for e in es if e['kind'] == 'switch']
+upd = next((e for e in es if e['kind'] == 'update' and e['blocks'] == 2), None)
+waiting = [e for e in es if sws and upd and sws[0]['t'] <= e['t'] < upd['t']]
+chk('仅译文：等待时上方整块保持清晰，下方没有空白背景',
+    len(sws) == 1 and len(waiting) >= 2 and
+    all(e['cur']['r'] is None and e['old']['a'] >= 0.99 for e in waiting))
+chk('仅译文：1 秒过渡下，首稿到达后 250ms 内两块都清晰可见',
+    upd is not None and any(0 <= e['t'] - upd['t'] <= 250 and e['cur']['a'] >= 0.99
+                            and e['old']['a'] >= 0.99 for e in es))
+
+visibility = ev_match('visibility', 'visibility ')
+chk('切换仅译文、仅原文和双语后，新老两块都只显示所选行',
+    len(visibility) == 3 and all(e.endswith('matches=true') for e in visibility), str(visibility))
 
 # ---------------------------------------------------------------- preview
 print('\n== preview（预览浮层：空屏只淡入；结束只淡出） ==')

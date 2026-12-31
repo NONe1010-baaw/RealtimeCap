@@ -19,6 +19,27 @@ final class LiquidGlassStyleTests: XCTestCase {
         XCTAssertEqual(s.background.kind, .liquidGlass)
     }
 
+    func testTransitionChoiceOverridesHiddenLegacyFlagInStyleAndPreset() throws {
+        let old = #"{"hold":{"mode":"fixed","seconds":5,"keepPrevious":false},"transition":{"mode":"fade","duration":1}}"#
+        let preset = #"{"id":"A177BC01-89A4-4499-BC7F-E7D9E4A3AE14","name":"旧预设","style":\#(old)}"#
+        let decoder = JSONDecoder()
+        var style = try decoder.decode(SubtitleStyle.self, from: Data(old.utf8))
+        XCTAssertTrue(style.hold.keepPrevious)
+        XCTAssertEqual(style.hold.mode, .fixed)
+        XCTAssertEqual(style.hold.seconds, 5)
+        XCTAssertEqual(style.transition.duration, 1)
+        XCTAssertEqual(try decoder.decode(StylePreset.self, from: Data(preset.utf8)).style, style)
+        style.transition.mode = .cut
+        XCTAssertFalse(style.hold.keepPrevious)
+        style.transition.mode = .fade
+        XCTAssertTrue(style.hold.keepPrevious)
+
+        let direct = #"{"hold":{"mode":"fixed","seconds":6},"transition":{"mode":"cut"}}"#
+        let cut = try decoder.decode(SubtitleStyle.self, from: Data(direct.utf8))
+        XCTAssertFalse(cut.hold.keepPrevious)
+        XCTAssertEqual(cut.hold.seconds, 6)
+    }
+
     func testLiquidGlassOpacityMapsToTintConcentration() {
         XCTAssertEqual(LiquidGlassMetrics.tintAlpha(forOpacity: 0.2), 0.0, accuracy: 1e-9)
         XCTAssertEqual(LiquidGlassMetrics.tintAlpha(forOpacity: 0.5), 0.045, accuracy: 1e-9)

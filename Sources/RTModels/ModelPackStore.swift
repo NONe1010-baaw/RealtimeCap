@@ -621,18 +621,19 @@ public final class ModelPackStore: ObservableObject {
             fail("「\(row.name)」尚未安装，请先安装模型包"); return false
         }
         guard !isRunning else {
-            fail(ModelPackError.runningBusy("切换默认模型").localizedDescription); return false
+            fail(ModelPackError.runningBusy(row.role == .review ? "切换复核模型" : "切换默认模型").localizedDescription); return false
         }
         if let pid = row.packID, let ver = row.version, meta.activeVersions[pid] != ver {
             if let old = meta.activeVersions[pid] { meta.previousVersions[pid] = old }
             meta.activeVersions[pid] = ver
         }
         applyDefaultHandler?(row)
-        recordHistory(action: "设为默认", packID: row.packID ?? "local-models", version: row.version ?? "legacy",
+        recordHistory(action: row.selectionActionLabel, packID: row.packID ?? "local-models", version: row.version ?? "legacy",
                       detail: "\(row.role.label)：\(row.name)")
         saveMeta()
         refresh()
-        phase = .succeeded("已将 \(row.name) 设为\(row.role.label)默认")
+        let label = row.role == .review ? "复核模型" : "\(row.role.label)默认"
+        phase = .succeeded("已将 \(row.name) 设为\(label)")
         return true
     }
 

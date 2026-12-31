@@ -5,7 +5,8 @@ import RTPipeline
 
 @MainActor
 final class ModelRecommendationTests: XCTestCase {
-    private func hw(memory: Int = 16, app: String = "0.2.16", rule: Int = 1) -> HardwareProfile {
+    private func hw(memory: Int = 16, app: String = "0.2.16",
+                    rule: Int = ModelRecommendationRules.ruleVersion) -> HardwareProfile {
         HardwareProfile(machineModel: "Mac14,2", chip: "Apple M2", memoryGB: memory,
                         macOSVersion: "27.0", appVersion: app, ruleVersion: rule)
     }
@@ -135,6 +136,19 @@ final class ModelRecommendationTests: XCTestCase {
         XCTAssertFalse(built.contains { $0.modelID == "same-as-translation" })
     }
 
+    // 6b. 复核测速格式门禁：只接受运行时输出契约 OK / FIX: ... / UNSURE，拒绝解释或空回复
+    func testReviewReplyFormatValidation() {
+        XCTAssertTrue(RealModelBenchmarker.isLegalReviewReply("OK"))
+        XCTAssertTrue(RealModelBenchmarker.isLegalReviewReply("OK\n"))
+        XCTAssertTrue(RealModelBenchmarker.isLegalReviewReply("unsure"))
+        XCTAssertTrue(RealModelBenchmarker.isLegalReviewReply("不确定"))
+        XCTAssertTrue(RealModelBenchmarker.isLegalReviewReply("FIX: 会议 3:30 开始。"))
+        XCTAssertFalse(RealModelBenchmarker.isLegalReviewReply(""))
+        XCTAssertFalse(RealModelBenchmarker.isLegalReviewReply("翻译正确，无需修改"))
+        XCTAssertFalse(RealModelBenchmarker.isLegalReviewReply("OK 这句话翻译得不错，不需要改"))
+        XCTAssertFalse(RealModelBenchmarker.isLegalReviewReply("FIX: 甲\nFIX: 乙"))
+    }
+
     // 7. 缓存失效：换机/内存/App 版本/规则版本/模型文件变化，以及 JSON 损坏回退未测速
     func testCacheInvalidationAndCorruptFallback() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rtcap-rec-tests-\(UUID().uuidString)")
@@ -148,7 +162,7 @@ final class ModelRecommendationTests: XCTestCase {
             stage: .translation, modelID: modelID, modelFileFingerprint: fp,
             result: bench(.translation, modelID, 200, hardware: baseHW))
         XCTAssertTrue(store.save(ModelRecommendationCacheFile(
-            hardwareFingerprint: baseHW.fingerprint, ruleVersion: 1,
+            hardwareFingerprint: baseHW.fingerprint, ruleVersion: ModelRecommendationRules.ruleVersion,
             entries: [bkey(.translation, modelID): entry])))
 
         let fake = FakeBenchmarker()
@@ -175,7 +189,7 @@ final class ModelRecommendationTests: XCTestCase {
         XCTAssertNil(center3.recommendation(for: .translation).recommendedModelID)
 
         // 规则版本变化 → 缓存失效
-        let newRule = hw(rule: 2)
+        let newRule = hw(rule: ModelRecommendationRules.ruleVersion + 1)
         let center4 = ModelRecommendationCenter(settings: settings, store: store, benchmarker: fake,
                                                 hardwareProvider: { newRule }, candidateProvider: candidate)
         XCTAssertNil(center4.recommendation(for: .translation).recommendedModelID)
@@ -316,14 +330,24 @@ final class ModelRecommendationTests: XCTestCase {
         let benchmarker = RealModelBenchmarker()
         let asrID = ProcessInfo.processInfo.environment["RTCAP_BENCH_ASR"] ?? "qwen3-asr-0.6b"
         let mtID = ProcessInfo.processInfo.environment["RTCAP_BENCH_MT"] ?? "qwen3.5-0.8b"
-        let asr = try await benchmarker.benchmark(stage: .recognition, modelID: asrID, hardware: h)
-        print("REAL-BENCH-ASR", asr.isValid, asr.p50Ms, asr.p90Ms, asr.sampleCount, asr.failureReason ?? "-")
-        XCTAssertTrue(asr.isValid, "ASR 真机测速无效：\(asr.failureReason ?? "unknown")")
-        XCTAssertEqual(asr.sampleCount, ModelRecommendationRules.measuredSampleCount)
-        let mt = try await benchmarker.benchmark(stage: .translation, modelID: mtID, hardware: h)
-        print("REAL-BENCH-MT", mt.isValid, mt.p50Ms, mt.p90Ms, mt.sampleCount, mt.failureReason ?? "-")
-        XCTAssertTrue(mt.isValid, "翻译真机测速无效：\(mt.failureReason ?? "unknown")")
-        XCTAssertEqual(mt.sampleCount, ModelRecommendationRules.measuredSampleCount)
+        if ProcessInfo.processInfo.environment["RTCAP_BENCH_REVIEW_ONLY"] != "1" {
+            let asr = try await benchmarker.benchmark(stage: .recognition, modelID: asrID, hardware: h)
+            print("REAL-BENCH-ASR", asr.isValid, asr.p50Ms, asr.p90Ms, asr.sampleCount, asr.failureReason ?? "-")
+            XCTAssertTrue(asr.isValid, "ASR 真机测速无效：\(asr.failureReason ?? "unknown")")
+            XCTAssertEqual(asr.sampleCount, ModelRecommendationRules.measuredSampleCount)
+            let mt = try await benchmarker.benchmark(stage: .translation, modelID: mtID, hardware: h)
+            print("REAL-BENCH-MT", mt.isValid, mt.p50Ms, mt.p90Ms, mt.sampleCount, mt.failureReason ?? "-")
+            XCTAssertTrue(mt.isValid, "翻译真机测速无效：\(mt.failureReason ?? "unknown")")
+            XCTAssertEqual(mt.sampleCount, ModelRecommendationRules.measuredSampleCount)
+        }
+        if let rvList = ProcessInfo.processInfo.environment["RTCAP_BENCH_REVIEW"], !rvList.isEmpty {
+            for rvID in rvList.split(separator: ",").map(String.init) {
+                let rv = try await benchmarker.benchmark(stage: .review, modelID: rvID, hardware: h)
+                print("REAL-BENCH-REVIEW", rvID, rv.isValid, rv.p50Ms, rv.p90Ms, rv.sampleCount, rv.failureReason ?? "-")
+                XCTAssertTrue(rv.isValid, "复核真机测速无效：\(rv.failureReason ?? "unknown")")
+                XCTAssertEqual(rv.sampleCount, ModelRecommendationRules.measuredSampleCount)
+            }
+        }
     }
 
     // MARK: - Helpers

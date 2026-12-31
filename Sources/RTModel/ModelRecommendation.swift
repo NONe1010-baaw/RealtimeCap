@@ -22,7 +22,11 @@ public enum ModelStage: String, Codable, CaseIterable, Sendable {
 
 public enum ModelRecommendationRules {
     /// 测速规则版本：规则/口径变化时递增，旧缓存自动失效。
-    public static let ruleVersion = 1
+    /// 2：复核测速改为「真实参数格式校验 + 固定输出 token 数」口径（2026-12-31）。
+    public static let ruleVersion = 2
+    /// 复核测速固定输出 token 数：统一各模型解码工作量，避免 OK（2 token）与 FIX（多 token）
+    /// 的回复长度差异被误算成模型速度差异。
+    public static let reviewBenchmarkOutputTokens = 16
     /// 稳定延迟合格线（P90）。
     public static let maxQualifiedP90Ms = 300.0
     /// 固定测试集有效样本下限（8–10 次；实现取 10 次）。

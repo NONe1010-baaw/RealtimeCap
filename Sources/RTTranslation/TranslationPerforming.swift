@@ -6,6 +6,8 @@ import RTModel
 public protocol TranslationPerforming: AnyObject {
     func translate(_ text: String) async throws -> (String, Double)
     func translateOffline(_ text: String) async throws -> (String, Double)
+    /// 可选的端侧低延迟草稿，不能复用为模型终稿。语言包未就绪时立即返回 nil。
+    func quickLocalPreview(_ text: String) async -> RawTranslation?
     func noteBackend(_ s: String)
     /// 当前翻译路由身份（运行模式/翻译模型/目标语言）；用于作业与缓存失效隔离。
     var translationIdentity: String { get }
@@ -20,6 +22,7 @@ public protocol TranslationPerforming: AnyObject {
 
 public extension TranslationPerforming {
     var translationIdentity: String { "" }
+    func quickLocalPreview(_ text: String) async -> RawTranslation? { nil }
     func translate(_ request: TranslationRequest) async throws -> (String, Double) {
         try await translate(request.text)
     }

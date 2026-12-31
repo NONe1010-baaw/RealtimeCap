@@ -341,18 +341,11 @@ extension PipelineCoordinator {
                           sentenceState: metaState, voicedMs: voicedMs,
                           speechProbability: speechProb)
 
-        let grew = text.count - laneNow.lastTranslated.count >= 4
-        let waited = now - laneNow.lastFire >= 0.55
-        let isShort = text.count <= 24
-        if settings.progressiveTranslationOn && !laneNow.busy && text != laneNow.lastTranslated && (grew || waited || isShort) {
-            laneNow.busy = true
-            laneNow.lastTranslated = text
-            laneNow.lastFire = now
-            requestLaneTranslation(origin: origin, text: text, revision: laneNow.sourceRevision)
-        }
         // 桥端 stable_final：双车道由句子事件定稿入史（不再等 App 墙钟端点）。
         if isFinalEvent {
             commitLane(origin, final: true, keepDisplay: true)
+        } else {
+            requestLanePreview(laneNow)
         }
     }
 
@@ -376,70 +369,46 @@ extension PipelineCoordinator {
 
     // MARK: 渐进翻译
 
-    private func requestLaneTranslation(origin: CaptureSourceTag, text: String, revision: Int) {
-        guard let lane = lanes[origin] else { return }
-        // B-2：带标旧句不请求翻译
-        if admission.blockIfHistory(text, gate: "RecognitionLane.requestLaneTranslation") {
-            lane.busy = false
-            return
-        }
-        // 根因修复：异步请求返回时必须同时核对句号+话语实例+源文版本；只比 source/revision
-        // 会把同文新句（新句号、revision 同为 1）误判为旧请求命中。
-        let requestSentenceID = lane.sentenceID
-        let requestKey = lane.currentUtteranceKey
-        let requestRevision = revision
-        let requestText = text
-        let eng = engine
+    /// 每条车道只运行一份预览。在途期间识别前进时，完成后直接检查车道上的最新稿。
+    private func requestLanePreview(_ lane: RecognitionLane) {
+        let origin = lane.origin
+        let id = lane.sentenceID
+        let key = lane.currentUtteranceKey
+        let revision = lane.sourceRevision
+        let text = lane.currentSource
+        let now = RuntimeClock.now()
+        guard settings.progressiveTranslationOn, !lane.busy,
+              dispatcher.progressiveUpdateCount(sentenceID: id) < TranslationDispatcher.maxProgressivePreviewUpdates,
+              Self.shouldRequestPartialPreview(text: text, lastTranslated: lane.lastTranslated,
+                                               waited: now - lane.lastFire, isFirstPreview: lane.lastTranslated.isEmpty),
+              !admission.blockIfHistory(text, gate: "RecognitionLane.requestLanePreview") else { return }
+        lane.busy = true
+        lane.lastTranslated = text
+        lane.lastFire = now
         Task { @MainActor [weak self, weak lane] in
             guard let self, let lane else { return }
-            var translated: String?
-            do {
-                let (raw, _) = try await eng.translate(text)
-                var out = TranslationText.subtitleContent(raw)
-                // 过程验证（递进翻译）：不合格草稿压回、等定稿
-                if !out.isEmpty, let _ = gate.processProgressiveGate(source: text, draft: out,
-                                                                      sentenceID: requestSentenceID) {
-                    out = ""
-                }
-                if !out.isEmpty,
-                   TranslationText.isUsableTranslation(source: text, target: out, targetLocale: self.settings.targetLocale) {
-                    translated = out
-                }
-            } catch {
-                RuntimeClock.trace("\(origin.displayName)lane: 翻译失败 \(error)")
-            }
-            if lane.sentenceID == requestSentenceID, lane.sourceRevision == requestRevision,
-               lane.lastTranslated == requestText {
-                lane.busy = false
-            }
-            if let out = translated {
-                if lane.currentSource == requestText, lane.sourceRevision == requestRevision,
-                   lane.sentenceID == requestSentenceID, lane.currentUtteranceKey == requestKey,
-                   self.lanes[origin] === lane {
-                    lane.currentTarget = out
-                    lane.targetIsProvisional = false
-                    self.stage.updateLaneCaption(origin: origin, target: out, provisional: false,
-                                                 degraded: lane.degraded, revision: requestRevision,
-                                                 expectedSentenceID: requestSentenceID,
-                                                 expectedSource: requestText)
-                } else if lane.lastCommittedSource == requestText, let row = lane.lastCommittedRow,
-                          let idx = self.recorder.cues.lastIndex(where: { $0.logRow == row && $0.origin == origin }) {
-                    if !self.recorder.cues[idx].targetState.isDisplayable
-                        || self.recorder.cues[idx].target.isEmpty {
-                        self.recorder.updateCueTarget(idx, out)
-                        RuntimeClock.trace("\(origin.displayName)lane: 补翻回填 [\(String(out.prefix(20)))]")
+            guard self.lanes[origin] === lane, lane.sentenceID == id else { return }
+            defer {
+                // 只按句子身份释放。按旧 revision 释放会在识别追加文字后永久卡在 busy。
+                if self.lanes[origin] === lane, lane.sentenceID == id {
+                    lane.busy = false
+                    if lane.currentUtteranceKey == key, lane.sourceRevision > revision {
+                        self.requestLanePreview(lane)
                     }
                 }
-            } else if lane.currentSource == requestText, lane.sourceRevision == requestRevision,
-                      lane.sentenceID == requestSentenceID, lane.currentUtteranceKey == requestKey,
-                      lane.targetIsProvisional, self.lanes[origin] === lane {
-                lane.targetIsProvisional = false
-                self.stage.updateLaneCaption(origin: origin, target: lane.currentTarget,
-                                             provisional: false, degraded: lane.degraded,
-                                             revision: requestRevision,
-                                             expectedSentenceID: requestSentenceID,
-                                             expectedSource: requestText)
             }
+            guard self.settings.progressiveTranslationOn, lane.currentUtteranceKey == key else { return }
+            let result = await self.dispatcher.translatePreview(source: text, sentenceID: id, revision: revision)
+            guard result.isDisplayable, self.settings.progressiveTranslationOn,
+                  self.lanes[origin] === lane, lane.sentenceID == id, lane.currentUtteranceKey == key,
+                  CueText.canExtendPreview(from: text, to: lane.currentSource),
+                  self.dispatcher.noteProgressiveUpdate(sentenceID: id, from: lane.currentTarget, to: result.text)
+            else { return }
+            lane.currentTarget = result.text
+            lane.targetIsProvisional = true
+            self.stage.updateLaneCaption(origin: origin, target: result.text, provisional: true,
+                                         degraded: lane.degraded, revision: lane.sourceRevision,
+                                         expectedSentenceID: id, expectedSource: lane.currentSource)
         }
     }
 

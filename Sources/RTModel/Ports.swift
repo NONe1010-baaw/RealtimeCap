@@ -8,13 +8,17 @@ public struct OverlayContent: Equatable {
     public init(target: String = "", source: String = "", targetIsProvisional: Bool = false, backlogAlpha: Double = 1,
                 previousTarget: String = "", previousSource: String = "", previousProvisional: Bool = false,
                 origin: CaptureSourceTag? = nil, previousOrigin: CaptureSourceTag? = nil,
-                degraded: Bool = false, previousDegraded: Bool = false) {
+                degraded: Bool = false, previousDegraded: Bool = false,
+                utteranceKey: UtteranceKey? = nil, previousUtteranceKey: UtteranceKey? = nil) {
         self.target = target; self.source = source; self.targetIsProvisional = targetIsProvisional; self.backlogAlpha = backlogAlpha
         self.previousTarget = previousTarget; self.previousSource = previousSource
         self.previousProvisional = previousProvisional
         self.origin = origin; self.previousOrigin = previousOrigin
         self.degraded = degraded; self.previousDegraded = previousDegraded
+        self.utteranceKey = utteranceKey; self.previousUtteranceKey = previousUtteranceKey
     }
+    public var utteranceKey: UtteranceKey?
+    public var previousUtteranceKey: UtteranceKey?
     public var target: String = ""
     public var source: String = ""
     public var targetIsProvisional: Bool = false

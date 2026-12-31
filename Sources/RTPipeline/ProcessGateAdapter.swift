@@ -98,6 +98,10 @@ public final class ProcessGateAdapter {
 
     public init(engine: TranslationEngine) {
         self.engine = engine
+        reviewBudget.apply(processVerification.reviewLevel)
+        processVerification.onReviewLevelChange = { [weak self] level in
+            self?.reviewBudget.apply(level)
+        }
     }
 
     // MARK: - 旧模糊历史回放规则已删除（B-2）：历史禁回只由 SubtitleAdmissionService 的显式 mark/指纹负责。
@@ -176,18 +180,20 @@ public final class ProcessGateAdapter {
                                allowProvisional: Bool = false) -> ProcSegGate {
         // B-2/HV-32：断句闸门先过统一准入层（即使过程验证总开关关着也生效）：
         // 只有回放候选/显式带标旧对象 → .drop；同文新实例正常放行。
-        let adm = effectiveAdmission
-        switch adm.admit(text: text, gate: "ProcessGateAdapter.processSegGate",
-                         utteranceKey: utteranceKey, isReplayCandidate: isReplayCandidate) {
-        case .reject:
-            return .drop
-        case .split(let kept, let rejected):
-            RuntimeClock.trace("admission: 断句 · 保留 \(kept.count) 句新句 / 拒绝 \(rejected.count) 句旧句")
-            if kept.isEmpty { return .drop }
-            if kept.count == 1 { return .replace(kept[0]) }
-            return .split(kept)
-        case .accept:
-            break
+        // 当前行的修订已在主入口准入，再用历史标记拦一次会丢掉修订。仍执行下方全部质量校验。
+        if isReplayCandidate || stage?.revisesActiveMark(source: text, key: utteranceKey) != true {
+            switch effectiveAdmission.admit(text: text, gate: "ProcessGateAdapter.processSegGate",
+                                           utteranceKey: utteranceKey, isReplayCandidate: isReplayCandidate) {
+            case .reject:
+                return .drop
+            case .split(let kept, let rejected):
+                RuntimeClock.trace("admission: 断句 · 保留 \(kept.count) 句新句 / 拒绝 \(rejected.count) 句旧句")
+                if kept.isEmpty { return .drop }
+                if kept.count == 1 { return .replace(kept[0]) }
+                return .split(kept)
+            case .accept:
+                break
+            }
         }
         guard processVerification.isActive else { return .pass }
         // HV-33/34：过程验证层不做边界决策（不拆句/不延后/不折叠/不截尾），但做独立识别质量准入：
@@ -573,7 +579,7 @@ public final class ProcessGateAdapter {
     }
 
     /// 定稿译文出来后按风险触发 + 预算排一次旁路复核（只排队，不阻塞、不改本次返回；2026-12-28）。
-    /// 风险列表见 `ProcessReviewer.riskReasons`；普通清晰短句不触发；预算默认每 4 句最多 1 条。
+    /// 复核档位控制候选范围和滑动窗口上限，默认每 4 句最多 1 条。
     /// 去重键 "句号#版本"（无句号不去重）。
     /// 极短句（≤6 词或 ≤24 字符）额外走一次直译提示取第二译文，对照差异超阈值/语言合同失败时
     /// 标 `alternateConflict` 并在复核时把两份译文一起交给独立复核模型裁决（不直接改屏）。
@@ -605,9 +611,10 @@ public final class ProcessGateAdapter {
         reviewIndexCounter += 1
         let index = reviewIndexCounter
         let locale = settings?.targetLocale ?? "zh-Hans"
+        let level = processVerification.reviewLevel
         let risks = ProcessReviewer.riskReasons(source: src, translation: tgt, ruleFlagged: ruleFlagged,
                                                 index: index, targetLocale: locale,
-                                                lowConfidence: lowConfidence)
+                                                lowConfidence: lowConfidence, level: level)
         guard !risks.isEmpty else {
             _ = reviewBudget.record(isRisk: false)
             return
@@ -629,10 +636,11 @@ public final class ProcessGateAdapter {
         }
         // 先同步排本次复核（不阻塞定稿主链路、保持既有排程语义）；极短句再异步取直译第二译文，
         // 发现分歧时追加一次带对照译文的复核，由独立复核模型裁决（不直接改屏）。
-        enqueueTranslationReview(source: src, translation: tgt, sentenceID: sentenceID,
-                                 revision: revision, ruleFlagged: ruleFlagged,
-                                 lowConfidence: lowConfidence, context: context,
-                                 index: index, locale: locale, alternate: nil, alternateConflict: false)
+        reviewScheduledCount += 1
+        processReviewer.consider(ProcessReviewer.Request(
+            source: src, translation: tgt, sentenceID: sentenceID, revision: revision,
+            ruleFlagged: ruleFlagged, index: index, targetLocale: locale,
+            lowConfidence: lowConfidence, context: context, level: level))
         // B3：双译属于后台质量检查，只对通过预算的风险短句发起，走 .review 最低优先级闸门；
         // 一次只保留最新一条双译任务（翻译开始/压力升高/复核释放时取消），不再每个短句都额外占一次生成。
         guard ProcessReviewer.isShortUtterance(src), let secondaryTranslator else { return }
@@ -655,22 +663,8 @@ public final class ProcessGateAdapter {
                 source: src, translation: tgt, sentenceID: sentenceID, revision: revision,
                 ruleFlagged: ruleFlagged, index: index, targetLocale: locale,
                 lowConfidence: lowConfidence, context: context,
-                alternate: alt, alternateConflict: true))
+                alternate: alt, alternateConflict: true, level: level))
         }
-    }
-
-    private func enqueueTranslationReview(source: String, translation: String, sentenceID: Int?,
-                                          revision: Int?, ruleFlagged: Bool, lowConfidence: Bool,
-                                          context: String, index: Int, locale: String,
-                                          alternate: String?, alternateConflict: Bool) {
-        guard reviewAllowedNow else { return }
-        reviewScheduledCount += 1
-        let req = ProcessReviewer.Request(source: source, translation: translation, sentenceID: sentenceID,
-                                          revision: revision, ruleFlagged: ruleFlagged,
-                                          index: index, targetLocale: locale,
-                                          lowConfidence: lowConfidence, context: context,
-                                          alternate: alternate, alternateConflict: alternateConflict)
-        processReviewer.consider(req)
     }
 
     /// R2-4：把复核决策写回对应 `sentenceID + revision + source` 的历史 Cue（旧 revision 不覆盖新句）。
@@ -768,13 +762,17 @@ public final class ProcessGateAdapter {
                 if recorder.cues[idx].target != fixed {
                     recorder.updateCueTarget(idx, fixed)
                     recorder.cues[idx].revision = rev
+                    stage.completeBufferedCut(recorder.cues[idx])
                 }
                 history = true
             }
         } else if let idx = recorder.cues.lastIndex(where: {
             CueText.matchesSameCue(source, $0.source) && $0.revision == rev
         }) {
-            if recorder.cues[idx].target != fixed { recorder.updateCueTarget(idx, fixed) }
+            if recorder.cues[idx].target != fixed {
+                recorder.updateCueTarget(idx, fixed)
+                stage.completeBufferedCut(recorder.cues[idx])
+            }
             history = true
         }
         return (screen, history)

@@ -9,6 +9,83 @@ import RTStyle
 @MainActor
 final class ProcessReviewSchedulingTests: XCTestCase {
 
+    func testReviewLevelsCoverDifferentRisksAndKeepTheSameCorrectionChecks() {
+        func risks(_ level: ProcessReviewLevel, _ src: String, _ tgt: String,
+                   lowConfidence: Bool = false) -> [ProcessReviewer.RiskKind] {
+            ProcessReviewer.riskReasons(source: src, translation: tgt, ruleFlagged: false,
+                                         lowConfidence: lowConfidence, level: level)
+        }
+        let long = "we went down to the river and then we walked along the path"
+        let translation = "我们一路走到河边又沿着小路走。"
+        XCTAssertEqual(risks(.high, long, translation), [.longSentence])
+        XCTAssertTrue(risks(.high, "we met Alice near the river.", "我们在河边遇到爱丽丝。").contains(.properNoun))
+        XCTAssertTrue(risks(.medium, long, translation).isEmpty)
+        XCTAssertTrue(risks(.medium, long, translation, lowConfidence: true).contains(.lowConfidence))
+        XCTAssertEqual(risks(.medium, "Good morning.", "早上好。"), [.shortUtterance])
+        XCTAssertTrue(risks(.low, "Good morning.", "早上好。", lowConfidence: true).isEmpty)
+        for level in ProcessReviewLevel.allCases {
+            XCTAssertTrue(risks(level, "Meet me at 3:30.", "来找我。").contains(.numberMissing))
+            XCTAssertTrue(risks(level, "", "").isEmpty)
+            XCTAssertTrue(risks(level, long, long).isEmpty)
+            let request = ProcessReviewer.Request(source: long, translation: translation,
+                                                  sentenceID: 1, revision: 1, ruleFlagged: false, index: 1, level: level)
+            XCTAssertEqual(request.stamped(now: 1, ttl: 8).withDeadline(12).level, level)
+        }
+    }
+
+    func testReviewLevelIsPersistentAndAppliesToNewWorkIncludingHighOnlyRequests() {
+        let defaults = UserDefaults.standard
+        let key = ProcessVerificationLog.reviewLevelKey
+        let old = [key, ProcessVerificationLog.enabledKey, ProcessVerificationLog.reviewKey]
+            .map { ($0, defaults.object(forKey: $0)) }
+        defer { for (name, value) in old { defaults.set(value, forKey: name) } }
+        defaults.removeObject(forKey: key)
+        let engine = TranslationEngine()
+        engine.configure(runMode: .transformer, model: .qwen3_0_8b, policy: .default)
+        let gate = ProcessGateAdapter(engine: engine)
+        let (settingsDefaults, suite) = TestSupport.makeDefaults()
+        defer { TestSupport.cleanDefaults(suite) }
+        gate.settings = SettingsStore(defaults: settingsDefaults)
+        gate.settings.runMode = .transformer
+        gate.settings.targetLocale = "zh-Hans"
+        gate.installProcessReviewerWiring()
+        gate.processReviewer.invoke = { _, _, _ in ("OK", 1) }
+        gate.secondaryTranslator = nil
+        defer { gate.processReviewer.resetStateForProbe() }
+        let proc = gate.processVerification
+        proc.enabled = true
+        proc.reviewEnabled = true
+        XCTAssertEqual(proc.reviewLevel, .medium)
+        XCTAssertEqual(gate.reviewBudget.maxReviewsPerWindow, 1)
+        let long = "we went down to the river and then we walked along the path"
+        func send(_ id: Int, flagged: Bool = false) {
+            gate.scheduleTranslationReview(source: long, translation: "我们一路走到河边又沿着小路走。",
+                                           sentenceID: id, revision: 1, ruleFlagged: flagged)
+        }
+        send(1)
+        XCTAssertEqual(gate.reviewScheduledCount, 0)
+        proc.reviewLevel = .high
+        XCTAssertEqual(ProcessVerificationLog().reviewLevel, .high)
+        XCTAssertEqual(gate.reviewBudget.maxReviewsPerWindow, 2)
+        send(2)
+        XCTAssertEqual(gate.processReviewer.scheduledCount, 1, "高档新增的长句应真正进入复核器")
+        send(3)
+        send(4)
+        XCTAssertEqual(gate.reviewScheduledCount, 2)
+        proc.reviewLevel = .low
+        XCTAssertEqual(gate.reviewBudget.maxReviewsPerWindow, 1)
+        send(5, flagged: true)
+        XCTAssertEqual(gate.reviewScheduledCount, 2, "不能借切档重置窗口")
+        send(6)
+        send(7, flagged: true)
+        XCTAssertEqual(gate.reviewScheduledCount, 3)
+        XCTAssertEqual(gate.reviewScheduledKeys, ["2#1", "3#1", "7#1"])
+        send(2, flagged: true)
+        XCTAssertEqual(gate.reviewScheduledCount, 3)
+        defaults.set("unknown", forKey: key)
+        XCTAssertEqual(ProcessVerificationLog().reviewLevel, .medium)
+    }
+
     // 1) R2-4：短句/口语短句必须复核（不再被当普通清晰句跳过）；长且无风险信号才跳过。
     func testRiskTriggeredReviewOnly() {
         XCTAssertTrue(ProcessReviewer.shouldReview(source: "we met Alice near the river.",

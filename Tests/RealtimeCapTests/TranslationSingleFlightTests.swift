@@ -8,6 +8,8 @@ import RTPipeline
 private final class FakeTranslationEngine: TranslationPerforming {
     var calls = 0
     var offlineCalls = 0
+    var quickDraft: String?
+    var quickCalls = 0
     var shouldFail = false
     var delayNanoseconds: UInt64 = 0
     var response: (String) -> String
@@ -30,6 +32,11 @@ private final class FakeTranslationEngine: TranslationPerforming {
         return ("这是端上译文。", 0.2)
     }
 
+    func quickLocalPreview(_ text: String) async -> RawTranslation? {
+        quickCalls += 1
+        return quickDraft.map { RawTranslation(text: $0, elapsed: 0.02) }
+    }
+
     func noteBackend(_ s: String) {}
 }
 
@@ -37,6 +44,43 @@ private final class FakeTranslationEngine: TranslationPerforming {
 /// 只调用一次 engine.translate；最终结果缓存，旧 revision 不能覆盖新版本。
 @MainActor
 final class TranslationSingleFlightTests: XCTestCase {
+
+    func testFastDraftNeverSuppliesFinalAndRespectsTranslationRoute() async {
+        let (defaults, suite) = TestSupport.makeDefaults()
+        defer { TestSupport.cleanDefaults(suite) }
+        let settings = SettingsStore(defaults: defaults)
+        settings.sourceLocale = "en-US"
+        settings.targetLocale = "zh-Hans"
+        settings.translationMode = .local
+        settings.runMode = .autoFallback
+        let engine = FakeTranslationEngine { _ in "现在可以开始了。" }
+        let dispatcher = TranslationDispatcher(engine: engine)
+        dispatcher.settings = settings
+        let source = "We can start now."
+        engine.quickDraft = "可以开始了。"
+        let preview = await dispatcher.translatePreview(source: source, sentenceID: 1, revision: 1)
+        XCTAssertEqual(preview.text, engine.quickDraft)
+        XCTAssertEqual(engine.calls, 0)
+        let final = await dispatcher.translateFinal(source: source, sentenceID: 1, revision: 1)
+        XCTAssertEqual(final.text, "现在可以开始了。")
+        XCTAssertEqual(engine.calls, 1)
+
+        engine.quickDraft = source
+        let fallback = await dispatcher.translatePreview(source: source, sentenceID: 2, revision: 1)
+        XCTAssertEqual(fallback.text, final.text)
+        XCTAssertEqual(engine.calls, 2)
+        XCTAssertEqual(engine.quickCalls, 2)
+
+        engine.quickDraft = "不应采用的预览"
+        let routes: [(RunMode, TranslationMode)] = [(.transformer, .local), (.fallbackOnly, .local), (.autoFallback, .online)]
+        for (index, route) in routes.enumerated() {
+            settings.runMode = route.0
+            settings.translationMode = route.1
+            let value = await dispatcher.translatePreview(source: source, sentenceID: index + 3, revision: 1)
+            XCTAssertEqual(value.text, final.text)
+        }
+        XCTAssertEqual(engine.quickCalls, 2)
+    }
 
     func testPreviewThenFinalSharesSingleEngineCall() async {
         let engine = FakeTranslationEngine()

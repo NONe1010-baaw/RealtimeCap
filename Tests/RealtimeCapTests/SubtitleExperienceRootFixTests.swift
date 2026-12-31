@@ -37,6 +37,43 @@ final class SubtitleExperienceRootFixTests: XCTestCase {
                      audioStartMs: seq * 1000, audioEndMs: seq * 1000 + 500, seq: seq)
     }
 
+    func testLaneSwitchMovesWholeBlockOnlyOnNewUtteranceAndAvoidsDuplicatesOnReturn() {
+        let f = Fixture()
+        defer { f.cleanup() }
+        let stage = f.stage
+        let clock = FakeClock(10)
+        stage.clock = clock
+        let first = key(.system, seq: 1)
+        let second = key(.system, seq: 2)
+        stage.presentLane(origin: .system, source: "Hello", target: "你好",
+                          provisional: false, sentenceID: 1, revision: 1, utteranceKey: first)
+        clock.value = 10.6
+        stage.presentLane(origin: .system, source: "Hello", target: "您好",
+                          provisional: false, sentenceID: 1, revision: 2, utteranceKey: first)
+        XCTAssertTrue(f.overlay.replaceBlocks.isEmpty)
+        stage.presentLane(origin: .system, source: "Hello", target: "",
+                          provisional: true, sentenceID: 2, revision: 1, utteranceKey: second)
+        XCTAssertEqual(f.overlay.replaceBlocks.count, 1)
+        XCTAssertEqual(f.overlay.replaceBlocks.first ?? -1, 0.6, accuracy: 0.001)
+        XCTAssertEqual(stage.previousUtteranceKey, first)
+        XCTAssertEqual(stage.previousSource, "Hello")
+        XCTAssertEqual(stage.previousTarget, "您好")
+        stage.presentLane(origin: .mic, source: "Thanks", target: "谢谢",
+                          provisional: true, sentenceID: 3, revision: 1, utteranceKey: key(.mic, seq: 1))
+        XCTAssertEqual(f.overlay.replaceBlocks.count, 2)
+        XCTAssertEqual(stage.previousOrigin, .system)
+        XCTAssertEqual(stage.previousUtteranceKey, second)
+        stage.updateLaneCaption(origin: .system, target: "你好", provisional: true,
+                                degraded: false, revision: 1, expectedSentenceID: 2, expectedSource: "Hello")
+        XCTAssertEqual(stage.previousTarget, "你好")
+        XCTAssertEqual(stage.currentTarget, "谢谢")
+        stage.clearLane(origin: .mic, keepDisplay: false)
+        XCTAssertEqual(stage.currentOrigin, .system)
+        XCTAssertEqual(stage.currentTarget, "你好")
+        XCTAssertTrue(stage.previousSource.isEmpty)
+        XCTAssertNil(stage.previousUtteranceKey)
+    }
+
     // RC-1 原始失败用例：双车道末句 keepDisplay 定稿后，停留计时到期必须真的消失（旧实现直接 return 永不消失）。
     func testDualLaneKeepDisplayHoldExpiresAndClearsCaption() async {
         let f = Fixture(holdSeconds: 1.5)

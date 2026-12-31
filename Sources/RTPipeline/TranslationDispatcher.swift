@@ -49,7 +49,7 @@ public final class TranslationDispatcher {
         let audioEnd: Double
     }
     private var queuedPreview: PendingPreviewRequest?
-    private var inFlightPreviewKey: String?
+    private var inFlightPreview: TranslationJob?
     /// finishTranslate 去重：key = TranslationJobKey（sentence:id#rev / text:...）
     public var finishInflight: Set<String> = []
     public var finishSettled: Set<String> = []
@@ -123,7 +123,7 @@ public final class TranslationDispatcher {
         let dst = settings?.targetLocale ?? ""
         let identity = engine.translationIdentity
         if src.isEmpty && dst.isEmpty && identity.isEmpty { return "" }
-        return "\(src)|\(dst)|\(identity)"
+        return "\(src)|\(dst)|\(identity)|\(settings?.translationMode.rawValue ?? "")"
     }
 
     /// 路由变化（切目标语言/翻译模型/运行模式）时清掉在途作业与预览缓存，避免旧语种/旧模型串台。
@@ -148,7 +148,7 @@ public final class TranslationDispatcher {
         previewUpdateCounts.removeAll()
         previewRequestedKeys.removeAll()
         queuedPreview = nil
-        inFlightPreviewKey = nil
+        inFlightPreview = nil
         busy = false
         supersededCancellationCount = 0
         completionTries = 0
@@ -192,7 +192,7 @@ public final class TranslationDispatcher {
         previewUpdateCounts.removeAll()
         previewRequestedKeys.removeAll()
         queuedPreview = nil
-        inFlightPreviewKey = nil
+        inFlightPreview = nil
         busy = false
         supersededCancellationCount = 0
         completionTries = 0
@@ -453,6 +453,21 @@ public final class TranslationDispatcher {
         let task = Task { @MainActor [weak self] in
             guard let self else { return TranslationOutcome.requestFailed(reason: "dispatcher_released") }
             if let finalTask = job.finalTask { return await finalTask.value }
+            // 端侧草稿只进 previewOutcome，绝不写入定稿共用的 rawResult。
+            // 未安装、超时或校验不通过时继续走原模型的预览路径。
+            if settings?.runMode == .autoFallback, settings?.translationMode == .local,
+               let draft = await engine.quickLocalPreview(src) {
+                guard job.isActive, !Task.isCancelled else { return .requestFailed(reason: "cancelled") }
+                let clean = TranslationText.subtitleContent(draft.text)
+                if isUsable(src, clean),
+                   gate?.processProgressiveGate(source: src, draft: clean, sentenceID: sentenceID) == nil {
+                    return TranslationOutcome(text: clean, elapsed: draft.elapsed, route: .machineFallback,
+                                              valid: true, fallbackMachineUsed: true)
+                }
+            }
+            guard job.isActive, !Task.isCancelled else { return .requestFailed(reason: "cancelled") }
+            if let final = job.finalOutcome { return final }
+            if let finalTask = job.finalTask { return await finalTask.value }
             let raw = await self.rawResult(for: job, request: previewRequest)
             // 等待 raw 期间定稿可能已经开始：直接复用定稿结果，避免多跑一次校验。
             if let finalTask = job.finalTask { return await finalTask.value }
@@ -525,7 +540,7 @@ public final class TranslationDispatcher {
 
     private func applyPreview(outcome: TranslationOutcome, job: TranslationJob, source: String,
                               sentenceID: Int?, revision: Int?) {
-        guard job.isActive else { return }
+        guard job.isActive, !job.finalDelivered, settings?.progressiveTranslationOn != false else { return }
         guard !job.previewApplied else { return }
         guard outcome.isDisplayable else { return }
         let clean = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -773,6 +788,12 @@ public final class TranslationDispatcher {
             queuedPreview = nil
         }
         cancelSupersededJobs(sentenceID: sentenceID, keepingKey: key, currentRevision: resolved)
+        // 同版本预览可能继续等待定稿/校验。把预览名额交给下一句，不取消共用的定稿作业。
+        if let sentenceID, inFlightPreview?.sentenceID == sentenceID {
+            inFlightPreview = nil
+            busy = false
+            startQueuedPreviewIfAny()
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.finishInflight.remove(key) }
@@ -809,7 +830,10 @@ public final class TranslationDispatcher {
             let degraded = outcome.degraded
             // R2-2/R2-3：不可用译文不得回填原文；队列/历史保持空译文位（failed/pending）。
             let finalTarget = usable ? clean : ""
-            if let idx = recorder.cues.lastIndex(where: { $0.logRow == row && $0.origin == origin }) {
+            let cueIndex = recorder.cues.lastIndex(where: {
+                $0.logRow == row && $0.origin == origin && $0.sentenceID == sentenceID
+            })
+            if let idx = cueIndex {
                 let shouldUpdateTarget = usable || recorder.cues[idx].target.isEmpty
                 if shouldUpdateTarget { recorder.updateCueTarget(idx, finalTarget) }
                 recorder.updateCueDegraded(idx, degraded)
@@ -820,12 +844,17 @@ public final class TranslationDispatcher {
             //（同文新句会被旧句定稿改写），且只更新目标车道，不切换活跃车道/不清身份。
             if let cap = stage.laneCaptions[origin],
                cap.sentenceID == sentenceID, cap.revision == revision, cap.source == text {
-                let ownMark = recorder.cues.last(where: { $0.logRow == row && $0.origin == origin })?.historyMark
+                let ownMark = cueIndex.flatMap { self.recorder.cues[$0].historyMark }
                 stage.updateLaneCaption(origin: origin, target: finalTarget, provisional: false,
                                         degraded: degraded, revision: revision,
                                         historyMark: ownMark, expectedSentenceID: sentenceID,
                                         expectedSource: text,
                                         failedReason: usable ? nil : "定稿译文不可用")
+            }
+            if usable, let idx = cueIndex, let key = recorder.cues[idx].utteranceKey,
+               stage.previousOrigin == origin, stage.previousUtteranceKey == key,
+               stage.previousSource == text, recorder.cues[idx].revision == revision {
+                stage.setPreviousTarget(clean, provisional: false, degraded: degraded)
             }
             RuntimeClock.trace(String(format: "lane[%@]: 定稿翻译 %.0fms %d 字 → %@",
                                       origin.displayName, elapsed * 1000, text.count,
@@ -892,7 +921,7 @@ public final class TranslationDispatcher {
         previewRequestedKeys.insert(pkey)
         let req = PendingPreviewRequest(text: src, sentenceID: sentenceID, revision: resolved,
                                         arrival: arrival, audioEnd: audioEnd)
-        if inFlightPreviewKey != nil {
+        if inFlightPreview != nil {
             queuedPreview = req
             RuntimeClock.trace("translate: 合并预览请求 #\(sentenceID.map(String.init) ?? "-") rev=\(resolved ?? -1)（保留 1 在途 + 1 排队，不取消在途）")
             return
@@ -906,7 +935,7 @@ public final class TranslationDispatcher {
         let src = req.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty else {
             busy = false
-            inFlightPreviewKey = nil
+            inFlightPreview = nil
             startQueuedPreviewIfAny()
             return
         }
@@ -915,17 +944,28 @@ public final class TranslationDispatcher {
         if let existing = jobs[key], existing.finalDelivered || existing.finalRequested
             || existing.previewRequested || existing.previewApplied {
             busy = false
-            inFlightPreviewKey = nil
+            inFlightPreview = nil
             startQueuedPreviewIfAny()
             return
         }
         let job = jobFor(source: src, sentenceID: req.sentenceID, revision: req.revision)
         job.previewRequested = true
         busy = true
-        inFlightPreviewKey = key
+        inFlightPreview = job
         Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                // 旧作业晚回来时，新句可能已经占用预览名额。
+                if self.inFlightPreview === job {
+                    self.busy = false
+                    self.inFlightPreview = nil
+                    self.startQueuedPreviewIfAny()
+                }
+            }
+            guard self.inFlightPreview === job, job.isActive,
+                  self.settings?.progressiveTranslationOn != false else { return }
             let outcome = await self.translatePreview(source: src, sentenceID: req.sentenceID, revision: req.revision)
+            guard self.jobs[key] === job, self.settings?.progressiveTranslationOn != false else { return }
             if outcome.status == .requestFailed {
                 let desc = outcome.reason
                 if !job.cancelled, desc != "cancelled", desc != "cancelled_or_expired" {
@@ -937,16 +977,14 @@ public final class TranslationDispatcher {
                                   sentenceID: req.sentenceID, revision: req.revision)
                 self.speech?.speakIncrementally()
             }
-            self.busy = false
-            self.inFlightPreviewKey = nil
-            self.startQueuedPreviewIfAny()
         }
     }
 
     /// P1-5：在途预览自然完成后，若还有排队的最新预览则启动它（只启动 1 个）。
     private func startQueuedPreviewIfAny() {
-        guard inFlightPreviewKey == nil, let next = queuedPreview else { return }
+        guard inFlightPreview == nil, let next = queuedPreview else { return }
         queuedPreview = nil
+        guard settings?.progressiveTranslationOn != false else { return }
         // 若同句定稿已到达/已超时（句子翻页），旧 preview 不再启动。
         if let sid = next.sentenceID {
             let hasFinal = jobs.values.contains { $0.sentenceID == sid && $0.finalRequested }

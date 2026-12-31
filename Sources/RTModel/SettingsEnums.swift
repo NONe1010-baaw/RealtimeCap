@@ -10,12 +10,6 @@ public enum TranslationMode: String, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
     public var label: String { self == .local ? "本地" : "在线" }
-    public var blurb: String {
-        switch self {
-        case .local: return "使用端侧模型,不联网。延迟最低,内容不离开本机;需预先下载语言包。"
-        case .online: return "使用网络接口,无需下载语言包。需要联网,原文与译文会离开本机。"
-        }
-    }
 }
 
 /// 设置窗口顶部分段的分组(对应 HIG「settings window 的 toolbar 切换 pane」)。

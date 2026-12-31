@@ -1,0 +1,102 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1（修复前）写明：首条中文出现16816ms，看门狗12秒无输出重启识别桥1次",
+      "reason": "图1显示首条中文出现16816ms，看门狗重启1次，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 1,
+      "name": "图2（修复后）写明：首条中文预览1903ms，首条定稿中文上屏6031ms，看门狗重启0次",
+      "reason": "图2明确显示首条中文预览1903ms、定稿上屏6031ms、看门狗重启0次",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图3"
+      ],
+      "index": 2,
+      "name": "图3（评测对照）写明：平均字错误率0.2098→0.1230，首条事件最大延迟17800→5376ms，首条定稿>12秒样本1/21→0/21",
+      "reason": "图3明确显示平均字错误率0.2098→0.1230，首条事件最大延迟17800→5376ms，首条定稿>12秒样本1/21→0/21",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图4"
+      ],
+      "index": 3,
+      "name": "图4（回归与交付）写明：swift test 342项0失败，Python 73项通过，已替换/Applications/实时翻译.app，版本0.2.18 build 47",
+      "reason": "图4显示swift test 342项0失败，Python 73项通过，已替换应用，版本0.2.18 build 47，符合期望",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2026-12-31T01:29:43Z",
+  "durationSec": 71.860229875,
+  "evidence": [
+    {
+      "detail": "1250x376",
+      "id": "61641e513b92683d774e50b531e86349",
+      "kind": "image",
+      "label": "图1（cp1-before.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/字幕延迟交接-20261231/cp1-before.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1250x376",
+      "id": "134a4772a6ebd823b6259feda8cf9ea0",
+      "kind": "image",
+      "label": "图2（cp2-after.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/字幕延迟交接-20261231/cp2-after.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1250x376",
+      "id": "799bbe5219ce8f29bdcbd9d2366ea219",
+      "kind": "image",
+      "label": "图3（cp3-eval.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/字幕延迟交接-20261231/cp3-eval.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1250x376",
+      "id": "f4c7eed99dac4b912f12577019afb394",
+      "kind": "image",
+      "label": "图4（cp4-regression.png）",
+      "path": "/Users/man/Desktop/项目/实时翻译-交接包/docs/字幕延迟交接-20261231/cp4-regression.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（4/4 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/36177c102f54da89bc156563bce045d0/report.md",
+  "runId": "36177c102f54da89bc156563bce045d0",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 4,
+    "total": 4,
+    "uncertain": 0
+  },
+  "title": "SenseVoice字幕延迟修复验收",
+  "verdict": "pass"
+}

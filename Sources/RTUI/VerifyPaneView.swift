@@ -12,7 +12,7 @@ import RTTranslation
 
 // MARK: - 设置「验证」页 = 过程验证（2026-12-28 去记录版）
 //
-// 只保留：标题 + 副标题 + 总开关；Transformer 复核二级开关卡片；底部 3 行说明。
+// 只保留：标题 + 总开关；Transformer 复核二级开关卡片；复核模型内存/系统资源状态。
 // 页面不显示任何统计数字、记录列表（已校验 / 自动修正 / 复核 / 采纳 / 最近修正全部移除）；
 // 后台统计与 procverify 日志仍保留，供探针与排查使用。
 // **没有**开始检查按钮 / 未测·正常·注意·异常检测列表 / 勾选步骤 / 复制报告 / 模拟延迟 / 「体验正常可以放心用」结论。
@@ -42,9 +42,6 @@ public struct VerifyPaneView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("过程验证")
                         .font(.system(size: 17, weight: .semibold))
-                    Text("翻译全程逐环节校验，发现小瑕疵当场修正，保证定稿是最完美的状态")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {
@@ -62,13 +59,8 @@ public struct VerifyPaneView: View {
             // 二级开关：Transformer 复核（2026-12-28，过程验证第二层）+ 独立选复核模型 Picker
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Transformer 复核")
-                            .font(.system(size: 13.5, weight: .semibold))
-                        Text("对疑点句旁路复核；有修正且通过校验才原位换字")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text("Transformer 复核")
+                        .font(.system(size: 13.5, weight: .semibold))
                     Spacer(minLength: 8)
                     HStack(spacing: 8) {
                         Text(proc.reviewEnabled ? "开启" : "关闭")
@@ -83,6 +75,25 @@ public struct VerifyPaneView: View {
                 }
 
                 Divider().opacity(0.5)
+
+                HStack(spacing: 12) {
+                    Text("复核档位")
+                        .font(.system(size: 13.5, weight: .semibold))
+                    Spacer(minLength: 8)
+                    Picker("复核档位", selection: $proc.reviewLevel) {
+                        ForEach(ProcessReviewLevel.allCases, id: \.self) { level in
+                            Text(level.label).tag(level)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 180)
+                    .disabled(!proc.enabled || !proc.reviewEnabled)
+                    .help(proc.reviewLevel.help)
+                    .accessibilityLabel("复核档位")
+                    .accessibilityValue(proc.reviewLevel.label)
+                }
+                .opacity(proc.reviewEnabled ? 1 : 0.45)
 
                 HStack(alignment: .center, spacing: 12) {
                     Text("复核模型")
@@ -173,9 +184,6 @@ public struct VerifyPaneView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel("资源保护自动降级 0.8B")
                 }
-                Text("低内存、低电量、低电量模式或 ≤8GB 内存机器时，4B 复核自动降为同风格 0.8B；资源恢复后下次复核自动回到原选择。这是运行中的「资源保护」，与按测速结果贴的「推荐」标签相互独立，不会频繁改推荐。")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -185,15 +193,6 @@ public struct VerifyPaneView: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("关掉开关 = 完全按原流程直出，不做任何拦截修正。")
-                Text("复核模型与翻译模型独立选择，默认官方 Qwen3.5 4B；可选官方 / 自由版，只有明确选择「与当前翻译模型相同」才跟随翻译。所选模型未安装时不会静默换模型，而是明确提示。")
-                Text("没有「开始检查 / 检测列表 / 复制报告」—— 验证是翻译过程的一部分，不是工具。")
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
         }

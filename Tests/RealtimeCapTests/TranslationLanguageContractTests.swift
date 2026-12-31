@@ -32,6 +32,40 @@ private final class LanguageLeakEngine: TranslationPerforming {
 @MainActor
 final class TranslationLanguageContractTests: XCTestCase {
 
+    func testTranslatorIntroductionMustBeSupportedByTheSource() async {
+        let source = "What are you?"
+        for answer in ["你好。我是实时字幕翻译器。", "你好，我是翻译器！", "您好！我是一个实时字幕翻译器，请提供原文。",
+                       "我是即時字幕翻譯器。", "你是谁？我是实时字幕翻译器。"] {
+            let engine = LanguageLeakEngine { _ in answer }
+            let dispatcher = TranslationDispatcher(engine: engine)
+            let preview = await dispatcher.translatePreview(source: source, sentenceID: 353, revision: 1)
+            let final = await dispatcher.translateFinal(source: source, sentenceID: 353, revision: 1)
+            XCTAssertFalse(preview.isDisplayable, answer)
+            XCTAssertFalse(final.isDisplayable, answer)
+            XCTAssertNil(dispatcher.jobs.values.first?.rawResult)
+            XCTAssertFalse(TargetStateValidator.make(source: source, candidate: answer,
+                                                       targetLocale: "zh-Hans", provisional: false).isDisplayable)
+            XCTAssertFalse(ProcessVerifier.verifyFinalTranslation(source: source, translation: answer, targetLocale: "zh-Hans").isOK)
+            XCTAssertNotNil(ProcessReviewer.validateCorrection(source: source, original: "你是什么人呢？",
+                                                               candidate: answer, targetLocale: "zh-Hans"))
+        }
+        for (original, translated, locale) in [
+            ("Hello! I'm a real-time subtitle translator.", "你好。我是实时字幕翻译器。", "zh-Hans"),
+            ("I am a translator.", "你好，我是翻译器。", "zh-Hans"),
+            ("你好，我是翻译器。", "Hello, I'm a translator.", "en-US"),
+            ("Where is my translator?", "我的翻译器在哪？", "zh-Hans"),
+            ("Hi, I'm here.", "你好，我是来帮忙的。", "zh-Hans")
+        ] {
+            XCTAssertTrue(TranslationText.isUsableTranslation(source: original, target: translated, targetLocale: locale))
+        }
+        XCTAssertFalse(TranslationText.isUsableTranslation(source: "你是谁？",
+                                                           target: "Hello, I'm a real-time subtitle translator.", targetLocale: "en-US"))
+        XCTAssertFalse(TranslationText.isUsableTranslation(source: "Are you a translator?",
+                                                           target: "你好，我是翻译器。", targetLocale: "zh-Hans"))
+        XCTAssertFalse(TranslationText.isUsableTranslation(source: "你是翻译器吗？",
+                                                           target: "Hello, I'm a translator.", targetLocale: "en-US"))
+    }
+
     func testAssistantRepliesDoNotReachTheSubtitleOrItsCache() async {
         let source = "The."
         for answer in ["这句话是英文的开头，没有完整的句子。根据您提供的规则，翻译结果如下：（疑似识别错）",

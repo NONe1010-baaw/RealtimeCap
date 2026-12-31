@@ -33,16 +33,6 @@ public enum RunMode: String, CaseIterable, Identifiable {
         }
     }
 
-    public var blurb: String {
-        switch self {
-        case .fallbackOnly:
-            return "只用兜底识别（系统 SpeechTranscriber / SenseVoice / Zipformer）+ 兜底机翻，不加载 Transformer。"
-        case .transformer:
-            return "识别和翻译都用多模态 Transformer，延迟再高也不自动兜底。"
-        case .autoFallback:
-            return "优先 Transformer；延迟超阈值自动切到兜底识别 + 兜底机翻，恢复后切回。"
-        }
-    }
 }
 
 // MARK: - 识别模型（Transformer 侧）
@@ -248,7 +238,7 @@ public enum ReviewModelPreference: String, CaseIterable, Identifiable, Sendable 
 
     public var label: String {
         switch self {
-        case .official4b: return "Qwen3.5 4B（官方，默认）"
+        case .official4b: return "Qwen3.5 4B（官方）"
         case .official08b: return "Qwen3.5 0.8B（官方）"
         case .uncensored4b: return "Qwen3.5 4B（自由版）"
         case .uncensored08b: return "Qwen3.5 0.8B（自由版）"

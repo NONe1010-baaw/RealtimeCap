@@ -72,6 +72,7 @@ public final class ProcessVerificationLog: ObservableObject {
     public static let enabledKey = "processVerificationEnabled"
     /// 二级开关「Transformer 复核」（2026-12-28，过程验证第二层）：默认开；只停第二层，总开关关掉时两层都停。
     public static let reviewKey = "processReviewEnabled"
+    public static let reviewLevelKey = "processReviewLevel"
     /// 复核独立选模型键（auto / qwen3.5-4b / same-as-translation，默认 auto）
     public static let reviewModelKey = ProcessReviewModelChoice.defaultsKey
     public static let maxRecent = 10
@@ -100,6 +101,15 @@ public final class ProcessVerificationLog: ObservableObject {
                 // P2-3：关闭二级开关立即停掉 4B 复核服务端，释放约 2.5–3GB 内存
                 LocalLLMTranslator.shutdownReviewServer(reason: "Transformer 复核开关关闭")
             }
+        }
+    }
+
+    public var onReviewLevelChange: ((ProcessReviewLevel) -> Void)?
+    @Published public var reviewLevel: ProcessReviewLevel {
+        didSet {
+            guard oldValue != reviewLevel else { return }
+            UserDefaults.standard.set(reviewLevel.rawValue, forKey: Self.reviewLevelKey)
+            onReviewLevelChange?(reviewLevel)
         }
     }
 
@@ -281,6 +291,8 @@ public final class ProcessVerificationLog: ObservableObject {
         } else {
             reviewEnabled = true
         }
+        reviewLevel = UserDefaults.standard.string(forKey: Self.reviewLevelKey)
+            .flatMap(ProcessReviewLevel.init(rawValue:)) ?? .medium
         reviewModelChoice = ProcessReviewModelChoice.load()
         reviewPreference = ReviewModelPreference.load()
     }

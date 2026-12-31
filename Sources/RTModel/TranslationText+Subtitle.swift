@@ -1,6 +1,21 @@
 import Foundation
 
 extension TranslationText {
+    // 某些模型会回答「你是谁」并复述系统角色。仅检查译文里的自我介绍，
+    // 结合原文判断，不能在无原文的 clean 阶段删除真实对白或单独留下「你好」。
+    private static let translatorIntroduction = try! NSRegularExpression(
+        pattern: #"(?i)(?:^|[。！？.!?，,、：:\n])\s*(?:(?:你们好|大家好|您好|你好|嗨|hello|hi)[\s,，!！.。]*)?(?:我\s*是\s*(?:一个|一個|一款|一名|您的|你的)?\s*(?:(?:实时|實時|即時|即时|智能|AI)\s*)?(?:字幕\s*)?翻[译譯](?:器|机|機|机器人|機器人)(?=$|[\s\p{P}])|I(?:\s+am|['’]m)\s+(?:(?:a|an|the|your)\s+)?(?:real[- ]?time\s+)?(?:subtitle\s+)?translator\b)"#)
+    // 原文只提到「翻译器」（如 Are you a translator?）不足以支持第一人称自述。
+    private static let translatorInSource = try! NSRegularExpression(
+        pattern: #"(?ix)我\s*(?:就)?是[^。！？，\n]{0,16}(?:翻[译譯]|口[译譯]|[译譯][员員])|\bI(?:\s+am|['’]m|\s+work\s+as)\s+(?!(?:not|no)\b)(?:[\p{L}-]+\s+){0,6}(?:translator|interpreter)\b|翻訳|通訳|\b(?:traducteur|traductrice|traductor[a]?|traduttore|traduttrice|tradutor[a]?|übersetzer(?:in)?)\b|번역|통역|переводчик"#)
+
+    static func isUnsupportedTranslatorIntroduction(source: String, target: String) -> Bool {
+        guard translatorIntroduction.firstMatch(in: target, range: NSRange(target.startIndex..., in: target)) != nil else {
+            return false
+        }
+        return translatorInSource.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)) == nil
+    }
+
     // 识别故障由 ASR 事件上报。旧模型附加的推测性标签不能作为故障证据。
     private static let diagnostic = try! NSRegularExpression(
         pattern: #"(?i)[（(\[【]\s*(?:疑似(?:语音)?识别(?:有误|错(?:误)?)|(?:possible|suspected)\s+(?:ASR|recognition)\s+error)\s*[）)\]】]"#)

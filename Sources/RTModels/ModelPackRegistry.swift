@@ -56,7 +56,12 @@ public struct ModelAssetRow: Identifiable, Equatable, Sendable {
 
     public var statusText: String {
         if !isInstalled { return "缺失" }
+        if role == .review { return "已安装" }
         return isDefault ? "已安装 · 默认" : "已安装 · 按需使用"
+    }
+
+    public var selectionActionLabel: String {
+        role == .review ? "设为复核模型" : "设为默认"
     }
 }
 

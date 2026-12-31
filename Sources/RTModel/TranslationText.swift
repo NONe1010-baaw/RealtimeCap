@@ -269,6 +269,7 @@ public enum TranslationText {
         let t = target.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return "译文为空" }
         if subtitleContent(t) != t { return "译文包含模型说明或识别标注" }
+        if isUnsupportedTranslatorIntroduction(source: s, target: t) { return "译文包含原文没有的翻译器自述" }
         let srcNeutral = isLanguageNeutral(s)
         let tgtNeutral = isLanguageNeutral(t)
         if !s.isEmpty, normalized(t) == normalized(s) {

@@ -102,6 +102,27 @@ final class ModelPolicyAndPackTests: XCTestCase {
         XCTAssertTrue(ok.path.hasPrefix(root.path))
     }
 
+    func testReviewModelsHaveNoDefaultBadge() {
+        for choice in ReviewModelPreference.allCases {
+            XCTAssertFalse(choice.label.contains("默认"))
+            XCTAssertFalse(choice.shortLabel.contains("默认"))
+        }
+        XCTAssertEqual(ReviewModelPreference.official4b.label, "Qwen3.5 4B（官方）")
+        var row = ModelAssetRow(id: "review", modelID: "4b", name: "Qwen3.5 4B", role: .review,
+                                variant: .official, isInstalled: true, isDefault: true)
+        XCTAssertEqual(row.statusText, "已安装")
+        XCTAssertEqual(row.selectionActionLabel, "设为复核模型")
+        row.isDefault = false
+        XCTAssertEqual(row.statusText, "已安装")
+        row.isInstalled = false
+        XCTAssertEqual(row.statusText, "缺失")
+        row.role = .translation
+        row.isDefault = true
+        row.isInstalled = true
+        XCTAssertEqual(row.statusText, "已安装 · 默认")
+        XCTAssertEqual(row.selectionActionLabel, "设为默认")
+    }
+
     func testReviewPreferenceDefaultsAndEncoding() {
         XCTAssertEqual(ReviewModelPreference.defaultChoice, .official4b)
         XCTAssertEqual(ReviewModelPreference.allCases.count, 5)

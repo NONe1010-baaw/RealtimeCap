@@ -31,7 +31,7 @@ final class Stage2RootCauseTests: XCTestCase {
             calls.append(text)
             index += 1
             let n = index
-            if gateFirst && !firstReleased {
+            if gateFirst && n == 1 && !firstReleased {
                 while !firstReleased {
                     try? await Task.sleep(nanoseconds: 5_000_000)
                 }
@@ -246,16 +246,89 @@ final class Stage2RootCauseTests: XCTestCase {
         let short16 = String(repeating: "a", count: 16)
         XCTAssertTrue(PipelineCoordinator.shouldRequestPartialPreview(
             text: short16, lastTranslated: String(repeating: "a", count: 15), waited: 0, isFirstPreview: false))
-        // 17 字只多 1 字、未到 1.2s：不请求；增长 ≥8 或等待 ≥1.2s 才请求
+        // 长句小增量合并。增长 4 字或距上次请求约一个识别块就更新。
         let base17 = String(repeating: "b", count: 17)
         XCTAssertFalse(PipelineCoordinator.shouldRequestPartialPreview(
             text: base17 + "c", lastTranslated: base17, waited: 0.3, isFirstPreview: false))
         XCTAssertTrue(PipelineCoordinator.shouldRequestPartialPreview(
-            text: base17 + "12345678", lastTranslated: base17, waited: 0.3, isFirstPreview: false))
+            text: base17 + "1234", lastTranslated: base17, waited: 0.3, isFirstPreview: false))
         XCTAssertTrue(PipelineCoordinator.shouldRequestPartialPreview(
-            text: base17 + "c", lastTranslated: base17, waited: 1.2, isFirstPreview: false))
+            text: base17 + "c", lastTranslated: base17, waited: 0.45, isFirstPreview: false))
         XCTAssertFalse(PipelineCoordinator.shouldRequestPartialPreview(
-            text: base17 + "c", lastTranslated: base17, waited: 1.19, isFirstPreview: false))
+            text: base17 + "c", lastTranslated: base17, waited: 0.44, isFirstPreview: false))
+        // 改写已撤掉原草稿，不应再等一个块。新句同文也独立请求。
+        XCTAssertTrue(PipelineCoordinator.shouldRequestPartialPreview(
+            text: "Turn right at the door", lastTranslated: "Turn left at the door", waited: 0, isFirstPreview: false))
+        XCTAssertTrue(PipelineCoordinator.shouldRequestPartialPreview(
+            text: "Hello", lastTranslated: "Hello", waited: 0, isFirstPreview: true))
+    }
+
+    func testLaneRequestsLatestRevisionWhenTextGrowsDuringTranslation() async {
+        let (c, settings, suite) = makeCoordinator()
+        let oldLatency = UserDefaults.standard.object(forKey: LocalLLMTranslator.simKey)
+        defer {
+            UserDefaults.standard.set(oldLatency, forKey: LocalLLMTranslator.simKey)
+            c.finishSeparateLanes()
+            TestSupport.cleanDefaults(suite)
+        }
+        LocalLLMTranslator.simulatedLatencyMs = 35
+        settings.progressiveTranslationOn = true
+        settings.runMode = .transformer
+        settings.sourceLocale = "en-US"
+        settings.targetLocale = "zh-Hans"
+        c.engine.configure(runMode: .transformer, model: .qwen3_0_8b, policy: .default)
+        c.gate.processVerification.enabled = false
+        let lane = RecognitionLane(origin: .system, coordinator: c)
+        c.lanes[.system] = lane
+        let meta = UtteranceMeta(streamEpoch: 1, seq: 1, audioStartMs: 100,
+                                 audioEndMs: 1000, sentenceState: .provisional)
+        let first = "Welcome to the news"
+        let latest = first + " and the weather forecast"
+        for text in [first, first + " and the weather", latest] {
+            c.handleLaneResult(origin: .system, text: text, rangeEnd: 1, isSettled: false, utteranceMeta: meta)
+        }
+        XCTAssertTrue(lane.busy)
+        let completed = await poll { !lane.busy && lane.lastTranslated == latest }
+        XCTAssertTrue(completed)
+        XCTAssertEqual(c.dispatcher.engineTranslateCount, 2)
+        XCTAssertEqual(c.stage.currentSource, latest)
+        XCTAssertEqual(c.stage.currentTarget, LocalLLMTranslator.simulatedOutput)
+        XCTAssertTrue(c.stage.targetIsProvisional)
+        XCTAssertTrue(c.recorder.cues.isEmpty)
+    }
+
+    func testNewSentencePreviewCanArriveWhilePreviousFinalIsBlocked() async {
+        let f = makeGateFixture()
+        defer { TestSupport.cleanDefaults(f.suite) }
+        f.settings.progressiveTranslationOn = true
+        let engine = Stage2DelayedEngine(gateFirst: true)
+        let dispatcher = TranslationDispatcher(engine: engine)
+        dispatcher.settings = f.settings
+        dispatcher.stage = f.stage
+        dispatcher.queue = f.queue
+        dispatcher.recorder = f.recorder
+        let first = "it is time for dinner"
+        let next = "please pass the salt"
+        f.stage.currentSource = first
+        f.queue.currentSentenceID = 1
+        f.queue.currentSourceRevision = 1
+        dispatcher.requestTranslation(first, arrival: 1, audioEnd: 1, final: false, sentenceID: 1, revision: 1)
+        let started = await poll { engine.calls.count == 1 }
+        XCTAssertTrue(started)
+        dispatcher.finishTranslate(first, sentenceID: 1, revision: 1)
+        f.stage.currentSource = next
+        f.queue.currentSentenceID = 2
+        dispatcher.requestTranslation(next, arrival: 2, audioEnd: 2, final: false, sentenceID: 2, revision: 1)
+        let early = await poll(timeout: 1) { !f.stage.currentTarget.isEmpty }
+        let preview = f.stage.currentTarget
+        engine.releaseFirst()
+        XCTAssertTrue(early)
+        XCTAssertTrue(f.stage.targetIsProvisional)
+        let finished = await poll { dispatcher.finishInflight.isEmpty && !dispatcher.busy }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(f.stage.currentSource, next)
+        XCTAssertEqual(f.stage.currentTarget, preview)
+        XCTAssertEqual(engine.calls, [first, next])
     }
 
     func testLongSentenceCoalescesToOneInFlightPlusOneQueuedWithoutCancelling() async {

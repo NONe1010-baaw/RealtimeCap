@@ -1,0 +1,26 @@
+old: cases=21 avg_char_error=0.2098 first_event_avg=4371ms first_event_max=17800ms(friends-06) first_final_avg=4371ms first_final_max=17800ms first_final>12s=1/21 finals=36 previews=0
+cand4: cases=21 avg_char_error=0.1230 first_event_avg=1285ms first_event_max=5376ms(friends-02) first_final_avg=3401ms first_final_max=6176ms first_final>12s=0/21 finals=48 previews=131
+
+per-case first_event_ms / first_final_ms / char_error:
+case         old_first new_first old_1stFinal new_1stFinal old_err new_err
+drama-01          3400       992         3400         3200   0.025   0.000
+drama-02          2600       992         2600         2400   0.091   0.000
+drama-03          3000       992         3000         2784   0.333   0.000
+drama-04          3000       992         3000         2784   0.031   0.000
+drama-05          3400       992         3400         3200   0.146   0.049
+fast-01           2800       992         2800         2592   0.214   0.071
+fast-02           2600       992         2600         2592   0.125   0.000
+fast-03           3000       992         3000         2784   0.000   0.000
+fast-04           2600       992         2600         2400   0.175   0.075
+fast-05           2800       992         2800         2592   0.143   0.000
+friends-01        4600       992         4600         4384   0.482   0.445
+friends-02        6400      5376         6400         6176   0.178   0.171
+friends-03        3400      1984         3400         3200   0.783   0.611
+friends-04        9400      1184         9400         5184   0.523   0.613
+friends-05        2000      1184         2000         1792   0.259   0.224
+friends-06       17800      1376        17800         5184   0.084   0.056
+meeting-01        4400       992         4400         4192   0.115   0.000
+meeting-02        3600       992         3600         3392   0.366   0.268
+meeting-03        3400       992         3400         3200   0.114   0.000
+meeting-04        4200       992         4200         4000   0.067   0.000
+meeting-05        3400       992         3400         3392   0.152   0.000

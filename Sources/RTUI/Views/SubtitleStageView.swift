@@ -41,7 +41,7 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
 
     private var hasContent: Bool {
         // R2-6：舞台是否有内容只看实时舞台自身，不再把历史列表 cues 混进来。
-        !model.currentSource.isEmpty || !model.currentTarget.isEmpty || !model.laneCaptions.isEmpty
+        !model.liveCaption.source.isEmpty || !model.liveCaption.target.isEmpty || !model.laneCaptions.isEmpty
     }
 
     private var isLiveStage: Bool {
@@ -68,10 +68,10 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
 
     /// 与浮层同一套解析:哪个开关关掉,这里就不画哪一行。
     private var currentCaption: some View {
-        let lines = styleStore.style.lines(target: model.currentTarget,
-                                           source: model.currentSource)
+        let lines = styleStore.style.lines(target: model.liveCaption.target,
+                                           source: model.liveCaption.source)
         return VStack(spacing: 8) {
-            if let origin = model.currentOrigin {
+            if let origin = model.liveCaption.origin {
                 originTag(origin)
             }
             if !lines.target.isEmpty {

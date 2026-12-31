@@ -44,7 +44,13 @@ extension ProbeHost {
     public func runAnimProbe() {
         Task { @MainActor in
             animProbeActive = true
-            defer { animProbeActive = false }
+            // 换句会触发补念。逐帧测量时关闭朗读，避免音色加载阻塞主线程。
+            let wasSpeechEnabled = speech.enabled
+            speech.enabled = false
+            defer {
+                speech.enabled = wasSpeechEnabled
+                animProbeActive = false
+            }
             let orig = styleStore.style
             var st = orig
             st.transition.mode = .fade
@@ -164,18 +170,22 @@ extension ProbeHost {
             clearOnScreen()
             try? await Task.sleep(nanoseconds: 1_100_000_000)
 
-            // 10) 直接切换：没有任何淡入淡出，也不保留老块
+            // 10) 两次换句都早于读完时间，长句应比短句多停留，全程只有一块。
             var cutStyle = st
             cutStyle.transition.mode = .cut
             styleStore.style = cutStyle
             emitAnimPhase("cut")
             currentSource = "Cut mode: sentence one."
-            currentTarget = "直接切换：第一句。"
-            try? await Task.sleep(nanoseconds: 600_000_000)
+            currentTarget = "好的。"
+            try? await Task.sleep(nanoseconds: 250_000_000)
             pushCurrentUp()
             currentSource = "Cut mode: sentence two replaces it in one frame."
-            currentTarget = "直接切换：第二句，同帧替换。"
-            try? await Task.sleep(nanoseconds: 600_000_000)
+            currentTarget = "这是更长的一段字幕，要留出更多时间读完。"
+            try? await Task.sleep(nanoseconds: 850_000_000)
+            pushCurrentUp()
+            currentSource = "Cut mode: sentence three."
+            currentTarget = "第三句。"
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
 
             // 11) 切回 fade 后清屏（单块淡出）
             emitAnimPhase("restore")
@@ -222,7 +232,42 @@ extension ProbeHost {
             clearOnScreen()
             try? await Task.sleep(nanoseconds: 400_000_000)
 
-            // 14) 预览浮层：空屏→只淡入；预览结束只淡出
+            // 14) 只显示译文：新句尚在等译文，老块仍需上移；长过渡不能拖慢灰字预览。
+            emitAnimPhase("targetOnly")
+            var only = st
+            only.showSource = false
+            only.transition.duration = 1.0
+            styleStore.style = only
+            currentSource = "Previous line"
+            currentTarget = "上一句译文。"
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            fullShownAt = 0
+            pushCurrentUp()
+            currentSource = "Next line"
+            targetIsProvisional = true
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            currentTarget = "新句预览译文。"
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            emitAnimPhase("visibility")
+            for (src, tgt) in [(false, true), (true, false), (true, true)] {
+                var flags = st
+                flags.showSource = src
+                flags.showTarget = tgt
+                styleStore.style = flags
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                let cur = overlay.stage.current?.lines
+                let old = overlay.stage.outgoing?.lines
+                let matches = cur?.source == (src ? "Next line" : "")
+                    && cur?.target == (tgt ? "新句预览译文。" : "")
+                    && old?.source == (src ? "Previous line" : "")
+                    && old?.target == (tgt ? "上一句译文。" : "")
+                trace("animprobe: visibility source=\(src) target=\(tgt) matches=\(matches)")
+            }
+            styleStore.style = st
+            clearOnScreen()
+            try? await Task.sleep(nanoseconds: 450_000_000)
+
+            // 15) 预览浮层：空屏→只淡入；预览结束只淡出
             emitAnimPhase("preview")
             previewOverlay(seconds: 1.2)
             try? await Task.sleep(nanoseconds: 2_600_000_000)

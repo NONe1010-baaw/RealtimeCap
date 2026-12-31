@@ -55,6 +55,20 @@ final class CaptionDeliveryTests: XCTestCase {
         send(c, first, seq: 1, final: true)
     }
 
+    func testDisabledProgressiveTranslationIgnoresCachedDraft() {
+        withPipeline { c, overlay in
+            c.dispatcher.syncRouteIfNeeded()
+            let cacheKey = c.dispatcher.currentRouteSignature() + "\u{1F}" + first
+            c.dispatcher.previewCache[cacheKey] = draft
+            XCTAssertEqual(c.dispatcher.cachedTranslation(for: first), draft)
+            send(c, first, seq: 1, final: false)
+            XCTAssertEqual(c.stage.currentSource, first)
+            XCTAssertTrue(c.stage.currentTarget.isEmpty)
+            XCTAssertTrue(c.dispatcher.jobs.isEmpty)
+            XCTAssertFalse(overlay.contents.contains { $0.target == draft })
+        }
+    }
+
     func testChangingAWordDiscardsTheOldTranslationWhileAppendingKeepsIt() {
         withPipeline { c, overlay in
             let prefix = "Which one of you is going"
@@ -202,6 +216,217 @@ final class CaptionDeliveryTests: XCTestCase {
             XCTAssertEqual(c.stage.previousTarget, "是的。")
             XCTAssertEqual(c.stage.currentTarget, "对。")
             XCTAssertEqual(c.historyMarks.entries.count, 2)
+        }
+    }
+
+    func testReissuedUnconfirmedPreviewDoesNotMoveItsOwnDraftUp() {
+        withPipeline { c, overlay in
+            let original = "I would have said the right name at my wedding."
+            send(c, original, seq: 241, final: false)
+            c.stage.currentTarget = "我大概会想我的婚礼名字是合适的吧。"
+            c.stage.targetIsProvisional = true
+            send(c, original, seq: 242, final: false)
+            send(c, original, seq: 242, final: true)
+            let id = c.queue.currentSentenceID!
+            c.queue.completePending(id: id, target: "我本来会建议婚礼上那个对的称呼。", revision: c.queue.currentSourceRevision)
+            XCTAssertTrue(overlay.replaceBlocks.isEmpty)
+            XCTAssertTrue(c.stage.previousSource.isEmpty)
+            XCTAssertFalse(overlay.contents.contains { $0.source == original && $0.previousSource == original })
+            XCTAssertEqual(c.stage.currentUtteranceKey?.seq, 242)
+            XCTAssertEqual(c.recorder.cues.map(\.source), [original])
+            XCTAssertEqual(c.stage.currentTarget, "我本来会建议婚礼上那个对的称呼。")
+        }
+    }
+
+    func testRevisingCommittedLineInvalidatesTheOldHoldImmediately() {
+        withPipeline { c, _ in
+            send(c, "We will meet at the station.", seq: 1, final: true)
+            c.queue.completePending(id: 1, target: "我们在车站见。", revision: 1)
+            let oldGeneration = c.stage.holdGeneration
+            send(c, "We will meet at the airport.", seq: 1, final: false)
+            XCTAssertGreaterThan(c.stage.holdGeneration, oldGeneration)
+            XCTAssertNil(c.stage.holdTask)
+            XCTAssertFalse(c.stage.currentCommitted)
+        }
+    }
+
+    func testVerifiedCorrectionsMayReturnToOriginalWordingInOneBlock() {
+        withPipeline { c, overlay in
+            c.gate.processVerification.enabled = true
+            let station = ("We will meet at the station.", "我们在车站见。")
+            let airport = ("We will meet at the airport.", "我们在机场见。")
+            for (index, line) in [station, airport, station].enumerated() {
+                send(c, line.0, seq: 1, final: true)
+                XCTAssertEqual(c.queue.pending.map(\.source), [line.0])
+                c.queue.completePending(id: 1, target: line.1, revision: index + 1)
+                XCTAssertEqual(c.recorder.cues.map(\.source), [line.0])
+                XCTAssertEqual(c.stage.liveCaption.target, line.1)
+                XCTAssertTrue(c.stage.currentCommitted)
+            }
+            XCTAssertTrue(overlay.replaceBlocks.isEmpty)
+        }
+    }
+
+    func testDirectSwitchPacesOnlyNewSentencesAndThenMovesOneCorrectedBlockUp() {
+        for (source, target) in [(true, false), (false, true), (true, true)] {
+            withPipeline { c, overlay in
+                let stage = c.stage
+                let clock = FakeClock(100)
+                stage.clock = clock
+                c.styleStore.style.showSource = source
+                c.styleStore.style.showTarget = target
+                c.styleStore.style.transition.mode = .cut
+                stage.refreshDisplayStyle()
+                let style = c.styleStore.style
+                @MainActor func assertVisible(_ src: String, _ tgt: String, line: UInt = #line) {
+                    let snap = stage.liveCaption
+                    let lines = style.lines(target: snap.target, source: snap.source)
+                    XCTAssertEqual(lines.source, source ? src : "", line: line)
+                    XCTAssertEqual(lines.target, target ? tgt : "", line: line)
+                    XCTAssertFalse(lines.isEmpty, line: line)
+                    XCTAssertEqual(overlay.contents.last, snap, line: line)
+                }
+                send(c, first, seq: 1, final: true)
+                c.queue.completePending(id: 1, target: draft, revision: 1)
+                let duration = style.minimumCutSeconds(target: draft, source: first)
+                XCTAssertGreaterThan(duration, style.minimumCutSeconds(target: "好。", source: "OK."))
+                XCTAssertLessThanOrEqual(duration, 2.4)
+                assertVisible(first, draft)
+                clock.value += 0.1
+                send(c, next, seq: 2, final: true)
+                c.queue.completePending(id: 2, target: "有人能赚到吗？", revision: 1)
+                assertVisible(first, draft)
+                clock.value = 100 + duration - 0.01
+                stage.pushOverlayContent()
+                assertVisible(first, draft)
+                clock.value += 0.02
+                stage.pushOverlayContent()
+                assertVisible(next, "有人能赚到吗？")
+                XCTAssertTrue(overlay.replaceBlocks.isEmpty)
+                let revised = "Can any of you earn that?"
+                send(c, revised, seq: 2, final: true)
+                XCTAssertTrue(stage.currentTarget.isEmpty)
+                assertVisible(target ? next : revised, "有人能赚到吗？")
+                c.queue.completePending(id: 2, target: "你们谁能赚这么多？", revision: 2)
+                assertVisible(revised, "你们谁能赚这么多？")
+                c.styleStore.style.transition.mode = .fade
+                stage.refreshDisplayStyle()
+                send(c, "We can try.", seq: 3, final: true)
+                c.queue.completePending(id: 3, target: "我们可以试试。", revision: 1)
+                assertVisible("We can try.", "我们可以试试。")
+                XCTAssertEqual(overlay.replaceBlocks.count, 1)
+                XCTAssertEqual(stage.liveCaption.previousSource, revised)
+                XCTAssertEqual(stage.liveCaption.previousTarget, "你们谁能赚这么多？")
+                XCTAssertNotEqual(stage.liveCaption.utteranceKey, stage.liveCaption.previousUtteranceKey)
+                XCTAssertEqual(c.recorder.cues.map(\.source), [first, revised, "We can try."])
+            }
+        }
+    }
+
+    func testBurstKeepsEachSettledSentenceInOrderAndCoalescesItsRevisions() {
+        for (src, tgt) in [(true, false), (false, true), (true, true)] {
+            withPipeline { c, _ in
+                let clock = FakeClock(20)
+                c.stage.clock = clock
+                c.styleStore.style.showSource = src
+                c.styleStore.style.showTarget = tgt
+                c.styleStore.style.transition.mode = .cut
+                c.stage.refreshDisplayStyle()
+                send(c, "One.", seq: 1, final: true)
+                c.queue.completePending(id: 1, target: "第一句。", revision: 1)
+                send(c, "Two.", seq: 2, final: true)
+                c.queue.completePending(id: 2, target: "第二句。", revision: 1)
+                send(c, "Second.", seq: 2, final: true)
+                c.queue.completePending(id: 2, target: "第二条。", revision: 2)
+                send(c, "Three.", seq: 3, final: true)
+                c.queue.completePending(id: 3, target: "第三句。", revision: 1)
+                XCTAssertEqual(c.stage.liveCaption.source, "One.")
+                clock.value += 1.2
+                c.stage.pushOverlayContent()
+                XCTAssertEqual(c.stage.liveCaption.source, "Second.")
+                XCTAssertEqual(c.stage.liveCaption.target, "第二条。")
+                clock.value += 1.2
+                c.stage.pushOverlayContent()
+                XCTAssertEqual(c.stage.liveCaption.source, "Three.")
+                XCTAssertEqual(c.stage.liveCaption.target, "第三句。")
+                XCTAssertEqual(c.recorder.cues.count, 3)
+            }
+        }
+    }
+
+    func testTargetOnlyCutCanDeliverTheFirstLateTranslationWhileTheNextIsPending() {
+        withPipeline { c, _ in
+            let clock = FakeClock(30)
+            c.stage.clock = clock
+            c.styleStore.style.showSource = false
+            c.styleStore.style.showTarget = true
+            c.styleStore.style.transition.mode = .cut
+            c.stage.refreshDisplayStyle()
+            send(c, first, seq: 1, final: true)
+            send(c, next, seq: 2, final: true)
+            c.queue.completePending(id: 1, target: draft, revision: 1)
+            XCTAssertEqual(c.stage.liveCaption.target, draft)
+            XCTAssertEqual(c.stage.currentSource, next)
+            c.queue.completePending(id: 2, target: "有人能赚到吗？", revision: 1)
+            XCTAssertEqual(c.stage.liveCaption.target, draft)
+            clock.value += 3
+            c.stage.pushOverlayContent()
+            XCTAssertEqual(c.stage.liveCaption.target, "有人能赚到吗？")
+            XCTAssertTrue(c.stage.previousSource.isEmpty)
+        }
+    }
+
+    func testSwitchingToMoveUpWhileWaitingHandsOffExactlyOneReadableCaption() {
+        withPipeline { c, overlay in
+            let clock = FakeClock(40)
+            c.stage.clock = clock
+            c.styleStore.style.showSource = false
+            c.styleStore.style.showTarget = true
+            c.styleStore.style.transition.mode = .cut
+            c.stage.refreshDisplayStyle()
+            send(c, first, seq: 1, final: true)
+            c.queue.completePending(id: 1, target: draft, revision: 1)
+            c.stage.currentTarget = "你好。我是实时字幕翻译器。"
+            XCTAssertEqual(c.stage.currentTarget, draft)
+            send(c, next, seq: 2, final: true)
+            clock.value += 0.2
+            c.styleStore.style.transition.mode = .fade
+            c.stage.refreshDisplayStyle()
+            XCTAssertEqual(overlay.replaceBlocks.count, 1)
+            XCTAssertEqual(c.stage.liveCaption.previousTarget, draft)
+            XCTAssertEqual(c.stage.liveCaption.source, next)
+            XCTAssertTrue(c.stage.liveCaption.target.isEmpty)
+            c.queue.completePending(id: 2, target: "有人能赚到吗？", revision: 1)
+            clock.value += 3
+            c.stage.pushOverlayContent()
+            XCTAssertEqual(overlay.replaceBlocks.count, 1)
+            XCTAssertEqual(c.stage.liveCaption.previousTarget, draft)
+            XCTAssertEqual(c.stage.liveCaption.target, "有人能赚到吗？")
+        }
+    }
+
+    func testTargetOnlyWaitsForARealTranslationAndClearDiscardsAnyScheduledSwitch() {
+        withPipeline { c, overlay in
+            let clock = FakeClock(50)
+            c.stage.clock = clock
+            c.styleStore.style.transition.mode = .cut
+            c.styleStore.style.showSource = false
+            send(c, first, seq: 1, final: true)
+            c.queue.completePending(id: 1, target: draft, revision: 1)
+            let count = overlay.contents.count
+            clock.value = 56
+            send(c, next, seq: 2, final: true)
+            XCTAssertEqual(c.stage.liveCaption.target, draft)
+            XCTAssertFalse(overlay.contents.dropFirst(count).contains { $0.target.isEmpty })
+            c.queue.completePending(id: 2, target: "有人能赚到吗？", revision: 1)
+            XCTAssertEqual(c.stage.liveCaption.target, "有人能赚到吗？")
+            send(c, "One more.", seq: 3, final: true)
+            c.queue.completePending(id: 3, target: "再来一遍。", revision: 1)
+            XCTAssertEqual(c.stage.liveCaption.target, "有人能赚到吗？")
+            c.stage.clearOnScreen()
+            clock.value += 5
+            c.stage.pushOverlayContent()
+            XCTAssertEqual(c.stage.liveCaption, OverlayContent())
         }
     }
 }

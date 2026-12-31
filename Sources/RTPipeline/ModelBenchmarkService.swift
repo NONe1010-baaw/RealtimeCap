@@ -5,6 +5,7 @@ import RTCore
 import RTASR
 import RTModel
 import RTTranslation
+import RTVerify
 
 // MARK: - 模型自身处理延迟测速服务（2026-12-30）
 //
@@ -352,19 +353,33 @@ public final class RealModelBenchmarker: ModelBenchmarking, @unchecked Sendable 
             case .review:
                 system = LocalLLMTranslator.reviewSystemPrompt(target: "zh-Hans")
                 user = LocalLLMTranslator.reviewUserMessage(source: source, translation: translation)
-                maxTokens = 64
-                temperature = 0.1
+                // 与运行时复核请求一致：温度取 params，token 上限取 maxTokens(forTextLength:)。
+                maxTokens = PromptLibrary.params.review.maxTokens(forTextLength: translation.count)
+                temperature = PromptLibrary.params.review.temperature
             case .recognition:
                 fatalError("unreachable")
+            }
+            if stage == .review {
+                // 固定测例的复核回复必须符合运行时输出契约（OK / FIX: ... / UNSURE）；
+                // 不计入耗时样本，只负责格式门禁（同时充当一次预热）。
+                _ = try await Self.measureLLMRequest(
+                    port: port, key: key, alias: model.serverModelID,
+                    system: system, user: user, maxTokens: maxTokens,
+                    temperature: temperature, stage: stage, source: source,
+                    validateReviewReply: true)
             }
             let total = ModelRecommendationRules.warmupCount + ModelRecommendationRules.measuredSampleCount
             for i in 0..<total {
                 try Task.checkCancellation()
-                let ms = try await Self.measureLLMRequest(
+                // 复核用固定输出长度测吞吐：所有模型都强制生成相同 token 数（ignore_eos），
+                // 总耗时只反映 prefill + 固定长度解码速度，不再被 OK/FIX 输出长短左右。
+                let fixed = stage == .review ? ModelRecommendationRules.reviewBenchmarkOutputTokens : nil
+                let measurement = try await Self.measureLLMRequest(
                     port: port, key: key, alias: model.serverModelID,
-                    system: system, user: user, maxTokens: maxTokens,
-                    temperature: temperature, stage: stage, source: source)
-                if i >= ModelRecommendationRules.warmupCount { outcomeSamples.append(ms) }
+                    system: system, user: user, maxTokens: fixed ?? maxTokens,
+                    temperature: temperature, stage: stage, source: source,
+                    ignoreEOS: fixed != nil, expectedCompletionTokens: fixed)
+                if i >= ModelRecommendationRules.warmupCount { outcomeSamples.append(measurement.ms) }
             }
         } catch is CancellationError {
             await Self.stopServer(process)
@@ -443,10 +458,30 @@ public final class RealModelBenchmarker: ModelBenchmarking, @unchecked Sendable 
         throw ModelBenchmarkError.sampleFailed("临时 llama-server 120s 内未就绪")
     }
 
+    /// 复核回复是否为运行时接受的输出格式：OK（含旧版等价词）/ FIX: <译文> / UNSURE。
+    @MainActor
+    public static func isLegalReviewReply(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased() == "unsure" || trimmed == "不确定" { return true }
+        switch ProcessReviewer.parseReply(raw) {
+        case .passed, .correction: return true
+        case .unusable: return false
+        }
+    }
+
+    private struct LLMRequestMeasurement {
+        let ms: Double
+        let content: String
+        let completionTokens: Int?
+    }
+
     private static func measureLLMRequest(port: Int, key: String, alias: String,
                                           system: String, user: String, maxTokens: Int,
                                           temperature: Double, stage: ModelStage,
-                                          source: String) async throws -> Double {
+                                          source: String,
+                                          ignoreEOS: Bool = false,
+                                          expectedCompletionTokens: Int? = nil,
+                                          validateReviewReply: Bool = false) async throws -> LLMRequestMeasurement {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/chat/completions")!)
@@ -454,7 +489,7 @@ public final class RealModelBenchmarker: ModelBenchmarking, @unchecked Sendable 
         req.timeoutInterval = 30
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": alias,
             "messages": [
                 ["role": "system", "content": system],
@@ -468,6 +503,7 @@ public final class RealModelBenchmarker: ModelBenchmarking, @unchecked Sendable 
             "stream": false,
             "chat_template_kwargs": ["enable_thinking": false],
         ]
+        if ignoreEOS { body["ignore_eos"] = true }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let t0 = CFAbsoluteTimeGetCurrent()
         let (data, resp) = try await session.data(for: req)
@@ -484,6 +520,19 @@ public final class RealModelBenchmarker: ModelBenchmarking, @unchecked Sendable 
         }
         let cleaned = LocalLLMTranslator.clean(content)
         guard !cleaned.isEmpty else { throw ModelBenchmarkError.sampleFailed("返回空结果") }
+        let usage = obj["usage"] as? [String: Any]
+        let completionTokens = usage?["completion_tokens"] as? Int
+        if let expected = expectedCompletionTokens, completionTokens != expected {
+            throw ModelBenchmarkError.sampleFailed(
+                "固定输出长度不符（\(completionTokens ?? 0)/\(expected)），强制生成长度未生效")
+        }
+        if validateReviewReply {
+            let legal = await Self.isLegalReviewReply(content)
+            guard legal else {
+                throw ModelBenchmarkError.sampleFailed(
+                    "复核回复不符合 OK / FIX: / UNSURE 格式：\(cleaned.prefix(40))")
+            }
+        }
         if stage == .translation {
             guard TranslationText.isUsableTranslation(source: source, target: cleaned,
                                                       targetLocale: "zh-Hans") else {
@@ -491,7 +540,7 @@ public final class RealModelBenchmarker: ModelBenchmarking, @unchecked Sendable 
             }
         }
         guard elapsed.isFinite, elapsed > 0 else { throw ModelBenchmarkError.sampleFailed("耗时无效") }
-        return elapsed
+        return LLMRequestMeasurement(ms: elapsed, content: content, completionTokens: completionTokens)
     }
 
     private static func stopServer(_ process: Process) async {

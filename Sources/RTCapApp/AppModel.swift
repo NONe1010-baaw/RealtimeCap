@@ -109,7 +109,7 @@ final class AppModel: ObservableObject {
         SubtitleLog.shared.beginSession()
         styleStore.onStyleChange = { [weak self] in
             guard let self else { return }
-            self.overlay.applyStyle(self.styleStore.style)
+            self.pipeline.stage.refreshDisplayStyle()
         }
         // 阶段 2：浮层不再反向持有 AppModel，也不直接写 styleStore；
         // 拖拽写回经这两个回调走（setOffset 触发正常落盘防抖 + 通知，松开鼠标时 flush 立即落盘）。
@@ -190,12 +190,11 @@ final class AppModel: ObservableObject {
                       reviewPreference: pipeline.gate.processVerification.reviewPreference)
     }
 
-    /// 应用场景预设：同步翻译/识别选择、复核偏好与复核预算；运行中不改（模型包安装只在停止状态发生）。
+    /// 应用场景预设时同步模型选择。复核预算独立随用户选择的档位生效。
     func applyScenePreset(_ preset: ModelScenePreset) {
         guard !isRunning else { return }
         settings.applyScenePreset(preset)
         pipeline.gate.processVerification.reviewPreference = preset.reviewPreference
-        pipeline.gate.reviewBudgetRatio = preset.reviewBudgetRatio
         modelPackStore.updateDefaults(currentModelDefaults())
     }
 

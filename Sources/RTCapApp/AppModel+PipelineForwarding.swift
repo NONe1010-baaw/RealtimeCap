@@ -95,6 +95,7 @@ extension AppModel {
     var currentSource: String { get { pipeline.stage.currentSource } set { pipeline.stage.currentSource = newValue } }
     var currentTarget: String { get { pipeline.stage.currentTarget } set { pipeline.stage.currentTarget = newValue } }
     var currentTargetState: TargetState { pipeline.stage.currentTargetState }
+    var liveCaption: OverlayContent { pipeline.stage.liveCaption }
     var displayState: StageDisplayState { pipeline.stage.displayState }
     var currentOrigin: CaptureSourceTag? { get { pipeline.stage.currentOrigin } set { pipeline.stage.currentOrigin = newValue } }
     var previousOrigin: CaptureSourceTag? { get { pipeline.stage.previousOrigin } set { pipeline.stage.previousOrigin = newValue } }

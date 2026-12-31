@@ -164,8 +164,7 @@ public final class SentenceQueue: ObservableObject {
                 guard let key = utteranceKey, let u = adm.utterance(for: key) else { return false }
                 if u.historyMark == nil && u.status != .history && u.status != .committed { return true }
                 // HV-33：同 sentenceKey 的新 revision（文本已改写）允许进入队列原位更新同一历史行/同一 mark。
-                if let mark = u.historyMark, mark.source != cleanText { return true }
-                return false
+                return stage.revisesActiveMark(source: cleanText, key: key)
             }()
             if alreadyAdmitted {
                 // 直接进入后续过程验证/入队
@@ -237,8 +236,9 @@ public final class SentenceQueue: ObservableObject {
             return
         }
         let normText = CueText.normalizedForCompare(text)
-        let sameCommittedText = CueText.normalizedForCompare(lastCommittedSource) == normText
-            || (stage.currentHistoryMark.map { CueText.normalizedForCompare($0.source) == normText } ?? false)
+        // A → B → A 时要与当前行的 B 比，首次提交的 A 已经被改写。
+        let committedSource = sameOccurrenceAsScreen ? stage.currentHistoryMark?.source : nil
+        let sameCommittedText = CueText.normalizedForCompare(committedSource ?? lastCommittedSource) == normText
         if isRecentCommitted(text, utteranceKey: utteranceKey), sameCommittedText {
             // HV-33：同一 sentenceKey 的同文重复才幂等跳过；同 key 新 revision（改写文本）允许原位更新。
             RuntimeClock.trace("queue: 跳过(最近已提交过同实例)")
@@ -367,6 +367,7 @@ public final class SentenceQueue: ObservableObject {
             // 不再在这里手工把 isFinal 置 true 绕过历史标记与草稿规则。
             if recorder.finalizeHistory(sentenceID: id, target: cleanTarget, revision: revision,
                                         verified: effectiveState == .verified) {
+                stage.completeBufferedCut(recorder.cues[idx])
                 if currentSentenceID == id, let mark = recorder.cues[idx].historyMark {
                     stage.currentHistoryMark = mark
                 }
@@ -402,12 +403,7 @@ public final class SentenceQueue: ObservableObject {
             return
         }
         // HV-33：同一 sentenceKey 的 revision 改写允许原位更新同一行；只有同 key 同文重复才幂等跳过。
-        let ownMark = stage.currentHistoryMark
-        let updatingSameSentence = first.utteranceKey != nil
-            && stage.currentUtteranceKey == first.utteranceKey
-            && ownMark?.utteranceKey == first.utteranceKey
-            && CueText.normalizedForCompare(ownMark?.source ?? "") != CueText.normalizedForCompare(first.source)
-            && CueText.normalizedForCompare(lastCommittedSource) != CueText.normalizedForCompare(first.source)
+        let updatingSameSentence = stage.revisesActiveMark(source: first.source, key: first.utteranceKey)
         if isRecentCommitted(first.source, utteranceKey: first.utteranceKey), !updatingSameSentence {
             RuntimeClock.trace("queue: #\(first.id) 同实例已定稿提交过,跳过重复上屏")
             pending.removeFirst()
@@ -461,6 +457,8 @@ public final class SentenceQueue: ObservableObject {
             RuntimeClock.trace("queue: #\(first.id) 译文未回,先用原文上屏")
         }
 
+        stage.beginDisplayUpdate()
+        defer { stage.endDisplayUpdate() }
         // 屏上是另一句/另一次话语已定稿的内容 → 顶上去（同文但新实例也要上移）;未定稿行直接覆盖
         if stage.currentCommitted, !updatingSameSentence,
            (stage.currentSource != first.source

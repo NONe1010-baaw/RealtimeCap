@@ -360,28 +360,33 @@ public enum HoldMode: String, Codable, CaseIterable, Sendable, Identifiable {
 }
 
 public struct HoldStyle: Codable, Equatable, Sendable {
-    /// 「保留上一句」开关（2026-12-27 第二版重新生效，默认开）。
-    ///
-    /// 开：换句时上一句整块一帧移到新句正上方（间距 8pt），保持清晰到「读完所需时间」满足，
-    /// 再按「老句淡出时长」慢慢淡出并移除（见 SubtitleOverlay.swift 的老句状态机）。
-    /// 关：换句时上一句直接消失 —— 不上移、不保留。
+    /// 兼容旧样式文件与探针。用户设置由「切换方式」统一决定是否保留上一句。
     public var keepPrevious: Bool = true
     public var mode: HoldMode = .auto
     /// 固定模式下的停留时长(秒)。自动模式下不使用。
     public var seconds: Double = 4.0
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try c.decodeIfPresent(HoldMode.self, forKey: .mode) ?? .auto
+        seconds = try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 4.0
+        keepPrevious = try c.decodeIfPresent(Bool.self, forKey: .keepPrevious) ?? true
+    }
 }
 
 /// 新句替换旧句时的过渡方式（2026-12-27 第二版：老句上移、读够再慢慢消失）。
 ///
 /// 过渡只作用于「字幕块」：新句在主位置淡入（只动不透明度），老句整块一帧移到新句正上方（不做滑动动画），
 /// 窗口 frame 永不变，也不做 SwiftUI 布局动画。
-///   cut  → 直接切换：同一帧换掉当前块，没有任何淡入淡出
+///   cut  → 直接切换：按可见主行长度保留阅读时间，再一次换掉当前块
 ///   fade → 新句在主位置淡入（时长 = duration）；老句整块一帧上移到新句正上方 8pt、保持清晰到
 ///          「读完所需时间 − 已完整显示的时间」满足，再按 oldFadeDuration（默认 0.8s）淡出并移除。
 ///          配置枚举的原值仍是 fade（旧 style.json 兼容）；界面上的叫法改为「老句上移」。
 public struct TransitionStyle: Codable, Equatable, Sendable {
     public enum Mode: String, Codable, CaseIterable, Sendable {
-        /// 直接切换:零延迟,画面瞬变
+        /// 单块直接切换，不叠放上一句。
         case cut
         /// 老句上移：换句时新句在原位淡入，老句整块一帧移到新句正上方，
         /// 保持清晰到读完所需时间满足后再淡出（配置原值仍叫 fade，旧配置兼容）。
@@ -461,7 +466,13 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     /// 停留时长与「上一句是否留在上面」
     public var hold = HoldStyle()
     /// 新句替换旧句时的过渡方式与时长
-    public var transition = TransitionStyle()
+    public var transition = TransitionStyle() {
+        didSet {
+            if transition.mode != oldValue.mode {
+                hold.keepPrevious = transition.mode == .fade
+            }
+        }
+    }
     /// 配置结构版本。3 = 所有行字号统一(原文比例也抬到 100%)。
     public var schemaVersion: Int = 3
 
@@ -488,6 +499,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         showSource = try c.decodeIfPresent(Bool.self, forKey: .showSource) ?? true
         hold = try c.decodeIfPresent(HoldStyle.self, forKey: .hold) ?? d.hold
         transition = try c.decodeIfPresent(TransitionStyle.self, forKey: .transition) ?? d.transition
+        // 老版本把已移除的独立开关也写进了当前样式和预设。初始化时不会调用 didSet。
+        hold.keepPrevious = transition.mode == .fade
         let schema = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         schemaVersion = 3
         if schema < 3 {
@@ -515,9 +528,17 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         case .fixed:
             return min(max(hold.seconds, Self.minHold), Self.maxHold)
         case .auto:
-            let main = showTarget ? target : source
+            let main = showTarget && !target.isEmpty ? target : (showSource ? source : "")
             return Self.autoHoldSeconds(chars: main.count)
         }
+    }
+
+    /// 直接换句的最短阅读时间。只计可见主行，按实际已显示时间抵扣。
+    /// 与静音后的消失时间分开，连续对白限制在 0.8–2.4 秒，避免积累延迟。
+    public func minimumCutSeconds(target: String, source: String) -> Double {
+        let main = showTarget && !target.isEmpty ? target : (showSource ? source : "")
+        guard !main.isEmpty else { return 0 }
+        return min(2.4, max(0.8, 0.6 + 0.055 * Double(main.count)))
     }
 
     /// 旧版「上一句停留」时长（已不用于过渡：2026-12-27 第二版里老句在正上方保持「读完所需时间」，

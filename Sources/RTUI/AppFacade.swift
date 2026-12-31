@@ -73,6 +73,7 @@ public protocol AppFacade: ObservableObject {
     var currentSource: String { get }
     var currentTarget: String { get }
     var currentTargetState: TargetState { get }
+    var liveCaption: OverlayContent { get }
     var displayState: StageDisplayState { get }
     var currentAsrMs: Double { get }
     var currentMtMs: Double { get }

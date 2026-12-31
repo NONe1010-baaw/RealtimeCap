@@ -316,6 +316,8 @@ public final class TranslationEngine: ObservableObject {
                 refreshRouteText()
                 return r
             } catch {
+                // 已被定稿取代的预览无需再排队占用机翻通道。
+                try Task.checkCancellation()
                 lastRoute = "machine"; refreshRouteText()
                 return try await translateMachine(request.text)
             }
@@ -327,6 +329,31 @@ public final class TranslationEngine: ObservableObject {
         guard session != nil else { throw EngineError.noSession }
         return try await withCheckedThrowingContinuation { cont in
             jobs.append(Job(text: text, continuation: cont))
+        }
+    }
+
+    /// 自动模式用已就绪的本地语言包先出灰字，不占用上一句定稿的模型队列。
+    /// 不触发下载、联网、切换路由或修改定稿的耗时与错误状态。
+    public func quickLocalPreview(_ text: String) async -> RawTranslation? {
+        guard runMode == .autoFallback, transformerRouteActive, remote == nil,
+              prep.isReady, let session, !Task.isCancelled else { return nil }
+        let start = Date()
+        let input = LocalLLMTranslator.previewSource(text)
+        // 冷启动时端上翻译本身可能超过 350ms。给它一个短句内的机会，
+        // 避免丢掉快完成的结果、再排到上一句定稿后面。成功即返回，不等满时限。
+        let timeout = min(0.8, policy.thresholdMs / 1000)
+        do {
+            let result = try await Self.withTimeout(seconds: timeout) {
+                guard await session.isReady else { throw EngineError.notReady }
+                return try await session.translate(input).targetText
+            }
+            return RawTranslation(text: result, elapsed: Date().timeIntervalSince(start))
+        } catch {
+            if !Task.isCancelled {
+                let ms = Int(Date().timeIntervalSince(start) * 1000)
+                trace("本地预览未完成 \(ms)ms，转常规预览（\(type(of: error))）")
+            }
+            return nil
         }
     }
 

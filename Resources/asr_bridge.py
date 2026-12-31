@@ -16,7 +16,7 @@ stdout: 每行一个 JSON 对象（HV-32：每个结果带话语实例元数据�
 
 --backend 二选一（对应三种运行模式）：
     qwen3       mlx-qwen3-asr 流式（窗口重解码）      —— 多模态 Transformer
-    sensevoice  sherpa-onnx SenseVoice + silero VAD   —— 本地老式（VAD 一句一解）
+    sensevoice  sherpa-onnx SenseVoice + silero VAD   —— 本地老式（段内预览，段尾定稿）
     zipformer   sherpa-onnx zipformer 流式            —— 本地老式（原生流式）
 
 语义：
@@ -42,7 +42,7 @@ from collections import deque
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from asr_sentence_cutter import SentenceCutter, SentenceEvent, ends_sentence  # 断句模块（句子槽状态机，见其头部注释）
+from asr_sentence_cutter import SentenceCutter, SentenceEvent, ends_sentence, has_valid_text, normalize_text  # 断句模块（句子槽状态机，见其头部注释）
 from asr_audio_timeline import (AudioInputQueue, DecodeBudgetTracker, FrameDecoder, FramedAudioAssembler,
                                 KIND_AUDIO, KIND_GAP)  # 采集时钟/分帧/丢块队列/解码预算
 
@@ -308,9 +308,11 @@ class Qwen3Backend:
 
 
 class SenseVoiceBackend:
-    """sherpa-onnx SenseVoice（离线）+ silero VAD 分段：一句说完解一次。"""
+    """sherpa-onnx SenseVoice（离线）+ silero VAD 分段：段内预览，段尾用完整音频定稿。"""
 
     name = "sensevoice"
+    VAD_WINDOW = 512
+    PREVIEW_INTERVAL = 16000  # 1s @ 16 kHz
 
     def __init__(self, model_dir, vad_model, lang, threads):
         self.model_dir = model_dir
@@ -337,11 +339,25 @@ class SenseVoiceBackend:
         cfg.silero_vad.threshold = 0.5
         cfg.silero_vad.min_silence_duration = 0.25
         cfg.silero_vad.min_speech_duration = 0.25
-        cfg.silero_vad.max_speech_duration = 15.0
-        cfg.silero_vad.window_size = 512
+        cfg.silero_vad.max_speech_duration = 4.0
+        cfg.silero_vad.window_size = self.VAD_WINDOW
         cfg.sample_rate = 16000
         cfg.num_threads = 1
         self.vad = sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=120)
+        self.reset_stream()
+
+    def reset_stream(self):
+        self.vad.reset()
+        self.tail = np.empty(0, dtype=np.float32)
+        self.samples = 0
+        self.seq = 1
+        self._reset_preview()
+
+    def _reset_preview(self):
+        self.next_preview = None
+        self.last_text = ""
+        self.tentative = ""
+        self.revision = 0
 
     def _decode(self, samples):
         s = self.rec.create_stream()
@@ -349,35 +365,74 @@ class SenseVoiceBackend:
         self.rec.decode_stream(s)
         return (s.result.text or "").strip()
 
-    def feed(self, block):
-        """返回 (completed_text, decode_ms)；没说完返回 (\"\", 0)。"""
-        self.vad.accept_waveform(block)
-        if self.vad.empty():
-            return "", 0.0
+    def _recognize(self, segment, final):
+        start = max(0, int(segment.start))
+        arr = np.asarray(segment.samples, dtype=np.float32)
+        if not len(arr):
+            return None
         t0 = time.monotonic()
-        parts = []
+        text = self._decode(arr)
+        dt = (time.monotonic() - t0) * 1000.0
+        if not has_valid_text(text):
+            return None
+        if not final:
+            if text == self.last_text:
+                return None
+            token = normalize_text(text)
+            # 一个英文猜词再等一块确认，真实短句到段尾直接定稿。
+            if len(text.split()) == 1 and token.isascii() and token.isalpha() and token != self.tentative:
+                self.tentative = token
+                self.next_preview = self.samples + self.VAD_WINDOW
+                return None
+        if text != self.last_text:
+            self.revision += 1
+            self.last_text = text
+        event = SentenceEvent(seq=self.seq, revision=self.revision,
+                              state="stable_final" if final else "provisional", text=text,
+                              audio_start_ms=round(start / 16), audio_end_ms=round(self.samples / 16),
+                              boundary_reason="backend_final" if final else "")
+        return event, dt
+
+    def _drain(self):
+        results = []
         while not self.vad.empty():
-            seg = self.vad.front
-            arr = np.asarray(seg.samples, dtype=np.float32).copy()
+            result = self._recognize(self.vad.front, final=True)
             self.vad.pop()
-            txt = self._decode(arr)
-            if txt:
-                parts.append(txt)
-        return "".join(parts), (time.monotonic() - t0) * 1000.0
+            if result:
+                results.append(result)
+            self.seq += 1
+            self._reset_preview()
+        return results
+
+    def feed(self, block, allow_preview=True):
+        # 每块 3200 个样本，逐个 512 样本窗送 VAD，保存不足一窗的尾部。
+        pcm = np.concatenate((self.tail, block)) if len(self.tail) else block
+        n = len(pcm) // self.VAD_WINDOW * self.VAD_WINDOW
+        for i in range(0, n, self.VAD_WINDOW):
+            self.vad.accept_waveform(pcm[i:i + self.VAD_WINDOW])
+        self.tail = pcm[n:].copy()
+        self.samples += n
+        results = self._drain()
+        if not self.vad.is_speech_detected():
+            return results
+        if self.next_preview is None:
+            self.next_preview = self.samples + self.VAD_WINDOW
+        elif allow_preview and self.samples >= self.next_preview:
+            self.next_preview = self.samples + self.PREVIEW_INTERVAL
+            segment = self.vad.current_segment
+            if self.samples - segment.start <= 8 * 16000:
+                result = self._recognize(segment, final=False)
+                if result:
+                    results.append(result)
+        return results
 
     def finish(self):
-        # 把 VAD 里残留的尾巴冲出来，没被 VAD 判成一段的音频不硬解（宁缺勿错）
+        if len(self.tail):
+            self.vad.accept_waveform(self.tail)
+            self.samples += len(self.tail)
+            self.tail = np.empty(0, dtype=np.float32)
         self.vad.flush()
-        t0 = time.monotonic()
-        parts = []
-        while not self.vad.empty():
-            seg = self.vad.front
-            arr = np.asarray(seg.samples, dtype=np.float32).copy()
-            self.vad.pop()
-            txt = self._decode(arr)
-            if txt:
-                parts.append(txt)
-        return "".join(parts), (time.monotonic() - t0) * 1000.0
+        return self._drain()
 
 
 class ZipformerBackend:
@@ -735,7 +790,7 @@ def main():
             emit(base)
 
     def emit_partial(text, dt_ms):
-        """兼容旧后端（sensevoice/zipformer）/日志：发 provisional 事件（带完整实例字段）。"""
+        """兼容旧后端（zipformer）/日志：发 provisional 事件（带完整实例字段）。"""
         nonlocal prev_text, legacy_seq, legacy_partial_rev
         t = (text or "").strip()
         if not t or t == prev_text:
@@ -819,6 +874,10 @@ def main():
                     _send_event(ev, 0.0)
             except Exception as e:  # noqa: BLE001
                 emit({"type": "log", "message": "cutter: audio_gap 定稿异常：%s" % e})
+        if args.backend == "sensevoice":
+            for ev, dt in backend.finish():
+                ev.boundary_reason = "audio_gap"
+                _send_event(ev, dt)
         _reset_stream_context(base_samples=int(next_start_sample))
         emit({
             "type": "health",
@@ -1189,9 +1248,9 @@ def main():
                     if args.debug_levels and (audio_in.captured_samples / 16000.0 - debug_last_t) >= 1.0:
                         debug_last_t = audio_in.captured_samples / 16000.0
                         emit({"type": "log", "message": "level: %.1f dBFS voice=1 action=feed" % block_dbfs(block)})
-                    text, dt = backend.feed(block)
-                    if text:
-                        emit_final(text, dt)
+                    # 积压时只跳过预览，始终处理定稿。
+                    for ev, dt in backend.feed(block, allow_preview=args.batch_input or audio_in.qsize() < 2):
+                        _send_event(ev, dt)
                 else:
                     partial, final = backend.feed(block)
                     dt = (time.monotonic() - d0) * 1000.0
@@ -1230,9 +1289,8 @@ def main():
             for ev in evs:
                 _send_event(ev, dt)
         elif args.backend == "sensevoice":
-            text, dt = backend.finish()
-            if text:
-                emit_final(text, dt)
+            for ev, dt in backend.finish():
+                _send_event(ev, dt)
         else:
             text = backend.finish()
             if text:
