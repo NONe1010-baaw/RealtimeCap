@@ -59,7 +59,7 @@
 | **采集来源** | 电脑内部（Core Audio Process Tap，只申请系统音频录制权限）与外部麦克风（AVAudioEngine，可选语音处理）；两路都开时可选「合并成一路」或「分开识别并标来源」；监听中先暂停再改采集来源/会议模式 |
 | **识别** | 系统 `SpeechTranscriber` 兜底，或本地流式识别（Qwen3-ASR 0.6B/1.7B、SenseVoice、Zipformer）；支持 `transformer` / `fallback_only` / `auto_fallback` 三种运行模式 |
 | **翻译** | 兜底机翻可选本地 `Translation.framework` 或在线接口（腾讯 / 有道 / MyMemory，需用户确认）；上方由本地 Transformer（Qwen3.5 0.8B / 4B 官方或自由版）优化译文 |
-| **过程验证与复核** | 过程验证逐环节校验；Transformer 复核可独立选择 4B/0.8B、官方/自由版，低内存/低电量/≤8GB 机器 4B 自动降 0.8B；译文语言校验失败会无上下文严格重试 |
+| **过程验证与复核** | 过程验证逐环节校验；Transformer 复核可独立选择 4B/0.8B、官方/自由版，低内存/低电量/≤8GB 机器 4B 自动降 0.8B；复核档位分高 / 中 / 低三档（每 4 句最多复核 2 / 1 / 1 句，高档加查长句和专名）；译文语言校验失败会无上下文严格重试 |
 | **字幕浮层** | 字号/行距/字重/字体/文字颜色随屏幕与背景自动决定；背景三选一（毛玻璃 / 纯色 / 无，无背景自动加黑色描边）、背景不透明度、模糊强度、圆角；九宫格锚点 + 格内位置 0–100%、自动字幕宽度、鼠标穿透、始终置顶、是否覆盖菜单栏与 Dock；分开识别时每句带「电脑」/「现场」标签 |
 | **显示内容** | 「显示译文」「显示原文」两个独立开关 → 双语 / 只译文 / 只原文 / 都不显示 |
 | **字幕停留与切换** | 消失时间可选自动（按主行字数估算 2.2–9 秒）或固定 1.5–12 秒；切换方式可选直接切换或老句上移（新句原地淡入；老句整块移到新句正上方，保持到读完所需时间后再淡出；快速连换最多保留新旧两块） |
@@ -110,7 +110,7 @@
 
 **容易误解的两点：**
 
-1. **0.2.14 的 DMG 不包含任何模型，也不包含 Python 与 llama-server 运行时**（`package.sh` 有“无模型/无大体积载荷”硬校验）。但「模型管理 › 运行时」页和首次启动页提供 **「一键安装运行时（Python + llama.cpp）」** 与逐项重新安装：App 从 `models_link.json` 的 `runtime` 段下载并校验 uv、Python 3.12、`mlx_qwen3_asr`、`sherpa_onnx` 与 `llama-server`，安装到 `~/Library/Application Support/RealtimeCap/Runtime/`，无需用户自行准备 Python 环境或命令行拉起 `llama-server`。已有的 `~/LocalEngines` 旧运行时仍兼容并优先显示为“正在使用”。
+1. **0.2.21 的 DMG 不包含任何模型，也不包含 Python 与 llama-server 运行时**（`package.sh` 有“无模型/无大体积载荷”硬校验）。但「模型管理 › 运行时」页和首次启动页提供 **「一键安装运行时（Python + llama.cpp）」** 与逐项重新安装：App 从 `models_link.json` 的 `runtime` 段下载并校验 uv、Python 3.12、`mlx_qwen3_asr`、`sherpa_onnx` 与 `llama-server`，安装到 `~/Library/Application Support/RealtimeCap/Runtime/`，无需用户自行准备 Python 环境或命令行拉起 `llama-server`。已有的 `~/LocalEngines` 旧运行时仍兼容并优先显示为“正在使用”。
 2. 程序不会在本地路线失败时偷偷改用在线翻译：`translationMode` 是显式二选一；缺模型/缺运行时会明确报错，不会静默替换模型。
 3. **兜底机翻的新配置初始值**：`SettingsStore.initialTranslationMode` 在没有已保存选择时默认 `online`，但在线通道受 `OnlineTranslationConsent` 拦截——未手动同意前不会发送识别文本，设置页会显示同意/拒绝按钮；要完全离线，请选「本地」并确认 Apple 语言包就绪。
 
@@ -162,11 +162,11 @@ open build/RealtimeCap.app
 ./package.sh        # → releases/实时翻译-<版本>-<架构>.{zip,dmg}
 ```
 
-当前版本产物（本机，`releases/` 已被 `.gitignore` 忽略，不随仓库提交）：
+当前版本产物（已随仓库提交到 `releases/`，GitHub 上保留 0.2.18、0.2.20、0.2.21 三个版本，更早的 0.2.2–0.2.17 已从仓库移除）：
 
-- `releases/实时翻译-0.2.14-arm64.dmg`（约 5.1 MB；**不含模型和运行时，首次在 App 内一键安装**）
-- `releases/实时翻译-0.2.14-arm64.zip`（约 4.6 MB）
-- DMG SHA-256：见 `releases/实时翻译-0.2.14-arm64.dmg.sha256`（`b4da831556e7a33279f30bd6f6644d3801cb60c51a290aa64bf3bb7961f9af65`）
+- `releases/实时翻译-0.2.21-arm64.dmg`（约 5.3 MB；**不含模型和运行时，首次在 App 内一键安装**）
+- `releases/实时翻译-0.2.21-arm64.zip`（约 4.8 MB）
+- DMG SHA-256：见 `releases/实时翻译-0.2.21-arm64.dmg.sha256`（`22861574919e1922707cd14f168f139187bf345ab2aea3bac70a8f4145cb5462`）
 
 安装步骤：双击 DMG → 把「实时翻译.app」拖入 Applications → 首次打开若被系统拦截，右键 → 打开，或执行：
 
@@ -231,7 +231,7 @@ swift build -c release --disable-sandbox
 
 | # | 验收标准（可操作、可复现） |
 | --- | --- |
-| AC-1 | `./build.sh` 成功；`open build/RealtimeCap.app` 打开主工作台；`/Applications/实时翻译.app/Contents/Info.plist` 的版本为 `0.2.14`（build 43）。 |
+| AC-1 | `./build.sh` 成功；`open build/RealtimeCap.app` 打开主工作台；`/Applications/实时翻译.app/Contents/Info.plist` 的版本为 `0.2.21`（build 51）。 |
 | AC-2 | 首次启动在未检测到模型时出现安装模型包页；选择标准包可下载安装，或从 `.rtmodelpack` 导入；「运行时」页支持一键安装/重新安装 Python 与 llama.cpp 并显示进度、结果与来源；模型与运行时下载只读取 `Resources/models_link.json`（或 App Support 同名覆盖）。 |
 | AC-3 | 在「实时翻译」页选择识别语言英语（美国）、翻译语言中文（简体），采集打开「电脑内部」，点击开始后系统请求系统音频录制权限，允许后开始监听。 |
 | AC-4 | 播放英文语音时，浮层出现原文 + 中文字幕；同句补字原地更新，新句出现时老句上移后淡出；快速连换最多保留新旧两块；鼠标穿透开启时点击浮层下方播放器控件不被拦截。 |
@@ -241,8 +241,11 @@ swift build -c release --disable-sandbox
 | AC-8 | 用英语→中文测试集回放，译文不残留英文原句（数字、专名等允许项除外）；若首译触发语言校验失败，日志出现严格重试且最终不展示原文语言。 |
 | AC-9 | 「模型管理 › 运行时」页的系统语音资产区能列出 Apple Speech/Translation `.asset` 及大小；每个资产有「删除」入口，点按先弹确认框说明需管理员授权，并提供「打开系统设置清理」；确认后删除成功提示并刷新列表。 |
 
-**本次可复查的验证记录（2026-12-30）：**
+**本次可复查的验证记录（2026-12-30 ～ 2026-12-31）：**
 
+- 0.2.21 安装包校验：`shasum -a 256 -c 实时翻译-0.2.21-arm64.dmg.sha256` → **OK**；`Resources/Info.plist` 版本 `0.2.21`（build 51）。
+- 0.2.19 复核测速口径修正（2026-12-31）：`swift test --disable-sandbox` **343 tests / 1 skipped / 0 failures**；Python **73 tests OK**；`./scripts/check-imports.sh` **PASS（138 个 Swift 文件）**；复核 P90：0.8B 官方 205.2 ms（推荐）、0.8B 自由版 206.0 ms、4B 官方 711.7 ms、4B 自由版 743.5 ms；详见 `docs/复核测速口径修正-20261231.md`。
+- 0.2.18 字幕延迟修复（SenseVoice 预览 + 定稿，2026-12-31）：`swift test --disable-sandbox` **342 tests / 1 skipped / 0 failures**；Python **73 tests OK**；`./scripts/check-imports.sh` **PASS（138 个 Swift 文件）**；真实 `afplay` 播放 friends-06，首条中文上屏 16816 ms → **1903 ms**、平均字错误率 0.2098 → **0.1230**；详见 `docs/字幕延迟交接-20261231/实施报告-字幕延迟-20261231.md`。
 - 0.2.14 回归：`swift test --disable-sandbox`：**295 tests / 0 failures**；`python3 -m unittest discover -s Tests/Python`：**58 tests OK**；`./scripts/check-imports.sh`：**PASS（132 个 Swift 文件）**；`python3 scripts/verify-model-lock.py`：**PASS（13 条权重/5 个模型包）**；`./verify-dup.sh`：**5/5 PASS**；
 - 0.2.14 音频中断重复 final 修复实测（LIBVIO《老友记》S01E03 真机 App 暂停/继续、视频暂停/恢复；护栏 3 次真机拦截；VouchLens 判定 **5/5 通过**，runId `f2f46a93184c650137e75c0ed1bbf333`，报告见 `docs/TestLens验证报告-0.2.14-中断重复定稿修复-20261230.md`）；
 - 0.2.13 三门槛修复实测（App 内安装 Python 3.12 + llama.cpp 到 Application Support，真机使用新运行时完成《老友记》实时双语字幕；系统语音资产列表/删除确认/临时目录删除/打开系统设置；VouchLens 判定见 `docs/TestLens验证报告-0.2.13-三门槛修复-20261230.md`）；
@@ -259,7 +262,7 @@ RealtimeCap/（本地交接包目录名：实时翻译-交接包）
 ├── README.md                       # 项目说明（本文件）
 ├── LICENSE                         # MITNC-1.0（MIT + NO CLAUDE，自定义 source-available）
 ├── Package.swift                   # SwiftPM 清单（macOS 27+，Swift 5 语言模式）
-├── Sources/                        # 12 个 SwiftPM target（128 个 Swift 文件）
+├── Sources/                        # 12 个 SwiftPM target（138 个 Swift 文件）
 │   ├── RTCore/                     # 采集、系统识别/翻译、在线翻译、运行时路径、日志
 │   ├── RTModel/                    # 共享值类型与端口协议
 │   ├── RTModels/                   # 模型包清单/下载/安装/导出/离线检查
@@ -273,14 +276,18 @@ RealtimeCap/（本地交接包目录名：实时翻译-交接包）
 │   ├── RTCapApp/                   # @main、AppDelegate、AppModel 装配根
 │   └── rtcap/                      # 命令行延迟基准
 ├── Tests/
-│   ├── RealtimeCapTests/           # 35 个测试文件、288 个 XCTest 用例
-│   └── Python/                     # 58 个断句/识别桥 Python 单测
+│   ├── RealtimeCapTests/           # 41 个测试文件（355 个 XCTest 测试方法）
+│   └── Python/                     # 9 个 Python 测试文件（断句 / 识别桥 / 字幕预览与修订）
 ├── Resources/                      # Info.plist、AppIcon.icns、asr_bridge.py、asr_sentence_cutter.py、prompts/、models_link.json
 ├── eval/                           # 评测用例（8 个场景文件，共 59 条，含 30 条 6 场景基线）与结果存档
 ├── scripts/                        # check-imports.sh、build-model-packs.py、verify-model-lock.py
 ├── docs/                           # 文档、ADR、项目日志、预览图、专题报告与 README 截图
 │   ├── 代码盘点与能力边界-20261230.md
 │   ├── 许可证评估-MITNC-1.0-20261230.md
+│   ├── 实施报告-识别延迟与翻译延迟-20261230.md
+│   ├── 实施报告-本机模型推荐与自由版-20261230.md
+│   ├── 复核测速口径修正-20261231.md
+│   ├── 字幕延迟交接-20261231/        # 0.2.18 字幕延迟修复报告与证据
 │   ├── TestLens验证报告-0.2.10-阶段四-build39-20261230.md
 │   ├── TestLens验证报告-0.2.11-根因修复-20261230.md
 │   ├── TestLens验证报告-0.2.12-LIBVIO多剧集-20261230.md
@@ -292,8 +299,8 @@ RealtimeCap/（本地交接包目录名：实时翻译-交接包）
 │   ├── images/                     # README 截图
 │   └── previews/                   # 预览图
 ├── build.sh / package.sh           # 编译组装 / 出轻量交付件（→ releases/）
-├── preflight.sh / verify-*.sh      # 验收脚本（22 个 verify-*.sh）
-└── releases/                       # 本地安装包输出目录（.gitignore 忽略）
+├── preflight.sh / verify-*.sh      # 验收脚本（23 个 verify-*.sh）
+└── releases/                       # 安装包目录（已随仓库提交，保留 0.2.18 / 0.2.20 / 0.2.21）
 ```
 
 模块职责、能力边界与已知缺口的逐项盘点见 [docs/代码盘点与能力边界-20261230.md](docs/代码盘点与能力边界-20261230.md)。
@@ -365,12 +372,12 @@ python3 -m unittest discover -s Tests/Python -v
 | `verify-latency.sh` / `verify-rates.sh` / `verify-utterance.sh` | 延迟指标、验证前后识别率/翻译率对照（输出到 `docs/rates-report/latest/`）、重复语音与话语实例验收 |
 | `eval/run.sh [case…]` | L3 质量评测：识别率/译文可用率/漏句/重复/首字与定稿延迟/内存峰值/加载时长，结果存档 `eval/results/` |
 
-全部 22 个 `verify-*.sh` 计入 `preflight.sh --full` 门禁。注意：脚本会临时改写 `UserDefaults` 并在结束时还原，运行前先退出 App；通过辅助功能接口（`AXUIElement`）而不是屏幕坐标点击；锁屏时脚本会明确 SKIP。
+全部 23 个 `verify-*.sh` 计入 `preflight.sh --full` 门禁。注意：脚本会临时改写 `UserDefaults` 并在结束时还原，运行前先退出 App；通过辅助功能接口（`AXUIElement`）而不是屏幕坐标点击；锁屏时脚本会明确 SKIP。
 
 ## 已知限制
 
 - **仅 macOS 27.0+ / Apple Silicon arm64**：只支持 macOS 27 才稳定的 `SpeechTranscriber` 等接口；Intel 未验证；**没有 iOS 构建目标**；Windows 需重写平台层（采集、识别、翻译、朗读、悬浮窗均绑定 Apple 框架）。
-- **DMG 不含模型和运行时（但 App 内可一键安装）**：0.2.14 DMG 约 5.1 MB、ZIP 约 4.6 MB，`package.sh` 硬校验拒绝模型/大载荷；「获取模型」只下载权重；「运行时」页可一键下载安装 Python 3.12（`mlx_qwen3_asr` / `sherpa_onnx`）与 `llama-server`（约 400 MB 下载、约 480 MB 落盘，需联网且当前只支持 arm64）。
+- **DMG 不含模型和运行时（但 App 内可一键安装）**：0.2.21 DMG 约 5.3 MB、ZIP 约 4.8 MB，`package.sh` 硬校验拒绝模型/大载荷；「获取模型」只下载权重；「运行时」页可一键下载安装 Python 3.12（`mlx_qwen3_asr` / `sherpa_onnx`）与 `llama-server`（约 400 MB 下载、约 480 MB 落盘，需联网且当前只支持 arm64）。
 - **签名与分发**：本地优先 `RealtimeCap Dev` 证书，否则 ad-hoc；未做 Apple 公证，拷贝到别的 Mac 首次打开可能被 Gatekeeper 拦截，需右键 → 打开或去 quarantine。
 - **在线翻译依赖公共接口**：实测历史上下文中腾讯 TCP 不通、有道未登录、MyMemory 曾可用；没有 SLA、可能限流，且**识别文本会离开本机**。隐私敏感内容请使用本地翻译并保持 `translationMode = local`。
 - **端侧系统语言包不稳定**：`prepareTranslation()` 在部分 macOS 版本上可能立即返回成功却不产生下载，因此保留在线通道；设置里二选一，不会悄悄切换。
@@ -384,7 +391,7 @@ python3 -m unittest discover -s Tests/Python -v
 - **系统语音资产删除需要管理员授权**：Apple Speech SDK 没有提供删除 `AssetsV2` 资产的公开 API，目录属于 root；App 提供逐项「删除」入口，点击确认后通过管理员授权执行 `rm -rf`（需在系统弹窗输入管理员密码）；也可以一键打开系统设置「语言与地区」。测试/验证可通过 `RTCAP_SYSTEM_ASSETS_ROOT` 指向临时目录验证同一套白名单与删除流程。
 - **质量基线只覆盖部分场景**：L3 30 条 6 场景基线（App 0.2.2、0.6B + 0.8B）识别率 92.9%、译文可用率 96.4%、漏句 0%、重复 0%、首字延迟 P50/P95 1000/1000 ms、定稿延迟 4200/6000 ms、内存峰值 981.7 MB；真实《老友记》盲测识别率 71.0%、译文可用率 100%。这些数值不能外推到所有语言、所有视频或所有硬件。
 - **渲染与版本**：字幕流水不写 App 包（bundle 只读且会破坏签名），写 `~/Library/Application Support/RealtimeCap/subtitle-history.txt`；`docs/program.md` 正文停留在 0.1.2，仅作历史设计参考，最新行为以本 README、`docs/项目日志.md` 与专题报告为准。
-- **未发布 GitHub Release**：`releases/` 被 `.gitignore` 忽略，DMG/ZIP 目前是本地构建产物；仓库 Star 与社区采用仍为零，README 不假设存在外部用户或云服务。
+- **未发布 GitHub Release**：仓库没有 tag / GitHub Release 资产；DMG/ZIP 直接提交在 `releases/` 目录中（当前保留 0.2.18、0.2.20、0.2.21，更早版本已从仓库移除，仍可从 git 历史取回）；仓库 Star 与社区采用仍为零，README 不假设存在外部用户或云服务。
 
 ## 许可与合规
 
