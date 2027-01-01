@@ -1,0 +1,45 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1只有英文原文「Maybe. Wait a minute.」，没有任何中文。",
+      "reason": "图1显示英文原文，无中文文字，符合期望",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2027-01-01T11:06:51Z",
+  "durationSec": 2.759542667,
+  "evidence": [
+    {
+      "detail": "588x120",
+      "id": "98063c70e31401741739056867c07710",
+      "kind": "image",
+      "label": "图1（02451.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-src-short/region-overlay/02451.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（1/1 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/3448bc97e11bb0370d80be439d486442/report.md",
+  "runId": "3448bc97e11bb0370d80be439d486442",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 1,
+    "total": 1,
+    "uncertain": 0
+  },
+  "title": "0.2.22 · 仅原文显示时只有英文",
+  "verdict": "pass"
+}

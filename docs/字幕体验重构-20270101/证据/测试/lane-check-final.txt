@@ -1,0 +1,7 @@
+Warmup ("你好。", 0.11407101154327393)
+settings fallbackOnly true true separate
+00001 main Please check the report. 请检查报告。 lanes [:] history 0
+00002 main I have a question.  lanes [RTModel.CaptureSourceTag.mic: ["I have a question.", ""], RTModel.CaptureSourceTag.system: ["Please check the report.", ""]] history 0
+00003 main I have a question. 我有一个问题。 lanes [RTModel.CaptureSourceTag.mic: ["I have a question.", "我有一个问题。"], RTModel.CaptureSourceTag.system: ["Please check the report.", "请检查报告。"]] history 0
+00004 main I have a question about the meeting. 我有一个关于会议的问题。 lanes [RTModel.CaptureSourceTag.mic: ["I have a question about the meeting.", "我有一个关于会议的问题。"], RTModel.CaptureSourceTag.system: ["Please check the report before noon.", "请在中午之前查看报告。"]] history 0
+00005 main I have a question about the meeting. 我有一个关于会议的问题。 lanes [RTModel.CaptureSourceTag.mic: ["I have a question about the meeting.", "我有一个关于会议的问题。"]] history 2

@@ -282,14 +282,14 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     }
 
     private let startHookLock = NSLock()
-    private var _onTranslationStart: (() -> Void)?
-    public var onTranslationStart: (() -> Void)? {
+    private var _onTranslationStart: ((TranslationPriority) -> Void)?
+    public var onTranslationStart: ((TranslationPriority) -> Void)? {
         get { startHookLock.lock(); defer { startHookLock.unlock() }; return _onTranslationStart }
         set { startHookLock.lock(); _onTranslationStart = newValue; startHookLock.unlock() }
     }
-    private func fireTranslationStart() {
+    private func fireTranslationStart(_ priority: TranslationPriority) {
         let h = onTranslationStart
-        h?()
+        h?(priority)
     }
 
     public init(model: TranslateTransformerModel) {
@@ -410,7 +410,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             try await Task.sleep(nanoseconds: UInt64(sim * 1_000_000))
             return (Self.simulatedOutput, Date().timeIntervalSince(t0) * 1000)
         }
-        fireTranslationStart()
+        fireTranslationStart(.preview)
         bumpBusy(1)
         defer { bumpBusy(-1) }
         try await gate.acquire(priority: .preview)
@@ -450,7 +450,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             return Self.simulatedOutput
         }
         // 翻译永远优先：先通知 AppModel 取消在途复核（让出 llama-server 单槽），再把自己记为「翻译进行中」
-        fireTranslationStart()
+        fireTranslationStart(request.priority)
         bumpBusy(1)
         defer { bumpBusy(-1) }
         try await gate.acquire(priority: request.priority)
@@ -502,7 +502,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             return (Self.simulatedOutput, Date().timeIntervalSince(t0) * 1000)
         }
         try Task.checkCancellation()
-        fireTranslationStart()
+        fireTranslationStart(.final)
         bumpBusy(1)
         defer { bumpBusy(-1) }
         try await gate.acquire(priority: .final)

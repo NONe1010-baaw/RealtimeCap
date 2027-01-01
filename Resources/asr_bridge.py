@@ -630,6 +630,8 @@ def main():
                     help="自适应底噪/峰值统计窗口（秒，默认 8）")
     ap.add_argument("--silence-gate-sec", type=float, default=0.3,
                     help="qwen3 连续静音超过该秒数后暂停喂块（默认 0.3，仅保留 0.2–0.3s 尾音）")
+    ap.add_argument("--endpoint-silence-ms", type=int, default=500,
+                    help="声学静音端点阈值（毫秒）：连续静音达到后整句原子定稿")
     ap.add_argument("--silence-reset-sec", type=float, default=2.5,
                     help="qwen3 连续静音超过该秒数后重置流式上下文（默认 2.5）")
     ap.add_argument("--debug-levels", action="store_true",
@@ -689,6 +691,7 @@ def main():
     prev_epoch_full = ""
     replay_candidate = False
     cutter = (SentenceCutter(confirm_wait=args.chunk_sec,
+                             endpoint_silence_ms=args.endpoint_silence_ms,
                              log=lambda m: emit({"type": "log", "message": "cutter: " + m}))
               if args.backend == "qwen3" else None)
     qgate = (SilenceGate(args.silence_gate_sec, args.silence_reset_sec, BLOCK_SEC)
@@ -754,6 +757,7 @@ def main():
         base = {
             "text": text,
             "audio_t": _global_audio_t_for_ms(ev.audio_end_ms),
+            "separate_progress": has_voice,
             "decode_ms": round(dt_ms, 1),
             "stream_epoch": int(stream_epoch),
             "seq": int(ev.seq),
@@ -938,6 +942,10 @@ def main():
         replay_candidate = is_replay_candidate_full(
             stream_epoch, prev_epoch_full, raw_text, now_ms)
         dt = (time.monotonic() - d0) * 1000.0
+        # 一次有效解码只报一次实际处理进度。分句时间、端点补确认和静音不参与健康计数。
+        if is_new_decode and not confirming and (speech_probability is None or speech_probability >= 0.5):
+            emit({"type": "decode_progress", "processed_t": _global_audio_t_for_ms(now_ms),
+                  "stream_epoch": int(stream_epoch), "decode_ms": round(dt, 1)})
         # B2 前瞻健康信号：decode 耗时超过块预算（连续 2 次）就在结果返回前告知 App，
         # 自动兜底不再等 ASR lag 累积到 1800ms 或 120s 长解码卡死之后才反应。
         health = decode_budget.observe(dt, time.monotonic(), int(stream_epoch))

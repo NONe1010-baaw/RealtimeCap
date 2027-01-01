@@ -1,0 +1,150 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1",
+        "图2",
+        "图3",
+        "图4"
+      ],
+      "index": 0,
+      "name": "图1至图4下方那条的英文都是「Yes. Oh, this is a dear diary moment.」，其中文从「是的，哦，这是亲爱。」逐步补全到「是的。哦，这是一段珍贵日记时刻。」（至少三张图的中文长度不相同）。",
+      "reason": "图1-4中下方中文逐步补全，上方字幕稳定，主窗口与悬浮窗显示一致",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图5",
+        "图6"
+      ],
+      "index": 1,
+      "name": "图5与图6的上方那条文字完全相同：中文「富仔，等一下。我可以取消。」配英文「Rich, wait. I can cancel.」。",
+      "reason": "图5与图6上方文字完全一致，均为「富仔，等一下。我可以取消。」配英文，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图6"
+      ],
+      "index": 2,
+      "name": "图6的下方当前条同时含中文「请别走，我会没事的。」和英文「Please no, go. I'll be fine.」。",
+      "reason": "图6显示当前条含中英配对，上方条目文字稳定，符合双语递进要求",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图7",
+        "图8"
+      ],
+      "index": 3,
+      "name": "图7上方那条同时含中文「我会没事的，我是罗斯，你还好吗？」和英文「I'll be fine. I, Ross, are you okay?」；下方那条同时含中文「我意思是，你要留在这里吗？」和英文「I mean, do you want me to stay?」。",
+      "reason": "图7上方字幕稳定，下方字幕递进完整，主窗口图8显示相同双语，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图8"
+      ],
+      "index": 4,
+      "name": "图8是主窗口画面，同样同时显示上下两条中英双语字幕。",
+      "reason": "图8显示主窗口同时呈现上下双语字幕，符合期望",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2027-01-01T11:07:03Z",
+  "durationSec": 115.747768,
+  "evidence": [
+    {
+      "detail": "640x384",
+      "id": "be75ade8d156d86f84fc8c73bbe26d1c",
+      "kind": "image",
+      "label": "图1（08622.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/08622.png",
+      "timeSec": null
+    },
+    {
+      "detail": "908x384",
+      "id": "4a76e2027d79b7755f1740354ae61fdc",
+      "kind": "image",
+      "label": "图2（08947.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/08947.png",
+      "timeSec": null
+    },
+    {
+      "detail": "908x384",
+      "id": "9dddc5d4ba8786ca8801db04c83e7d3e",
+      "kind": "image",
+      "label": "图3（09277.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/09277.png",
+      "timeSec": null
+    },
+    {
+      "detail": "908x384",
+      "id": "8d35d430d274b58af4137d25407bd9b2",
+      "kind": "image",
+      "label": "图4（09605.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/09605.png",
+      "timeSec": null
+    },
+    {
+      "detail": "708x384",
+      "id": "a01d8dbf00d76fa5189b8edcb6f067c8",
+      "kind": "image",
+      "label": "图5（14208.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/14208.png",
+      "timeSec": null
+    },
+    {
+      "detail": "708x384",
+      "id": "c268f8d69f32b27cbb4a116b5a8f050d",
+      "kind": "image",
+      "label": "图6（15185.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/15185.png",
+      "timeSec": null
+    },
+    {
+      "detail": "852x384",
+      "id": "5b023726c4518af3c250081c74eb8a7b",
+      "kind": "image",
+      "label": "图7（18783.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/18783.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x330",
+      "id": "e9f8294d526ac4e9a441aee1550b395d",
+      "kind": "image",
+      "label": "图8（18591.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-main/18591.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（5/5 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/bcd922d4f328c1baa54bf0481b347cad/report.md",
+  "runId": "bcd922d4f328c1baa54bf0481b347cad",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 5,
+    "total": 5,
+    "uncertain": 0
+  },
+  "title": "0.2.22 · 长句译文持续递进、上一条稳定、主窗口双语",
+  "verdict": "pass"
+}

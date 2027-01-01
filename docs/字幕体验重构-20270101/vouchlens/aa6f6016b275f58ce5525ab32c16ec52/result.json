@@ -1,0 +1,45 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1只有英文「Maybe. Wait a minute.」，没有任何中文。",
+      "reason": "图1清晰显示英文原文’Maybe. Wait a minute.’，无中文译文，符合期望。",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2027-01-01T11:13:18Z",
+  "durationSec": 12.352220333,
+  "evidence": [
+    {
+      "detail": "588x120",
+      "id": "62925322f291038ef839cd09eebd324d",
+      "kind": "image",
+      "label": "图1（02490.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02490.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（1/1 检查点通过）",
+  "model": {
+    "displayName": "Qwen3.5-4B",
+    "id": "qwen3.5-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/aa6f6016b275f58ce5525ab32c16ec52/report.md",
+  "runId": "aa6f6016b275f58ce5525ab32c16ec52",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 1,
+    "total": 1,
+    "uncertain": 0
+  },
+  "title": "0.2.22 · 自动兜底首帧仅英文（qwen3.5 交叉复核）",
+  "verdict": "pass"
+}

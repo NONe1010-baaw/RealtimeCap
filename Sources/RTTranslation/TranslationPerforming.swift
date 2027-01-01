@@ -16,12 +16,18 @@ public protocol TranslationPerforming: AnyObject {
     /// 保持已有单测 mock 与探针零改动。
     func translate(_ request: TranslationRequest) async throws -> (String, Double)
 
+    func translateRouted(_ request: TranslationRequest) async throws -> RawTranslation
+
     /// 极短句第二译文（直译提示），只作为复核对照证据；不支持/未走 Transformer 返回 nil。
     func translateSecondary(_ text: String) async throws -> (String, Double)?
 }
 
 public extension TranslationPerforming {
     var translationIdentity: String { "" }
+    func translateRouted(_ request: TranslationRequest) async throws -> RawTranslation {
+        let (text, elapsed) = try await translate(request)
+        return RawTranslation(text: text, elapsed: elapsed)
+    }
     func quickLocalPreview(_ text: String) async -> RawTranslation? { nil }
     func translate(_ request: TranslationRequest) async throws -> (String, Double) {
         try await translate(request.text)
@@ -36,7 +42,10 @@ public struct RawTranslation: Sendable, Equatable {
     public let text: String
     public let elapsed: Double
 
-    public init(text: String, elapsed: Double) {
+    public let route: TranslationRouteKind
+
+    public init(text: String, elapsed: Double, route: TranslationRouteKind = .transformer) {
+        self.route = route
         self.text = text
         self.elapsed = elapsed
     }

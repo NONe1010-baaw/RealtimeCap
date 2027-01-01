@@ -1,0 +1,106 @@
+======== clean-transformer-live
+rows 12 screens 70
+accepted->source_on_screen ms: n=12 min=0 med=15 p95=1760 max=1760
+accepted->first_translation s: [0.082, 0.088, 0.099, 0.104, 0.114, 0.121, 0.131, 0.133, 0.253, 0.535, 1.041, 1.468]
+   >1.5s: []
+accepted->target_on_screen s: [0.098, 0.099, 0.101, 0.119, 0.129, 0.131, 0.133, 0.136, 0.268, 0.535, 1.494, 1.76]
+   >1.5s: [(1.76, -9)]
+retire readable: [(-12, 2.872, 1), (-11, 2.863, 1), (-10, 2.251, 1), (-9, 3.249, 1), (-8, 2.153, 1), (-7, 1.209, 1), (-6, 3.237, 1), (-5, 3.745, 1), (-4, 2.748, 1), (-3, 1.874, 1), (-2, 2.279, 1), (-1, 1.305, 1)]
+  below 1.2 or untranslated: []
+row detail:
+  -12 acc=24.081 vis=24.096-27.112000000000002 src=24.096 tgt=24.349 tr=(24.334, 'transformer') retire=(27.664, 2.872, 1)
+  -11 acc=22.099 vis=22.099-24.809 src=22.099 tgt=22.2 tr=(22.187, 'transformer') retire=(27.110999999999997, 2.863, 1)
+  -10 acc=19.754 vis=19.765-22.2 src=19.765 tgt=20.289 tr=(20.289, 'transformer') retire=(22.649, 2.251, 1)
+   -9 acc=16.778 vis=18.538-20.404 src=18.538 tgt=18.538 tr=(17.819, 'transformer') retire=(21.767, 3.249, 1)
+   -8 acc=16.127 vis=16.143-18.538 src=16.143 tgt=17.621 tr=(17.595, 'transformer') retire=(19.754, 2.153, 1)
+   -7 acc=12.899999999999999 vis=12.913-17.621 src=12.913 tgt=12.998999999999999 tr=(12.998999999999999, 'transformer') retire=(18.523, 1.209, 1)
+   -6 acc=11.524999999999999 vis=11.54-15.580000000000002 src=11.54 tgt=11.655999999999999 tr=(11.655999999999999, 'transformer') retire=(15.921, 3.237, 1)
+   -5 acc=7.538 vis=7.553000000000001-12.702000000000002 src=7.553000000000001 tgt=7.636000000000001 tr=(7.620000000000001, 'transformer') retire=(12.854, 3.745, 1)
+   -4 acc=5.901 vis=5.928000000000001-9.128 src=5.928000000000001 tgt=6.037000000000001 tr=(6.022, 'transformer') retire=(9.781, 2.748, 1)
+   -3 acc=3.888 vis=3.9030000000000005-7.0440000000000005 src=3.9030000000000005 tgt=4.007 tr=(3.992000000000001, 'transformer') retire=(7.538, 1.874, 1)
+   -2 acc=2.899000000000001 vis=2.9139999999999997-5.671000000000001 src=2.9139999999999997 tgt=3.0280000000000005 tr=(3.013, 'transformer') retire=(5.901, 2.279, 1)
+   -1 acc=2.4510000000000005 vis=2.466000000000001-3.6400000000000006 src=2.466000000000001 tgt=2.5839999999999996 tr=(2.5839999999999996, 'transformer') retire=(3.888, 1.305, 1)
+ cue/final: [(15.551, 'sentence-final: key=epoch1000000#seq1 rev=21 audio=[1000,8264] boundary=max_duration'), (16.481, 'cue: 提交 src=[Maybe. W] raw=[也许。等一下，今] dst=[也许。等一下，今] suppressed=false prov=false'), (18.479, 'sentence-final: key=epoch1000000#seq2 rev=3 audio=[8264,18000] boundary=silence'), (19.432, 'cue: 提交 src=[Oh, this] raw=[哦，这是个好时刻] dst=[哦，这是个好时刻] suppressed=false prov=false'), (27.795, 'sentence-final: key=epoch1000000#seq3 rev=7 audio=[19200,27400] boundary=silence'), (28.443, 'hold: 到期,清掉当前句'), (28.474, 'cue: 提交 src=[That wou] raw=[那很好。真的吗？] dst=[那很好。真的吗？] suppressed=false prov=false'), (33.09, 'hold: 到期,清掉当前句')]
+======== clean-auto_fallback-live
+rows 12 screens 72
+accepted->source_on_screen ms: n=12 min=11 med=13 p95=806 max=806
+accepted->first_translation s: [0.061, 0.062, 0.062, 0.063, 0.073, 0.074, 0.075, 0.087, 0.096, 0.134, 0.197, 0.315]
+   >1.5s: []
+accepted->target_on_screen s: [0.074, 0.075, 0.076, 0.087, 0.087, 0.087, 0.11, 0.111, 0.147, 0.222, 0.339, 0.806]
+   >1.5s: []
+retire readable: [(-12, 2.743, 1), (-11, 2.871, 1), (-10, 2.242, 1), (-9, 3.495, 1), (-8, 3.384, 1), (-7, 1.211, 1), (-6, 3.497, 1), (-5, 3.866, 1), (-4, 2.748, 1), (-3, 1.938, 1), (-2, 2.28, 1), (-1, 1.205, 1)]
+  below 1.2 or untranslated: []
+row detail:
+  -12 acc=24.07 vis=24.083-27.034 src=24.083 tgt=24.217 tr=(24.204, 'machineFallback') retire=(27.423, 2.743, 1)
+  -11 acc=22.087 vis=22.098-24.701 src=22.098 tgt=22.160999999999998 tr=(22.148, 'machineFallback') retire=(27.022, 2.871, 1)
+  -10 acc=19.756999999999998 vis=19.77-22.160999999999998 src=19.77 tgt=19.843999999999998 tr=(19.819, 'machineFallback') retire=(22.416, 2.242, 1)
+   -9 acc=16.675 vis=17.480999999999998-20.185 src=17.480999999999998 tgt=17.480999999999998 tr=(16.75, 'machineFallback') retire=(20.958, 3.495, 1)
+   -8 acc=16.172 vis=16.195999999999998-18.482 src=16.195999999999998 tgt=16.394 tr=(16.369, 'machineFallback') retire=(19.756999999999998, 3.384, 1)
+   -7 acc=12.896 vis=12.908999999999999-16.686 src=12.908999999999999 tgt=12.971999999999998 tr=(12.959, 'machineFallback') retire=(17.456, 1.211, 1)
+   -6 acc=11.526999999999997 vis=11.55-15.814 src=11.55 tgt=11.614 tr=(11.599999999999998, 'machineFallback') retire=(16.096, 3.497, 1)
+   -5 acc=7.534 vis=7.547-12.617 src=7.547 tgt=7.609000000000001 tr=(7.596000000000001, 'machineFallback') retire=(12.883, 3.866, 1)
+   -4 acc=5.923000000000001 vis=5.936000000000001-9.033000000000001 src=5.936000000000001 tgt=6.010000000000001 tr=(5.997000000000001, 'machineFallback') retire=(9.763000000000002, 2.748, 1)
+   -3 acc=3.883 vis=3.9929999999999994-7.033 src=3.9929999999999994 tgt=3.9929999999999994 tr=(3.979, 'machineFallback') retire=(7.534, 1.938, 1)
+   -2 acc=2.9560000000000004 vis=2.9690000000000003-5.6160000000000005 src=2.9690000000000003 tgt=3.067 tr=(3.043, 'machineFallback') retire=(5.923000000000001, 2.28, 1)
+   -1 acc=2.455 vis=2.4670000000000005-3.6529999999999996 src=2.4670000000000005 tgt=2.7940000000000005 tr=(2.7700000000000005, 'machineFallback') retire=(3.979, 1.205, 1)
+ cue/final: [(15.605, 'sentence-final: key=epoch1000000#seq1 rev=21 audio=[1000,8264] boundary=max_duration'), (16.762, 'cue: 提交 src=[Maybe. W] raw=[也许。等一下，今] dst=[也许。等一下，今] suppressed=false prov=false'), (18.47, 'sentence-final: key=epoch1000000#seq2 rev=3 audio=[8264,18000] boundary=silence'), (19.477, 'cue: 提交 src=[Oh, this] raw=[哦，这是个好时刻] dst=[哦，这是个好时刻] suppressed=false prov=false'), (27.729, 'hold: 到期,清掉当前句'), (27.779, 'sentence-final: key=epoch1000000#seq3 rev=7 audio=[19200,27400] boundary=silence'), (28.464, 'cue: 提交 src=[That wou] raw=[那会很好。真的吗] dst=[那会很好。真的吗] suppressed=false prov=false'), (33.337, 'hold: 到期,清掉当前句')]
+======== clean-fallback_only-live
+rows 10 screens 57
+accepted->source_on_screen ms: n=10 min=11 med=13 p95=1459 max=1459
+accepted->first_translation s: [0.049, 0.049, 0.062, 0.063, 0.074, 0.088, 0.136, 0.198, 0.247, 0.31]
+   >1.5s: []
+accepted->target_on_screen s: [0.074, 0.075, 0.086, 0.101, 0.148, 0.211, 0.259, 0.964, 1.17, 1.459]
+   >1.5s: []
+retire readable: [(-10, 4.118, 1), (-9, 2.247, 1), (-8, 3.288, 1), (-7, 2.362, 1), (-6, 1.217, 1), (-5, 1.381, 1), (-4, 4.24, 1), (-3, 2.244, 1), (-2, 1.593, 1), (-1, 1.561, 1)]
+  below 1.2 or untranslated: []
+row detail:
+  -10 acc=20.955000000000002 vis=20.967000000000002-26.544 src=20.967000000000002 tgt=21.03 tr=(21.018, 'machineFallback') retire=(30.637000000000004, 4.118, 1)
+   -9 acc=19.548000000000002 vis=19.560000000000002-21.03 src=19.560000000000002 tgt=19.634 tr=(19.622, 'machineFallback') retire=(21.86, 2.247, 1)
+   -8 acc=15.547 vis=16.511-20.165000000000003 src=16.511 tgt=16.511 tr=(15.596, 'machineFallback') retire=(20.955000000000002, 3.288, 1)
+   -7 acc=15.028000000000002 vis=16.487000000000002-17.685000000000002 src=16.487000000000002 tgt=16.487000000000002 tr=(15.338000000000001, 'machineFallback') retire=(18.827, 2.362, 1)
+   -6 acc=15.028000000000002 vis=15.041-16.487000000000002 src=15.041 tgt=15.287000000000003 tr=(15.275000000000002, 'machineFallback') retire=(16.499000000000002, 1.217, 1)
+   -5 acc=11.344999999999999 vis=11.370000000000001-15.287000000000003 src=11.370000000000001 tgt=11.446000000000002 tr=(11.433, 'machineFallback') retire=(16.475, 1.381, 1)
+   -4 acc=5.938 vis=7.108-13.900000000000002 src=7.108 tgt=7.108 tr=(5.987000000000001, 'machineFallback') retire=(14.952000000000002, 4.24, 1)
+   -3 acc=5.412999999999999 vis=5.425-7.255 src=5.425 tgt=5.624 tr=(5.611, 'machineFallback') retire=(7.845, 2.244, 1)
+   -2 acc=3.784 vis=3.795-5.624 src=3.795 tgt=3.9320000000000004 tr=(3.92, 'machineFallback') retire=(7.082999999999999, 1.593, 1)
+   -1 acc=1.5499999999999998 vis=1.561-5.101 src=1.561 tgt=1.6239999999999997 tr=(1.612, 'machineFallback') retire=(5.412999999999999, 1.561, 1)
+ cue/final: [(5.413, 'sentence-final: key=epoch1000000#seq1 rev=5 audio=[614,5184] boundary=backend_final'), (5.575, 'cue: 提交 src=[Maybe wa] raw=[也许等一下。 你] dst=[也许等一下。 你] suppressed=false prov=false'), (10.569, 'hold: 到期,清掉当前句'), (10.619, 'sentence-final: key=epoch1000000#seq2 rev=5 audio=[5190,10400] boundary=backend_final'), (10.704, 'cue: 提交 src=[He final] raw=[他终于问你，是的] dst=[他终于问你，是的] suppressed=false prov=false'), (14.968, 'hold: 到期,清掉当前句'), (15.028, 'sentence-final: key=epoch1000000#seq3 rev=4 audio=[10502,14784] boundary=backend_final'), (15.222, 'cue: 提交 src=[Rach, wa] raw=[Rach，等等，] dst=[Rach，等等，] suppressed=false prov=false'), (17.585, 'sentence-final: key=epoch1000000#seq4 rev=3 audio=[14694,17376] boundary=backend_final'), (17.673, 'cue: 提交 src=[Ross, ar] raw=[Ross，你还好] dst=[Ross，你还好] suppressed=false prov=false'), (20.141, 'sentence-final: key=epoch1000000#seq5 rev=1 audio=[18790,20000] boundary=backend_final'), (20.213, "cue: 提交 src=[That'd b] raw=[那太好了。] dst=[那太好了。] suppressed=false prov=false"), (22.462, 'hold: 到期,清掉当前句'), (26.431, 'sentence-final: key=epoch1000000#seq6 rev=6 audio=[19910,26176] boundary=backend_final'), (26.531, 'cue: 提交 src=[Really, ] raw=[真的，不，继续吧] dst=[真的，不，继续吧] suppressed=false prov=false'), (30.637, 'hold: 到期,清掉当前句')]
+======== clean-transformer-src-short
+rows 10 screens 29
+accepted->source_on_screen ms: n=10 min=0 med=267 p95=1866 max=1866
+accepted->first_translation s: [0.085, 0.086, 0.11, 0.113, 0.12, 0.122, 0.124, 0.472, 0.971, 1.488]
+   >1.5s: []
+accepted->target_on_screen s: []
+   >1.5s: []
+retire readable: [(-8, 2.406, 1), (-7, 1.379, 1), (-6, 3.425, 1), (-5, 3.814, 1), (-4, 4.479, 1), (-3, 2.031, 1), (-2, 2.311, 1), (-1, 1.758, 1)]
+  below 1.2 or untranslated: []
+row detail:
+  -10 acc=19.745 vis=20.012-20.279 src=20.012 tgt=None tr=(20.217000000000002, 'transformer') retire=None
+   -9 acc=16.787000000000003 vis=18.653000000000002-20.279 src=18.653000000000002 tgt=None tr=(17.758000000000003, 'transformer') retire=None
+   -8 acc=16.091 vis=16.103-18.653000000000002 src=16.103 tgt=None tr=(17.579, 'transformer') retire=(19.988, 2.406, 1)
+   -7 acc=12.904 vis=12.904-17.592000000000002 src=12.904 tgt=None tr=(12.990000000000002, 'transformer') retire=(18.653000000000002, 1.379, 1)
+   -6 acc=11.52 vis=11.532-15.57 src=11.532 tgt=None tr=(11.644000000000002, 'transformer') retire=(16.091, 3.425, 1)
+   -5 acc=7.527 vis=7.9590000000000005-12.52 src=7.9590000000000005 tgt=None tr=(7.612000000000001, 'transformer') retire=(12.904, 3.814, 1)
+   -4 acc=5.914000000000001 vis=6.205000000000001-8.943999999999999 src=6.205000000000001 tgt=None tr=(6.024, 'transformer') retire=(11.52, 4.479, 1)
+   -3 acc=3.878000000000001 vis=4.346000000000001-7.539000000000001 src=4.346000000000001 tgt=None tr=(3.9910000000000005, 'transformer') retire=(7.947, 2.031, 1)
+   -2 acc=2.888 vis=2.9000000000000004-5.9270000000000005 src=2.9000000000000004 tgt=None tr=(3.008, 'transformer') retire=(6.192000000000001, 2.311, 1)
+   -1 acc=2.4530000000000003 vis=2.476-3.4990000000000006 src=2.476 tgt=None tr=(2.575, 'transformer') retire=(4.333000000000001, 1.758, 1)
+ cue/final: [(15.546, 'sentence-final: key=epoch1000000#seq1 rev=21 audio=[1000,8264] boundary=max_duration'), (16.418, 'cue: 提交 src=[Maybe. W] raw=[也许。等一下，今] dst=[也许。等一下，今] suppressed=false prov=false'), (18.481, 'sentence-final: key=epoch1000000#seq2 rev=3 audio=[8264,18000] boundary=silence'), (19.419, 'cue: 提交 src=[Oh, this] raw=[哦，这是个好时刻] dst=[哦，这是个好时刻] suppressed=false prov=false')]
+======== clean-auto_fallback-dst-brief
+rows 7 screens 26
+accepted->source_on_screen ms: n=6 min=537 med=1670 p95=4057 max=4057
+accepted->first_translation s: [0.049, 0.05, 0.05, 0.05, 0.05, 0.05, 0.084]
+   >1.5s: []
+accepted->target_on_screen s: [0.062, 0.063, 0.063, 0.072, 0.075, 0.097, 0.137]
+   >1.5s: []
+retire readable: [(-5, 3.867, 1), (-4, 2.736, 1), (-3, 2.034, 1), (-2, 2.437, 1), (-1, 1.502, 1)]
+  below 1.2 or untranslated: []
+row detail:
+   -7 acc=12.893 vis=12.956-13.721 src=None tgt=12.956 tr=(12.942999999999998, 'machineFallback') retire=None
+   -6 acc=11.517 vis=11.579-13.721 src=12.956 tgt=11.579 tr=(11.567, 'machineFallback') retire=None
+   -5 acc=7.522000000000001 vis=7.585-12.596999999999998 src=11.579 tgt=7.585 tr=(7.572, 'machineFallback') retire=(12.855, 3.867, 1)
+   -4 acc=5.915 vis=5.990000000000001-8.995999999999999 src=7.585 tgt=5.990000000000001 tr=(5.965000000000001, 'machineFallback') retire=(9.678, 2.736, 1)
+   -3 acc=3.896 vis=4.033-7.535000000000001 src=5.990000000000001 tgt=4.033 tr=(3.9460000000000006, 'machineFallback') retire=(7.572, 2.034, 1)
+   -2 acc=2.91 vis=2.982-5.5520000000000005 src=4.033 tgt=2.982 tr=(2.9590000000000005, 'machineFallback') retire=(5.965000000000001, 2.437, 1)
+   -1 acc=2.4450000000000003 vis=2.5420000000000007-3.5420000000000007 src=2.982 tgt=2.5420000000000007 tr=(2.529000000000001, 'machineFallback') retire=(4.033, 1.502, 1)
+ cue/final: []

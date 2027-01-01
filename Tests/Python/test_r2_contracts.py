@@ -40,6 +40,8 @@ class TailCompletenessTests(unittest.TestCase):
             out, _ = c2.feed(full, audio_ms=200 * i, block_start_ms=0, decode_id=i,
                              stable_text=full, voiced_ms=200 * i, speech_probability=0.95)
             got.extend(out)
+        self.assertEqual(got, [], "完整词尾仍须等待声学边界")
+        got.extend(c2.finish(audio_ms=1200))
         self.assertEqual([e.text for e in got], [full])
 
     def test_tail_variants(self):

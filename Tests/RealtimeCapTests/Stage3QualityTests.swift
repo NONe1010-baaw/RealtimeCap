@@ -57,7 +57,11 @@ final class Stage3QualityTests: XCTestCase {
         XCTAssertTrue(ctx.hasPrefix("专有名词参考"), "专名表必须放最前，避免被 360 字截断：\(ctx.prefix(40))")
         XCTAssertTrue(ctx.contains("Maddie"))
         XCTAssertTrue(ctx.contains("不能保留英文原词或括注英文"), "专名表必须明确要求纯中文，避免 0.8B 输出 Maddie（Maddie）")
-        XCTAssertTrue(ctx.contains("麦迪"), "专名表示例需给出纯中文音译方向")
+        XCTAssertFalse(ctx.contains("麦迪"), "专名表不得写死示例人名，防止 0.8B 把 Rach 译成示例里的麦迪")
+        let rachCtx = TerminologyContext.glossaryContext(recentSources: [], currentSource: "Rach, wait.")
+        XCTAssertFalse(rachCtx.contains("Maddie") || rachCtx.contains("麦迪") || rachCtx.contains("Tom") || rachCtx.contains("汤姆"),
+                       "专名表不得凭空注入示例名：\(rachCtx)")
+        XCTAssertTrue(ctx.contains("按中文常见音译规则"), "专名表用通用音译规则替代写死示例")
         XCTAssertLessThanOrEqual(ctx.count, TerminologyContext.defaultLimit)
         // 没有专名时保持旧上下文格式
         XCTAssertEqual(TerminologyContext.context(base: "原文：Hello.\n译文：你好。", recentSources: [], currentSource: "Good morning."),
@@ -101,7 +105,8 @@ final class Stage3QualityTests: XCTestCase {
         XCTAssertTrue(translate.contains("专有名词"), "翻译提示词必须要求专名一致")
         XCTAssertTrue(translate.contains("不猜测补全"))
         XCTAssertFalse(translate.contains("疑似识别错"))
-        XCTAssertTrue(translate.contains("Maddie→麦迪"), "翻译提示词必须给出纯中文音译示例，禁止保留拉丁字母")
+        XCTAssertFalse(translate.contains("Maddie") || translate.contains("麦迪"), "翻译提示词不得写死示例人名，避免模型把真实人名套成示例译名")
+        XCTAssertTrue(translate.contains("按中文常见音译规则"), "翻译提示词必须要求按中文常见音译规则音译专名")
         XCTAssertTrue(LocalLLMTranslator.strictPrompt.contains("专有名词"))
         let review = LocalLLMTranslator.reviewSystemPrompt(target: "zh-Hans")
         XCTAssertTrue(review.contains("不得无故更换"), "复核提示词必须禁止无故替换人名译法")

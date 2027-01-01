@@ -1,0 +1,58 @@
+00631.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+01328.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+01953.png 或许。 | Maybe.
+02608.png 也许等一下。你不是。 | Maybe wait a minute. you're not.
+03250.png 也许等一下。你不是。 | Maybe wait a minute. you're not.
+03912.png 也许等一下。 | Maybe wait a minute. | 你今晚不是真正的约会对象。 | You're not a real date tonightis.
+04611.png 也许等一下。 | Maybe wait a minute. | 你今晚不是真正的约会对象。 | You're not a real date tonightis.
+05252.png 也许等一下。 | Maybe wait a minute. | 你今晚不是真正的约会对象，是和酒人保罗在一起。 | You' re not areal date tonight is with Paul the wine guy.
+05934.png 你今晚不是真正的约会对象，是和保罗， | You're not a real date tonight is with Paul， | 那个酒人。 | the wine guy.
+06569.png 你今晚不是真正的约会对象，是和保罗， | You're not a real date tonight is with Paul， | 那个酒人。 | the wine guy.
+07220.png 那个酒人。 | the wine guy. | 他终于问了你，是的。 | He finally asked you well, yes.
+07851.png 他终于问了你，是的。 | He finally asked you well, yes.
+08533.png 他终于约你出去了。是的，这是一个亲爱的。 | He finally asked you out. Yes，， this is a dear.
+09180.png 他终于约你出去了。是的，这是一个亲爱的。 | He finally asked you out. Yes，， this is a dear.
+09803.png 他终于问了你关于是的，这是一个亲爱的日记时刻。 | He finally asked you about Yes，， this is a dear diary moment.
+10453.png 他终于问了你关于是的，这是一个亲爱的日记时刻。 | He finally asked you about Yes，， this is a dear diary moment.
+11103.png 他终于问你，是的，这是一个亲爱的日记时刻。 | He finally asked you Yes，， this is a dear diary moment.
+11766.png 他终于问你，是的，这是一个亲爱的日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | Rach等等。 | Rach wait.
+12413.png 他终于问你，是的，这是一个亲爱的日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | Rach等等。 | Rach wait.
+13052.png 他终于问你，是的，这是一个亲爱的日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | 等等，我可以取消。 | R waitI can cancel.
+13704.png 他终于问你，是的，这是一个亲爱的日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | Rach wait, I can cancel. Please, no, goll be.
+14383.png 他终于问你，是的，这是一个亲爱的日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | Rach等等，我可以取消。求你了，不，去吧。 | Rach wait, I can cancel. Please, no, goll be.
+15053.png Rach，等等，我可以取消。 | Rach, wait, I can cancel. | Please, no, go.
+15737.png Rach，等等，我可以取消。 | Rach, wait, I can cancel. | 求你了，不，走。 | Please, no, go.
+16394.png Rach，等等，我可以取消。 | Rach, wait, I can cancel. | 求你了，不，走。 | Please, no, go.
+17035.png 我会没事的。 | "'l be fine l. | Ross，你还好吗，我是说，你想让我吗？ | Ross, are you okay, I mean, do you want me to？
+17695.png 我会没事的。 | "l be fine l. | Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？
+18354.png 我会没事的。 | "l be fine l. | Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？
+18977.png Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？
+19654.png Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？ | 那太好了。 | That'd be good.
+20282.png Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？ | 那太好了。 | That'd be good.
+20948.png 那太好了。 | That'd be good. | 是的。 | Yeah.
+21602.png 那太好了。 | That'd be good. | 是的。 | Yeah.
+22244.png 是的。 | Yeah.
+22884.png 真的不是。 | Really no.
+23518.png 真，不，继续。 | Really, no, go on.
+24172.png 真，不，继续。 | Really, no, go on.
+24814.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+25478.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+26116.png 真的，不，继续，是Paul那个酒人。 | Really, no, go on, it's Paul the wine guy.
+26770.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+27427.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+28087.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+28730.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+29388.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+30015.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+30661.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+31327.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+31943.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+32600.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+33247.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+33883.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+34551.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+35245.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+35877.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+36521.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+37210.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+37910.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。

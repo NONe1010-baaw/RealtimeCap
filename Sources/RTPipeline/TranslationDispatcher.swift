@@ -32,8 +32,6 @@ public final class TranslationDispatcher {
     public var lastFire = -1.0
     public var lastTranslated = ""
     public var busy = false
-    /// P1-5：同一句渐进预览最多换屏 3 次（后续结果只进缓存，不反复改写读者正在看的译文）。
-    public static let maxProgressivePreviewUpdates = 3
     /// P1-5：真正取消在途被取代作业的次数（验收要求长句期间 ≤2；排队替换不计入取消）。
     public private(set) var supersededCancellationCount = 0
     /// 每句已应用的渐进预览次数（key 见 progressiveKey）。
@@ -135,6 +133,7 @@ public final class TranslationDispatcher {
     }
 
     public func invalidateForRouteChange() {
+        if stage?.reader?.active == true { stage.reader?.reset() }
         for job in jobs.values {
             job.cancelled = true
             job.rawTask?.cancel()
@@ -208,9 +207,9 @@ public final class TranslationDispatcher {
         activeRouteSignature = currentRouteSignature()
     }
 
-    // MARK: - P1-5 渐进预览配额 / 请求合并
+    // MARK: - 渐进预览统计 / 请求合并
 
-    /// 渐进计数 key：优先 sentenceID；无句号时用当前话语实例，避免跨句共用配额。
+    /// 渐进计数 key：优先 sentenceID；无句号时用当前话语实例，避免跨句计数。
     private func progressiveKey(sentenceID: Int?) -> String {
         if let sentenceID { return "sid:\(sentenceID)" }
         let key = stage?.currentUtteranceKey
@@ -225,7 +224,7 @@ public final class TranslationDispatcher {
         previewRequestedKeys.contains(progressiveKey(sentenceID: sentenceID))
     }
 
-    /// 预览换屏前消耗一次配额：文本未变化不消耗；达到上限返回 false（调用方只缓存/写历史，不换屏）。
+    /// 统计内容更新次数。由合并调度和实际阅读片段控制频率。
     @discardableResult
     public func noteProgressiveUpdate(sentenceID: Int?, from previous: String, to next: String) -> Bool {
         let prev = previous.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -233,7 +232,6 @@ public final class TranslationDispatcher {
         guard prev != nxt else { return true }
         let key = progressiveKey(sentenceID: sentenceID)
         let used = previewUpdateCounts[key, default: 0]
-        guard used < Self.maxProgressivePreviewUpdates else { return false }
         previewUpdateCounts[key] = used + 1
         if previewUpdateCounts.count > 256 {
             previewUpdateCounts.removeAll()
@@ -312,21 +310,25 @@ public final class TranslationDispatcher {
             guard job.isActive, !Task.isCancelled else { return .failure("cancelled") }
             self.engineTranslateCount += 1
             do {
-                var (out, elapsed) = try await engine.translate(request)
+                let response = try await engine.translateRouted(request)
+                var route = response.route
+                var out = response.text
+                var elapsed = response.elapsed
                 guard job.isActive, !Task.isCancelled else { return .failure("cancelled") }
                 out = TranslationText.subtitleContent(out)
                 // 在线通道对口语短句偶发原样返回 → 换端上通道再试一次；同一请求只做一次。
-                if !isUsable(source, out),
+                if settings?.runMode != .transformer, !isUsable(source, out),
                    let offline = try? await engine.translateOffline(source),
                    !Task.isCancelled, job.isActive {
                     let fallback = TranslationText.subtitleContent(offline.0)
                     if isUsable(source, fallback) {
                         RuntimeClock.trace("translate: 在线未翻译,端上兜底成功")
                         out = fallback
+                        route = .machineFallback
                         elapsed = offline.1
                     }
                 }
-                return .success(RawTranslation(text: out, elapsed: elapsed))
+                return .success(RawTranslation(text: out, elapsed: elapsed, route: route))
             } catch {
                 return .failure(job.isActive ? "\(error)" : "cancelled")
             }
@@ -414,14 +416,19 @@ public final class TranslationDispatcher {
                 return TranslationOutcome.requestFailed(reason: msg)
             case .success(let r):
                 if let gate = self.gate, gate.processVerification.isActive {
-                    return await gate.finalizeSentence(source: job.source, translation: r.text,
-                                                       elapsed: r.elapsed, countChecked: true)
+                    var outcome = await gate.finalizeSentence(source: job.source, translation: r.text,
+                                                              elapsed: r.elapsed, countChecked: true)
+                    if outcome.route == .transformer && !outcome.strictRetryUsed && !outcome.normalRetryUsed {
+                        outcome.route = r.route
+                        outcome.fallbackMachineUsed = r.route == .machineFallback
+                    }
+                    return outcome
                 }
                 let trimmed = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 let nonEmpty = isUsable(job.source, r.text)
                 let violation = TranslationText.languageViolation(source: job.source, target: trimmed, targetLocale: targetLocale)
                 let suspicious = nonEmpty && ProcessVerifier.isSuspiciouslyShort(source: job.source, translation: r.text)
-                return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: r.route,
                                           valid: nonEmpty, degraded: false, flagged: suspicious,
                                           status: nonEmpty ? .translated : (trimmed.isEmpty ? .empty : .ruleRejected),
                                           reason: nonEmpty ? (suspicious ? "suspicious_short" : "")
@@ -437,6 +444,15 @@ public final class TranslationDispatcher {
     }
 
     /// 单飞预览：与同一上下文定稿共享 rawTask；若定稿已排程/完成，直接复用定稿结果。
+    func cancelReadingPreview(_ id: Int) {
+        guard id < 0 else { return }
+        for job in jobs.values where job.sentenceID == id && !job.finalRequested {
+            job.cancelled = true
+            job.previewTask?.cancel()
+            job.rawTask?.cancel()
+        }
+    }
+
     public func translatePreview(source: String, sentenceID: Int? = nil, revision: Int? = nil) async -> TranslationOutcome {
         syncRouteIfNeeded()
         let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -480,19 +496,19 @@ public final class TranslationDispatcher {
                 let nonEmpty = isUsable(job.source, r.text)
                 guard nonEmpty else {
                     let violation = TranslationText.languageViolation(source: job.source, target: trimmed, targetLocale: targetLocale)
-                    return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                    return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: r.route,
                                               valid: false, degraded: false, flagged: false,
                                               status: trimmed.isEmpty ? .empty : .ruleRejected,
                                               reason: trimmed.isEmpty ? "empty_translation" : (violation ?? "unusable_translation"))
                 }
                 if let gate = self.gate, gate.processVerification.isActive,
                    gate.processProgressiveGate(source: job.source, draft: r.text, sentenceID: sentenceID) != nil {
-                    return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                    return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: r.route,
                                               valid: false, degraded: false, flagged: true,
                                               status: .ruleRejected, reason: "progressive_gate")
                 }
                 let suspicious = ProcessVerifier.isSuspiciouslyShort(source: job.source, translation: r.text)
-                return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: .transformer,
+                return TranslationOutcome(text: r.text, elapsed: r.elapsed, route: r.route,
                                           valid: true, degraded: false, flagged: suspicious,
                                           status: .translated,
                                           reason: suspicious ? "suspicious_short" : "",
@@ -540,7 +556,7 @@ public final class TranslationDispatcher {
 
     private func applyPreview(outcome: TranslationOutcome, job: TranslationJob, source: String,
                               sentenceID: Int?, revision: Int?) {
-        guard job.isActive, !job.finalDelivered, settings?.progressiveTranslationOn != false else { return }
+        guard job.isActive, !job.finalDelivered else { return }
         guard !job.previewApplied else { return }
         guard outcome.isDisplayable else { return }
         let clean = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -572,10 +588,7 @@ public final class TranslationDispatcher {
             if stage.currentTarget == clean {
                 return
             }
-            guard noteProgressiveUpdate(sentenceID: sentenceID, from: stage.currentTarget, to: clean) else {
-                RuntimeClock.trace("渐进: 每句最多 \(Self.maxProgressivePreviewUpdates) 次预览更新，仅缓存不换屏 #\(sentenceID.map(String.init) ?? "-")")
-                return
-            }
+            noteProgressiveUpdate(sentenceID: sentenceID, from: stage.currentTarget, to: clean)
             stage.currentMtMs = outcome.elapsed * 1000
             let wasPlaceholder = stage.currentTarget.isEmpty
                 || !isUsable(stage.currentSource, stage.currentTarget)
@@ -598,11 +611,8 @@ public final class TranslationDispatcher {
                                          currentState: queue.previousTranslationState) else {
                 return
             }
-            if stage.previousTarget == clean { return }
-            guard noteProgressiveUpdate(sentenceID: sentenceID, from: stage.previousTarget, to: clean) else {
-                RuntimeClock.trace("渐进: 每句最多 \(Self.maxProgressivePreviewUpdates) 次预览更新，迟到译文仅缓存 #\(sentenceID.map(String.init) ?? "-")")
-                return
-            }
+            guard stage.previousTarget.isEmpty, src == stage.previousSource else { return }
+            noteProgressiveUpdate(sentenceID: sentenceID, from: stage.previousTarget, to: clean)
             if stage.setPreviousTarget(clean, provisional: true) {
                 queue.previousTargetRevision = rev
                 if queue.previousTranslationState != .verified {
@@ -638,16 +648,8 @@ public final class TranslationDispatcher {
             } else if outcome.degraded {
                 stage.currentDegraded = true
             }
-        } else if !stage.previousSource.isEmpty,
-                  (source == stage.previousSource || stage.previousSource.hasPrefix(src) || src.hasPrefix(stage.previousSource)) {
-            if usable, Self.finalCanReplace(currentRevision: queue.previousTargetRevision, targetRevision: rev,
-                                            currentState: queue.previousTranslationState) {
-                if stage.setPreviousTarget(clean, provisional: false, degraded: outcome.degraded) {
-                    queue.previousTargetRevision = rev
-                    queue.previousTranslationState = state
-                }
-            }
         }
+        // 阶段1根因修复（上移即冻结）：无 sentenceID 的迟到结果绝不改写屏上上一句，仅回填历史。
         if usable {
             recorder?.backfillHistory(text: source, target: clean, sentenceID: nil, revision: revision,
                                       replaceExisting: true)
@@ -834,6 +836,7 @@ public final class TranslationDispatcher {
                 $0.logRow == row && $0.origin == origin && $0.sentenceID == sentenceID
             })
             if let idx = cueIndex {
+                if usable { stage.reader?.complete(recorder.cues[idx].utteranceKey, source: text, target: clean) }
                 let shouldUpdateTarget = usable || recorder.cues[idx].target.isEmpty
                 if shouldUpdateTarget { recorder.updateCueTarget(idx, finalTarget) }
                 recorder.updateCueDegraded(idx, degraded)
@@ -851,11 +854,7 @@ public final class TranslationDispatcher {
                                         expectedSource: text,
                                         failedReason: usable ? nil : "定稿译文不可用")
             }
-            if usable, let idx = cueIndex, let key = recorder.cues[idx].utteranceKey,
-               stage.previousOrigin == origin, stage.previousUtteranceKey == key,
-               stage.previousSource == text, recorder.cues[idx].revision == revision {
-                stage.setPreviousTarget(clean, provisional: false, degraded: degraded)
-            }
+            // 阶段1根因修复（上移即冻结）：车道上一句同样不允许迟到定稿改写屏显，只更新历史。
             RuntimeClock.trace(String(format: "lane[%@]: 定稿翻译 %.0fms %d 字 → %@",
                                       origin.displayName, elapsed * 1000, text.count,
                                       usable ? "\(finalTarget.count) 字" : "待翻译（不回填原文）"))
@@ -900,8 +899,6 @@ public final class TranslationDispatcher {
             finishTranslate(text, sentenceID: sentenceID, revision: revision)
             return
         }
-        // 渐进式翻译开关：关闭后只翻译 final 定稿，不再对 partial 发预览翻译请求。
-        if settings?.progressiveTranslationOn == false { return }
         let src = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty else { return }
         let resolved = resolvedRevision(sentenceID: sentenceID, revision: revision, text: src)
@@ -962,10 +959,9 @@ public final class TranslationDispatcher {
                     self.startQueuedPreviewIfAny()
                 }
             }
-            guard self.inFlightPreview === job, job.isActive,
-                  self.settings?.progressiveTranslationOn != false else { return }
+            guard self.inFlightPreview === job, job.isActive else { return }
             let outcome = await self.translatePreview(source: src, sentenceID: req.sentenceID, revision: req.revision)
-            guard self.jobs[key] === job, self.settings?.progressiveTranslationOn != false else { return }
+            guard self.jobs[key] === job else { return }
             if outcome.status == .requestFailed {
                 let desc = outcome.reason
                 if !job.cancelled, desc != "cancelled", desc != "cancelled_or_expired" {
@@ -984,7 +980,6 @@ public final class TranslationDispatcher {
     private func startQueuedPreviewIfAny() {
         guard inFlightPreview == nil, let next = queuedPreview else { return }
         queuedPreview = nil
-        guard settings?.progressiveTranslationOn != false else { return }
         // 若同句定稿已到达/已超时（句子翻页），旧 preview 不再启动。
         if let sid = next.sentenceID {
             let hasFinal = jobs.values.contains { $0.sentenceID == sid && $0.finalRequested }

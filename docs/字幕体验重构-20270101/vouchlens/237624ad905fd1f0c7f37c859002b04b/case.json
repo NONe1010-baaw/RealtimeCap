@@ -1,0 +1,15 @@
+{
+  "title": "0.2.22 · 自动兜底模式首帧只有英文原文（复核 vA1 第3条）",
+  "expectation": "图1是自动兜底模式双语字幕出现原文的第一帧：画面只有英文原文，没有中文译文。",
+  "steps": "0.2.22 构建，自动兜底模式、双语显示、同一段英语对白回放 2.490 秒时的悬浮字幕窗帧。只核对文字内容。",
+  "checkpoints": [
+    "图1只有英文「Maybe. Wait a minute.」，没有任何中文。"
+  ],
+  "evidence": [
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02490.png",
+      "note": "图1 自动兜底 02.490 秒"
+    }
+  ],
+  "model": "qwen3-vl-4b"
+}

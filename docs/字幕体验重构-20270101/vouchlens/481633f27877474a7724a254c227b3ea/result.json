@@ -1,0 +1,113 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "卡1写有：回填上一条 11 次、补翻中位 643 ms、可读仅 0.82 秒、第 2.48 秒已有识别 16.80 秒才首次提交字幕。",
+      "reason": "图1显示改前数据与期望一致，如'回填上一条 11 次'等",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 1,
+      "name": "卡2表中「定稿条数 = 历史条数」三列分别是 3 = 3、3 = 3、6 = 6；「跨句错配 / 重复历史」「迟到译文改写上一条」「已封口文字改写」三行的三列数字都是 0。",
+      "reason": "图2中卡2表明确显示三列数字均为0，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 2,
+      "name": "卡2表中「短译文可读 ≥1.2 秒」为 12/12 最短 1.209、12/12 最短 1.205、10/10 最短 1.217；「相邻提交 <1 秒」都是 0；「原文上屏 ≤150 毫秒」为 11/12、11/12、7/10。",
+      "reason": "图2中卡2数据与期望完全一致，如'短译文可读 ≥1.2 秒'为12/12最短1.209等",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图3"
+      ],
+      "index": 3,
+      "name": "卡3写有：47 条离屏字幕连续可读最短 1.205 秒、每句 3 次更新上限已移除、会议双路定稿前历史 0 条定稿后 2 条、尾行重切共 7 次。",
+      "reason": "图3显示'47条离屏字幕连续可读最短1.205秒'等信息与期望一致",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图4"
+      ],
+      "index": 4,
+      "name": "卡4写有：Swift 371 项执行 1 项跳过 0 失败、Python 83 项全部通过、0.2.22 build 52。",
+      "reason": "图4显示Swift 371项执行1项跳过0失败、Python83项全部通过、0.2.22 build 52，与期望一致",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2027-01-01T11:20:03Z",
+  "durationSec": 102.198212458,
+  "evidence": [
+    {
+      "detail": "1400x644",
+      "id": "750000a82765c538bcc610ca553191e4",
+      "kind": "image",
+      "label": "图1（card-1-before.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/cards/card-1-before.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x961",
+      "id": "6e1483658de0f98cbe65f4713c693988",
+      "kind": "image",
+      "label": "图2（card-2-after-main.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/cards/card-2-after-main.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x693",
+      "id": "f9a340a6dd515038df243f1ac6de4018",
+      "kind": "image",
+      "label": "图3（card-3-after-reading.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/cards/card-3-after-reading.png",
+      "timeSec": null
+    },
+    {
+      "detail": "1400x644",
+      "id": "046c0a888a887a3b755fab95d0e576d0",
+      "kind": "image",
+      "label": "图4（card-4-tests-delivery.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/cards/card-4-tests-delivery.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "通过（5/5 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/481633f27877474a7724a254c227b3ea/report.md",
+  "runId": "481633f27877474a7724a254c227b3ea",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 0,
+    "passed": 5,
+    "total": 5,
+    "uncertain": 0
+  },
+  "title": "0.2.22 改后 · 指标卡与交付信息核对",
+  "verdict": "pass"
+}

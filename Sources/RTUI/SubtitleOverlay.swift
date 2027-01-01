@@ -979,6 +979,7 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     }
 
     private var previousIsCurrent: Bool {
+        if let id = content.readingID { return id == content.previousReadingID }
         if let key = content.utteranceKey { return key == content.previousUtteranceKey }
         // 无身份的兼容输入只能比较同来源的完整原文。
         return content.previousUtteranceKey == nil && !content.source.isEmpty
@@ -1825,10 +1826,11 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             box = "\(Int(size.width.rounded()))x\(Int(size.height.rounded()))"
         }
         let prov = (cur?.provisional ?? false) ? 1 : 0
-        let sig = "\(tgt)/\(src)/\(prov)/\(box)"
+        let reading = "id=\(content.readingID ?? 0) prev=\(content.previousReadingID ?? 0) prevTgt=\(stage.outgoing?.lines.target.count ?? 0)"
+        let sig = "\(tgt)/\(src)/\(prov)/\(box)/\(reading)"
         guard sig != lastScreenSig else { return }
         lastScreenSig = sig
         // 注意：不能用 String(format: "%d") 传 Swift Int（64 位被 %d 截成 Int32 → 时间戳变成负数）→ 直接插值
-        Log.write("screenupd: t=\(t) tgt=\(tgt) src=\(src) prov=\(prov) box=\(box)")
+        Log.write("screenupd: t=\(t) tgt=\(tgt) src=\(src) prov=\(prov) box=\(box) \(reading)")
     }
 }

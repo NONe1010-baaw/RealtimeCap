@@ -13,6 +13,7 @@
   · 重复句（副歌/复读）每次分配新 seq，不再按文本去重；
 - 音频起止使用真实 epoch 音频块时钟（由桥喂入采样换算），禁止按字数估算。
 """
+import re
 import time
 import unicodedata
 from collections import deque
@@ -108,9 +109,101 @@ def _canon_stable(s):
     return "".join(ch for ch in t if not ch.isspace())
 
 
+def _lcp_chars(a, b):
+    n = min(len(a or ""), len(b or ""))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
+
+
+def _raw_prefix_len_for_canon(text, canon_need):
+    """返回 raw text 中恰好覆盖前 canon_need 个规范字符的前缀长度（不切断多字符 NFKC 扩展）。"""
+    if canon_need <= 0:
+        return 0
+    acc = 0
+    for i, ch in enumerate(text or ""):
+        part = _canon_stable(ch)
+        if not part:
+            continue
+        if acc + len(part) > canon_need:
+            return i
+        acc += len(part)
+        if acc == canon_need:
+            return i + 1
+    return len(text or "")
+
+
 def has_valid_text(s):
     """有效文本 = 至少含一个字母/数字/CJK；孤立标点 . / 。 不算有效文本。"""
     return bool(normalize_text(s))
+
+
+# Qwen3-ASR 在笑声/掌声/纯音乐上会把非语音声学事件当成字幕文本（"Laughter." / "[APPLAUSE]"）。
+# 这些不是说话内容，必须按声学事件标注过滤，而不是当成译文上屏；只匹配“整条都是声学事件标签”或
+# 独立成句的标签，不能误伤真实对白（"I heard laughter." / "Laughter is good." 保留）。
+_NON_SPEECH_EN_WORDS = {
+    "laughter", "laughs", "laughing", "laugh", "applause", "applause", "clapping",
+    "claps", "cheering", "cheers", "music", "playing", "background", "silence",
+    "inaudible", "coughing", "cough", "sighing", "sigh", "gasping", "gasp",
+    "crosstalk", "indistinct", "chatter", "noise", "static", "instrumental",
+    "humming", "whistling", "sound", "sounds", "and", "with", "of", "loud",
+}
+_NON_SPEECH_ZH = {"笑声", "掌声", "音乐", "静音", "咳嗽", "叹气", "嘘声", "背景音乐", "欢呼声", "欢呼", "掌声和笑声", "笑声和掌声"}
+_NS_BRACKET_RE = re.compile(r"[\[\]\(\)（）【】]")
+_NS_PUNCT_RE = re.compile(r"[\[\]\(\)（）【】\s。.!！?？,，、;；:：\"'“”‘’]")
+_NS_TAG_WORDS = r"(?:laughter|laughs|laughing|laugh|applause|clapping|claps|cheering|cheers|music\s+playing|background\s+music|silence|inaudible|coughing|cough|sighing|sigh|gasping|gasp|crosstalk|indistinct|chatter|noise|static|instrumental|humming|whistling|people\s+laughing|people\s+cheering)"
+_NS_PLAIN_RE = re.compile(
+    r"(^|[.!?。！？]\s+)(?:\[\s*)?(?:" + _NS_TAG_WORDS + r")(?:\s*\])?\s*(?:[.!?。！？]+(?=\s|$)|$)",
+    re.IGNORECASE)
+_NS_BRACKET_TAG_RE = re.compile(
+    r"\[[^\[\]]{1,40}\]|\([^\(\)]{1,40}\)|（[^（）]{1,40}）|【[^【】]{1,40}】")
+
+
+def is_non_speech_annotation(text):
+    """整条文本是否只是非语音声学事件标签（如 Laughter. / [APPLAUSE] / （笑声））。"""
+    t = (text or "").strip()
+    if not t:
+        return False
+    # 括号内标签或纯英文标签
+    bare = _NS_BRACKET_RE.sub(" ", t)
+    words = re.findall(r"[a-z]+", unicodedata.normalize("NFKC", bare).lower())
+    cjk = re.findall(r"[\u4e00-\u9fff]+", bare)
+    if words and not cjk:
+        if all(w in _NON_SPEECH_EN_WORDS for w in words):
+            return True
+    stripped = _NS_PUNCT_RE.sub("", unicodedata.normalize("NFKC", t))
+    if stripped in _NON_SPEECH_ZH:
+        return True
+    # 组合标签：括号内全是已知事件词（如 [Laughter and applause]）
+    if _NS_BRACKET_TAG_RE.fullmatch(t):
+        inner = _NS_BRACKET_RE.sub(" ", t)
+        iw = re.findall(r"[a-z]+", unicodedata.normalize("NFKC", inner).lower())
+        ic = re.findall(r"[\u4e00-\u9fff]+", inner)
+        if iw and not ic and all(w in _NON_SPEECH_EN_WORDS for w in iw):
+            return True
+        if ic and not iw and all(x in _NON_SPEECH_ZH for x in ic):
+            return True
+    return False
+
+
+def strip_non_speech_annotations(text):
+    """删除独立成句/括号包裹的非语音事件标签，保留真实对白句子。"""
+    t = text or ""
+    def _bracket_repl(m):
+        return " " if is_non_speech_annotation(m.group(0)) else m.group(0)
+    t = _NS_BRACKET_TAG_RE.sub(_bracket_repl, t)
+    # 独立成句的纯文本标签（位于开头或句末标点后，且标签后是句末/字符串末尾）
+    prev = None
+    while t != prev:
+        prev = t
+        def _plain_repl(m):
+            return m.group(1)
+        t = _NS_PLAIN_RE.sub(_plain_repl, t)
+        # 中文无空格标签（如 "你好。笑声。" 里的「笑声。」）
+        t = re.sub(r"(^|[.!?。！？]\s*)(?:" + "|".join(sorted(_NON_SPEECH_ZH, key=len, reverse=True)) + r")\s*(?:[.!?。！？]+(?=\s|$)|$)",
+                   r"\1", t)
+    return re.sub(r"\s+", " ", t).strip()
 
 
 def _char_norm(ch):
@@ -268,6 +361,7 @@ class _Slot:
     stable_text: str = ""
     text_first_decode: int = -1
     same_text_count: int = 0
+    stable_prefix_chars: int = 0
 
 
 class SentenceCutter:
@@ -277,8 +371,14 @@ class SentenceCutter:
                  max_segment_sentences=None, max_finals_per_call=3,
                  max_emitted_memory=64, log=None, clock=None,
                  endpoint_silence_ms=1000, max_sentence_ms=14000,
-                 required_stable_blocks=2, clause_stable_ms=7000):
+                 required_stable_blocks=2, clause_stable_ms=7000,
+                 acoustic_utterance=True):
         _ = max_segment_sentences, max_finals_per_call  # 旧参数兼容，不再决定边界
+        # 断句契约（阶段2根因修复）：标点只是流式候选，不是句子边界权威。
+        # 一个连续发声片段（声学端点之间）就是一个句子槽；标点/逗号改写只增加 revision，
+        # 不再拆槽、不再触发 punctuation_stable/clause_stable 提前定稿。
+        # 仅由真实声学端点(silence)/最大时长安全切分(max_duration)/EOF/audio_gap 定稿。
+        self.acoustic_utterance = bool(acoustic_utterance)
         # HV-34：保留 confirm_wait（秒）；有解码契约时由 decode_id/stable_text 确认，
         # 旧调用方无 decode_id/stable_text 时作为最短稳定等待。
         self.confirm_wait = max(0.0, float(confirm_wait or 0.0))
@@ -474,7 +574,9 @@ class SentenceCutter:
         return True
 
     def _slot_valid_text(self, slot):
-        return bool(slot.text and slot.text.strip() and has_valid_text(slot.text))
+        return bool(slot.text and slot.text.strip()
+                    and has_valid_text(slot.text)
+                    and not is_non_speech_annotation(slot.text))
 
     def _tail_complete(self, slot):
         """R2-4：英文词尾完整性合同。末词被截断（如 'kidding m'）不得进入 stable_final。"""
@@ -514,6 +616,14 @@ class SentenceCutter:
         # 否则短句/较慢模型（如 1.7B，1.86s 音频只够一次解码）会在停止时整句丢失。
         if boundary == "eof":
             return True
+        if self.acoustic_utterance and boundary == "silence":
+            # 声学端点本身是独立证据：只要槽跨过至少一次后续新解码（同文确认≥2，
+            # 或收尾解码修正尾词后仍来自后续解码），有效文本+词尾完整+语音证据即可定稿。
+            # 单次解码 + 静音仍被拒绝（P0-3 幻觉护栏不放松）。
+            if slot.same_text_count >= 2 or slot.stable_confirm_count >= 2:
+                return True
+            return bool(slot.stable_ok and slot.stable_confirm_count >= 1
+                        and self.chunk_index > slot.first_chunk and self.decode_index > 1)
         if not slot.stable_ok or slot.stable_since_decode < 0:
             return False
         if slot.stable_confirm_count < 2:
@@ -556,6 +666,9 @@ class SentenceCutter:
         prev_batch_norm = ""
         prev_batch_count = 0
         for slot in batch:
+            if is_non_speech_annotation(slot.text):
+                self.rejected_count += 1
+                continue
             norm = normalize_text(slot.text)
             same_in_batch = bool(norm) and norm == prev_batch_norm
             same_as_last_final = bool(norm) and norm == self._last_final_text_norm
@@ -724,6 +837,15 @@ class SentenceCutter:
         if n <= 1:
             return 0
         target = n * target_ratio
+        if self.acoustic_utterance:
+            # 被迫超长切分时，优先在完整句末切开（标点只用于“被迫切分点”选择，不用于提前定稿）。
+            spans = parse_sentence_spans(text)
+            sent_cuts = [sp["end"] for sp in spans[:-1]
+                         if 0 < sp["end"] < n and sp["complete"]]
+            if sent_cuts:
+                best = min(sent_cuts, key=lambda i: abs(i - target))
+                if self._has_clause_text(text[:best]) and self._has_clause_text(text[best:]):
+                    return best
         clause = self._clause_break_indexes(text)
         if clause:
             best = min(clause, key=lambda i: abs(i - target))
@@ -844,7 +966,12 @@ class SentenceCutter:
         self.cut = len(full)
         self.committed_prefix = full
         tail = self._extract_tail(full)
-        frags = parse_sentence_spans(tail)
+        if self.acoustic_utterance:
+            tail_text = strip_non_speech_annotations(tail.strip())
+            frags = ([{"text": tail_text, "complete": ends_sentence(tail_text)}]
+                     if has_valid_text(tail_text) and not is_non_speech_annotation(tail_text) else [])
+        else:
+            frags = parse_sentence_spans(tail)
 
         stable_canon = None
         stable_cursor = 0
@@ -860,12 +987,22 @@ class SentenceCutter:
                 continue  # 孤立标点 . / 。 不建立句子槽
             complete = bool(frag["complete"])
             stable_ok = True
+            covered_chars = len(_canon_stable(text))
             if stable_canon is not None:
                 fc = _canon_stable(text)
-                pos = stable_canon.find(fc, stable_cursor) if fc else -1
-                stable_ok = pos >= 0
-                if stable_ok:
-                    stable_cursor = pos + len(fc)
+                if self.acoustic_utterance:
+                    # 声学整句槽：稳定前缀按与槽文本的公共前缀计，
+                    # 支持长独白超过 14s 时只切“已被 stable_text 覆盖”的稳定前缀。
+                    covered_chars = _lcp_chars(fc, stable_canon[stable_cursor:])
+                    pos = stable_canon.find(fc, stable_cursor) if fc else -1
+                    stable_ok = pos >= 0
+                    if stable_ok:
+                        stable_cursor = pos + len(fc)
+                else:
+                    pos = stable_canon.find(fc, stable_cursor) if fc else -1
+                    stable_ok = pos >= 0
+                    if stable_ok:
+                        stable_cursor = pos + len(fc)
             if idx < len(old_slots):
                 sl = old_slots[idx]
                 if sl.text != text:
@@ -881,6 +1018,7 @@ class SentenceCutter:
                     sl.stable_seen_decode = self.decode_index if sl.stable_ok else -1
                     sl.stable_confirm_count = 1 if sl.stable_ok else 0
                     sl.stable_text = text if sl.stable_ok else ""
+                    sl.stable_prefix_chars = covered_chars
                     sl.text_first_decode = self.decode_index
                     sl.same_text_count = 1
                 else:
@@ -911,6 +1049,7 @@ class SentenceCutter:
                         sl.stable_since_ms = 0
                         sl.stable_seen_decode = -1
                         sl.stable_confirm_count = 0
+                    sl.stable_prefix_chars = max(0, min(len(_canon_stable(sl.text)), covered_chars))
                 if complete and sl.stable_since < 0 and not sl.stable_ok:
                     sl.stable_since = self.chunk_index
             else:
@@ -928,7 +1067,8 @@ class SentenceCutter:
                            stable_confirm_count=1 if stable_ok else 0,
                            stable_ok=bool(stable_ok),
                            stable_text=text if stable_ok else "",
-                           text_first_decode=self.decode_index, same_text_count=1)
+                           text_first_decode=self.decode_index, same_text_count=1,
+                           stable_prefix_chars=covered_chars)
             new_slots.append(sl)
         if not new_slots and old_slots and not has_valid_text(full):
             # HV-34：同一音频窗口内模型瞬时返回空/纯标点，不得让未确认尾部文本永久消失；
@@ -945,9 +1085,9 @@ class SentenceCutter:
         self._consume_voice_delta(self.slots, voiced_ms, speech_probability, decode_id)
 
         finals = []
-        # 1) 稳定标点句：新解码确认稳定（stable_text 前缀 + 后续解码）且有效语音证据
+        # 1) 稳定标点句：仅在旧词法模式启用；声学整句契约下标点只作候选，不提前定稿。
         eligible = 0
-        while eligible < len(self.slots):
+        while (not self.acoustic_utterance) and eligible < len(self.slots):
             front = self.slots[eligible]
             if not self._slot_valid_text(front) or not self._slot_voice_ok(front):
                 # 无有效文本/语音证据的碎片不产出 final；保留等待更多语音或静音时丢弃
@@ -959,7 +1099,7 @@ class SentenceCutter:
         if eligible > 0:
             finals.extend(self._finalize_slots(eligible, audio_ms, "punctuation_stable", replay_candidate))
         # 2) P2-1：长对白超过 clause_stable_ms 且从句边界稳定 → 先 clause_stable 定稿前缀，余部继续
-        if (self.slots and not finals
+        if (not self.acoustic_utterance and self.slots and not finals
                 and (audio_ms - self.slots[0].audio_start_ms) >= self.clause_stable_ms
                 and self._clause_break_indexes(self.slots[0].text)
                 and self._can_finalize(self.slots[0], "clause_stable")):
@@ -968,19 +1108,43 @@ class SentenceCutter:
                 clause_finals = self._split_front_slot(cut, audio_ms, "clause_stable", replay_candidate)
                 if clause_finals:
                     finals.extend(clause_finals)
-        # 3) 安全上限：真实音频持续时间超过 max_sentence_ms（14s）→ 从句/词边界/硬上限切，不吞尾
+        # 3) 安全上限：真实音频持续时间超过 max_sentence_ms（14s）→ 切分不吞尾
         if (self.slots and not finals
-                and (audio_ms - self.slots[0].audio_start_ms) >= self.max_sentence_ms
-                and self._can_finalize(self.slots[0], "max_duration")):
-            cut = self._choose_split_index(self.slots[0].text, target_ratio=0.5)
-            if 0 < cut < len(self.slots[0].text):
-                max_finals = self._split_front_slot(cut, audio_ms, "max_duration", replay_candidate)
-                if max_finals:
-                    finals.extend(max_finals)
+                and (audio_ms - self.slots[0].audio_start_ms) >= self.max_sentence_ms):
+            slot0 = self.slots[0]
+            if self.acoustic_utterance:
+                # 长独白：全槽文本仍在增长时 stable_ok 可能为 False，但 stable_text 已覆盖前半段。
+                # 只切“已被稳定解码覆盖 + 跨至少一次后续解码 + 语音证据合格”的前缀，余部留待后续。
+                if (self._slot_valid_text(slot0) and self._tail_complete(slot0)
+                        and self._slot_voice_ok(slot0, final=True)
+                        and slot0.decode_id and self.chunk_index > slot0.first_chunk):
+                    covered = slot0.stable_prefix_chars
+                    if covered > 0:
+                        raw_lim = _raw_prefix_len_for_canon(slot0.text, covered) if self._stable_contract and stable_text is not None else len(slot0.text)
+                        if raw_lim >= len(slot0.text) and not slot0.stable_ok:
+                            raw_lim = max(1, len(slot0.text) - 1)
+                        prefix_view = slot0.text[:raw_lim].rstrip()
+                        cut = self._choose_split_index(prefix_view, target_ratio=0.65)
+                        if 0 < cut < len(slot0.text):
+                            cut_limit = min(len(prefix_view), cut)
+                            # 不切在半个单词/截断词尾：若下一字符仍为字母数字则回退到词边界
+                            while cut_limit > 1 and cut_limit < len(slot0.text) and (
+                                    slot0.text[cut_limit - 1].isalnum() and slot0.text[cut_limit].isalnum()):
+                                cut_limit -= 1
+                            if cut_limit > 0 and cut_limit < len(slot0.text):
+                                max_finals = self._split_front_slot(cut_limit, audio_ms, "max_duration", replay_candidate)
+                                if max_finals:
+                                    finals.extend(max_finals)
+            elif self._can_finalize(slot0, "max_duration"):
+                cut = self._choose_split_index(slot0.text, target_ratio=0.5)
+                if 0 < cut < len(slot0.text):
+                    max_finals = self._split_front_slot(cut, audio_ms, "max_duration", replay_candidate)
+                    if max_finals:
+                        finals.extend(max_finals)
+                    else:
+                        finals.extend(self._finalize_slots(1, audio_ms, "max_duration", replay_candidate))
                 else:
                     finals.extend(self._finalize_slots(1, audio_ms, "max_duration", replay_candidate))
-            else:
-                finals.extend(self._finalize_slots(1, audio_ms, "max_duration", replay_candidate))
         # 4) 尾部无标点/待稳定内容仍作为 provisional 实时上屏（无有效语音证据的幻觉碎片不上屏）
         prov = self._make_provisional(audio_ms, replay_candidate)
         self.last_result = ReconcileResult(action=ReconcileAction.APPEND if (finals or prov) else ReconcileAction.NOOP,

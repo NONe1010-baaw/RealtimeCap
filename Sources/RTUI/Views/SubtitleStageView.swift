@@ -49,12 +49,6 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
         model.displayState == .live
     }
 
-    private func placeholderText(_ state: TargetState) -> String {
-        let zh = model.settings.targetLocale.hasPrefix("zh")
-        if state.isFailed { return zh ? "翻译失败" : "Translation failed" }
-        return zh ? "翻译中…" : "Translating…"
-    }
-
     @ViewBuilder
     private var stage: some View {
         Group {
@@ -71,6 +65,12 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
         let lines = styleStore.style.lines(target: model.liveCaption.target,
                                            source: model.liveCaption.source)
         return VStack(spacing: 8) {
+            if model.liveCaption.previousReadingID != nil && styleStore.style.hold.keepPrevious {
+                let previous = styleStore.style.lines(target: model.liveCaption.previousTarget,
+                                                       source: model.liveCaption.previousSource)
+                if !previous.target.isEmpty { Text(previous.target).font(.title2).foregroundStyle(.secondary) }
+                if !previous.source.isEmpty { Text(previous.source).font(.body).foregroundStyle(.secondary) }
+            }
             if let origin = model.liveCaption.origin {
                 originTag(origin)
             }
@@ -79,10 +79,8 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
                     .font(.system(.largeTitle, weight: .medium))
                     .foregroundStyle(.primary)
             } else if styleStore.style.showTarget && isLiveStage {
-                // 译文还没回来/失败时只显示目标语言的占位，绝不塞原文。
-                Text(placeholderText(model.currentTargetState))
-                    .font(.system(.largeTitle, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                // Keep the source baseline stable until its translation arrives.
+                Text(" ").font(.system(.largeTitle, weight: .medium)).accessibilityHidden(true)
             }
             if !lines.source.isEmpty {
                 Text(lines.source)
@@ -125,9 +123,7 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
                         .font(.system(.title2, weight: .medium))
                         .foregroundStyle(.primary)
                 } else if styleStore.style.showTarget && isLiveStage {
-                    Text(placeholderText(cap.targetState))
-                        .font(.system(.title2, weight: .medium))
-                        .foregroundStyle(.tertiary)
+                    Text(" ").font(.system(.title2, weight: .medium)).accessibilityHidden(true)
                 }
                 if !lines.source.isEmpty {
                     Text(lines.source)

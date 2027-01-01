@@ -25,6 +25,23 @@ public final class SubtitleStage: ObservableObject {
     public let overlay: OverlayRendering
     /// 展示快照独立于翻译/历史状态。修订期间可继续读整对旧字幕，绝不把旧译文写到新原文下。
     @Published public private(set) var liveCaption = OverlayContent()
+    var reader: CaptionReader?
+    @Published private var readingLanes: [CaptureSourceTag: LaneCaption] = [:]
+    public var displayedLanes: [CaptureSourceTag: LaneCaption] {
+        reader?.active == true ? readingLanes : laneCaptions
+    }
+
+    func showReading(_ content: OverlayContent, lanes: [CaptureSourceTag: LaneCaption], shownFor: Double) {
+        if readingLanes != lanes { readingLanes = lanes }
+        guard content != liveCaption else { return }
+        if styleStore.style.transition.mode == .fade, liveCaption.readingID != nil,
+           content.readingID != liveCaption.readingID, previewSample == nil {
+            overlay.beginReplaceBlock(shownFor: shownFor)
+        }
+        liveCaption = content
+        if previewSample == nil { overlay.apply(content) }
+    }
+
     private var visibleSince: Double?
     private var pendingCut = false
     private var cutTask: Task<Void, Never>?
@@ -111,6 +128,13 @@ public final class SubtitleStage: ObservableObject {
             if !storedTarget.isEmpty { storedTarget = "" }
             pushOverlayContent()
         }
+    }
+
+    /// 阶段1：定稿译文经过程验证/复核确认后，把当前终稿标为 verified（历史与屏上标记一致）。
+    public func markCurrentTargetVerified() {
+        guard !storedTarget.isEmpty, case .final(_, let verified) = currentTargetState, !verified else { return }
+        currentTargetState = .final(storedTarget, verified: true)
+        pushOverlayContent()
     }
 
     /// 清空译文槽并进入待翻译状态（新句/换句/未拿到译文时调用；不写原文占位）。
@@ -243,8 +267,11 @@ public final class SubtitleStage: ObservableObject {
 
     /// 只允许屏上同一实例改写自己的记录，不能借另一个 key 或已离屏的标记重放。
     func revisesActiveMark(source: String, key: UtteranceKey?) -> Bool {
+        // 质量优先/字幕原子化：同 key 修订的 final 在译文就绪前不再先改写 stage.currentSource，
+        // 因此不能要求 currentSource 已等于新文本；只要屏上活跃 mark 就是同一话语 key，
+        // 且新文本确实不同于已落库 mark 的原文，就是合法的同实例修订。
         guard let key, currentUtteranceKey == key, let mark = currentHistoryMark,
-              mark.utteranceKey == key, currentSource == source else { return false }
+              mark.utteranceKey == key else { return false }
         return mark.source != source
     }
 
@@ -288,6 +315,7 @@ public final class SubtitleStage: ObservableObject {
     }
 
     func beginReplacement(shownFor: Double) {
+        guard reader?.active != true else { return }
         if styleStore.style.transition.mode == .cut {
             if currentSourceFinal, let key = currentUtteranceKey,
                visibleSince == nil || liveCaption.utteranceKey != key {
@@ -321,6 +349,7 @@ public final class SubtitleStage: ObservableObject {
 
     /// 切换显示语言/方式时重新投影，旧模式的定时任务不能回写。
     public func refreshDisplayStyle() {
+        reader?.refresh()
         let style = styleStore.style
         if pendingCut, style.transition.mode == .fade, style.hold.keepPrevious,
            let visibleSince, !currentSource.isEmpty, liveCaption.utteranceKey != currentUtteranceKey {
@@ -450,13 +479,17 @@ public final class SubtitleStage: ObservableObject {
         needsSnapshot = true
         guard updateDepth == 0 else { return }
         needsSnapshot = false
-        present(OverlayContent(target: currentTarget, source: currentSource,
+        if let reader, reader.active {
+            reader.refresh()
+        } else {
+            present(OverlayContent(target: currentTarget, source: currentSource,
                                targetIsProvisional: targetIsProvisional, backlogAlpha: backlogAlpha,
                                previousTarget: previousTarget, previousSource: previousSource,
                                previousProvisional: previousTargetIsProvisional,
                                origin: currentOrigin, previousOrigin: previousOrigin,
                                degraded: currentDegraded, previousDegraded: previousDegraded,
                                utteranceKey: currentUtteranceKey, previousUtteranceKey: previousUtteranceKey))
+        }
         if let p = previewSample {
             overlay.apply(OverlayContent(target: p.target, source: p.source,
                                          previousTarget: p.previousTarget, previousSource: p.previousSource))
@@ -749,6 +782,7 @@ public final class SubtitleStage: ObservableObject {
     }
 
     public func clearLanes() {
+        reader?.reset()
         cancelAllLaneHolds()
         laneCaptions.removeAll()
         laneHistoryMarks.removeAll()
@@ -763,6 +797,9 @@ public final class SubtitleStage: ObservableObject {
 
     /// 停掉停留计时并清空屏幕（含预览、双车道、上一句与队列身份复位）。
     public func clearOnScreen() {
+        beginDisplayUpdate()
+        defer { endDisplayUpdate() }
+        reader?.reset()
         cancelAllLaneHolds()
         laneHistoryMarks.removeAll()
         laneUtteranceKeys.removeAll()

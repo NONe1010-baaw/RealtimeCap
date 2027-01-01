@@ -18,7 +18,6 @@ extension SettingsView {
             Section {
                 Toggle("显示译文", isOn: $store.style.showTarget)
                 Toggle("原文字幕", isOn: $store.style.showSource)
-                Toggle("渐进式翻译", isOn: $model.settings.progressiveTranslationOn)
             }
 
             Section("外观") {

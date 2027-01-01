@@ -1,0 +1,40 @@
+{
+  "title": "0.2.22 · 双语模式下原文先出、同条补中文（三种运行模式）",
+  "expectation": "这些画面是双语悬浮字幕：每条字幕先只显示英文原文，随后在同一条字幕里补出中文译文，形成中文在上、英文在下的双语字幕。",
+  "steps": "0.2.22 构建用同一段约 30 秒英语对白实时回放。证据为悬浮字幕窗裁剪帧，文件名是回放时间（毫秒）。图1–2 来自 Transformer 模式（02.511 秒、02.839 秒）；图3–4 来自自动兜底模式（02.490 秒、02.833 秒）；图5–6 来自仅兜底模式（01.804 秒、02.779 秒）。只核对画面里的文字。",
+  "checkpoints": [
+    "图1只有英文「Maybe. Wait a minute.」，没有中文。",
+    "图2同一条字幕上同时有中文「也许。等一下。」和英文「Maybe. Wait a minute.」。",
+    "图3只有英文「Maybe. Wait a minute.」，没有中文。",
+    "图4同一条字幕上同时有中文「或许。等一下。」和英文「Maybe. Wait a minute.」。",
+    "图5同一条字幕上同时有中文（「或许」或「也许」）和英文「Maybe」。",
+    "图6同一条字幕上同时有中文和英文「Maybe wait a minute. you're not.」。"
+  ],
+  "evidence": [
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/02511.png",
+      "note": "图1 Transformer 02.511 秒"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/02839.png",
+      "note": "图2 Transformer 02.839 秒"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02490.png",
+      "note": "图3 自动兜底 02.490 秒"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02833.png",
+      "note": "图4 自动兜底 02.833 秒"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-fallback_only-live/region-overlay/01804.png",
+      "note": "图5 仅兜底 01.804 秒"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-fallback_only-live/region-overlay/02779.png",
+      "note": "图6 仅兜底 02.779 秒"
+    }
+  ],
+  "model": "qwen3-vl-4b"
+}

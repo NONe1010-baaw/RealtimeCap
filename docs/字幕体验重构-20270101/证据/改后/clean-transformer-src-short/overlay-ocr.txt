@@ -1,0 +1,66 @@
+00505.png BLANK
+00826.png BLANK
+01151.png BLANK
+01476.png BLANK
+01801.png BLANK
+02126.png BLANK
+02451.png Maybe. Wait a minute.
+02776.png Maybe. Wait a minute.
+03100.png Maybe. Wait a minute. | You're not a real.
+03425.png Maybe. Wait a minute. | You're not a real date tonight.
+03750.png Maybe. Wait a minute. | You're not a real date tonight.
+04075.png Maybe. Wait a minute. | You're not a real date tonight，
+04461.png You're not a real date tonight， | Is with Paul.
+04783.png You're not a real date tonight， | Is with Paul.
+05108.png You're not a real date tonight， | Is with Paul the wine.
+05431.png You're not a real date tonight， | Is with Paul the wine guy.
+05756.png You're not a real date tonight， | Is with Paul the wine guy.
+06079.png You're not a real date tonight， | IS with Paul the wine guy？
+06400.png Is With Paul the wine guy？ | He finally.
+06725.png Is with Paul the wine guy？ | He finally asked you.
+07050.png Is with Paul the wine guy？ | He finally asked you out.
+07375.png Is with Paul the wine guy？ | He finally asked you out.
+07697.png Is with Paul the wine guy？ | He finally asked you out.
+08042.png He finally asked you out. | Yes.Oh, this iS.
+08367.png He finally asked you out. | Yes.Oh, this Is.
+08689.png He finally asked you out. | Yes.Oh, this is a dear.
+09014.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+09339.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+09662.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+09987.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+10312.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+10634.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+10959.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+11284.png He finally asked you out. | Yes.Oh, this is a dear diary moment.
+11608.png Yes. Oh, this is a dear diary moment. | Rich, wait.
+11933.png Yes. Oh, this is a dear diary moment. | Rich, wait.l.
+12258.png Yes. Oh, this is a dear diary moment. | Rich, wait.l.
+12580.png Yes. Oh, this is a dear diary moment. | Rich, wait.I can cancel.
+12901.png Rich, wait.I can cancel. | Please.
+13223.png Rich, wait.I can cancel. | Please.
+13548.png Rich, wait.I can cancel. | Please.
+13873.png Rich, wait.I can cancel. | Please no, go. lll be fine.
+14198.png Rich, wait.I can cancel. | Please no, go. lll be fine.
+14518.png Rich, wait.I can cancel. | Please no, go. lll be fine.
+14843.png Rich, wait.I can cancel. | Please no, go. lll be fine.
+15168.png Rich, wait.I can cancel. | Please no, go. lll be fine.
+15493.png Rich, wait.I can cancel. | Please no, go.Ill be fine.l, Ross, are you？
+15819.png Rich, wait.I can cancel. | Please no, go.Ill be fine.l, Ross, are you？
+16144.png Piease no, go. | Ill be fine.l, Ross, are you okay？
+16469.png Piease no,go. | Ill be fine.l, Ross, are you okay？
+16794.png Piease no,go. | Ill be fine.l, Ross, are you okay？
+17119.png Piease no,go. | Ill be fine.l, Ross, are you okay？
+17444.png Piease no,go. | Ill be fine.l, Ross, are you okay？
+17769.png Piease no,go. | Ill be fine.l, Ross, are you okay？
+18094.png Piease no,go. | Ill be fine.l, Ross, are you okay？
+18419.png Piease no,go. | Ill be fine.l, Ross, are you okay？
+18742.png Il befine.l, Ross, are you okay？ | I mean, do you want me to stay？
+19067.png Il be fine.l, Ross, are you okay？ | I mean, do you want me to stay？
+19392.png Il be fine.l, Ross, are you okay？ | I mean, do you want me to stay？
+19717.png Il be fine.l, Ross, are you okay？ | I mean, do you want me to stay？
+20042.png Imean, do you want me to stay？ | That would be.
+20366.png I mean, do you want me to stay？ | That would be good.
+20689.png I mean, do you want me to stay？ | That would be good.
+21014.png I mean, do you want me to stay？ | That would be good.
+21339.png I mean, do you want me to stay？ | That would be good.
+21661.png I mean, do you want me to stay？ | That would be good.

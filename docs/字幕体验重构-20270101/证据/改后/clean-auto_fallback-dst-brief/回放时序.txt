@@ -1,0 +1,160 @@
+0.453 [18:52:55] app launched
+0.454 [18:52:55] engine: routing: runMode=auto_fallback mtModel=qwen3.5-0.8b thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15
+0.590 [18:52:56] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+0.807 [18:52:56] menu: 应用菜单 = ["关于字幕对照", "---", "设置…", "---", "隐藏字幕对照", "隐藏其他", "全部显示", "---", "退出字幕对照"]
+1.191 [18:52:56] window: 主窗口迁移为 1080x720
+1.203 [18:52:56] engine: watch: isReady -> ready
+1.266 [18:52:56] engine: Transformer 预热失败
+1.303 [18:52:56] engine: 预热完成 33ms(out=好的)
+2.511 [18:52:57] local: 语言对状态 installed
+2.511 [18:52:58] llm: llama-server 已拉起 port=8088 pid=85342 model=qwen3.5-0.8b
+2.524 [18:52:58] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+3.924 [18:52:59] llm: preview sourcePrefix=「ok」 len=2 budget=96 bumped=false finishReason=stop 
+3.936 [18:52:59] mt: probe ok qwen3.5-0.8b 1421ms
+3.936 [18:52:59] asr: prepare begin plan=transformer/qwen3-asr-0.6b locale=en-US
+4.189 [18:52:59] asr: 本地识别就绪 Qwen3-ASR 0.6B 加载 155ms
+4.201 [18:52:59] feedwav: 开始喂 /private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-dst-brief/dialog.wav [16000.0Hz 1ch → 48k 2ch 交错]
+4.214 [18:52:59] localasr[qwen3]: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+4.249 [18:52:59] screenupd: t=1798800779738 tgt=0 src=0 prov=0 box=0x0 id=0 prev=0 prevTgt=0
+4.249 [18:52:59] asr: 桥: vad: qwen3 使用 silero_vad.onnx 声学门控（threshold=0.5）
+4.308 [18:52:59] localasr[qwen3]: 首块缓冲 frames=4096 sr=48000.0 ch=2 interleaved=true
+4.482 [18:52:59] procverify: 资源保护自动降级复核模型 Qwen3.5 4B（官方）→Qwen3.5 0.8B（官方）（可用内存 4.80GB（4B 独立复核启动需 ≥6GB））；可用内存 4.80GB
+4.507 [18:52:59] localasr[qwen3]: 桥: level: -180.0 dBFS voice=0 prob=0.00 action=skip silence=0.2s
+4.507 [18:52:59] asr: 桥: level: -180.0 dBFS voice=0 prob=0.00 action=skip silence=0.2s
+5.516 [18:53:00] localasr[qwen3]: 桥: level: -42.2 dBFS voice=1 prob=0.71 action=feed silence=0.0s
+5.516 [18:53:00] asr: 桥: level: -42.2 dBFS voice=1 prob=0.71 action=feed silence=0.0s
+6.511 [18:53:01] localasr[qwen3]: 桥: level: -25.0 dBFS voice=1 prob=0.88 action=feed silence=0.0s
+6.511 [18:53:01] asr: 桥: level: -25.0 dBFS voice=1 prob=0.88 action=feed silence=0.0s
+6.646 [18:53:02] localasr[qwen3]: ← {"text": "Maybe. Wait a minute.", "audio_t": 2.2, "separate_progress": true, "decode_ms": 140.1, "stream_epoch": 0, "seq": 1, "revision": 1,
+6.646 [18:53:02] reading: accepted id=-1 seq=1 part=0
+6.717 [18:53:02] localasr[qwen3]: 已写入 25 块 / 39752 采样（2.5s）
+6.730 [18:53:02] reading: translation id=-1 rev=1 route=machineFallback
+6.730 [18:53:02] reading: readable id=-1 rev=1 chars=8 min=1.5
+6.730 [18:53:02] reading: source id=-1 seq=1 part=0 chars=21
+6.743 [18:53:02] screenupd: t=1798800782222 tgt=8 src=0 prov=1 box=199x51 id=-1 prev=0 prevTgt=0
+7.111 [18:53:02] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real.", "audio_t": 2.6, "separate_progress": true, "decode_ms": 196.6, "stream_epoch": 0, "seq"
+7.111 [18:53:02] reading: accepted id=-2 seq=1 part=1
+7.124 [18:53:02] screenupd: t=1798800782604 tgt=8 src=0 prov=0 box=199x51 id=-1 prev=0 prevTgt=0
+7.160 [18:53:02] reading: translation id=-2 rev=1 route=machineFallback
+7.160 [18:53:02] reading: readable id=-2 rev=1 chars=6 min=1.5
+7.160 [18:53:02] reading: source id=-2 seq=1 part=1 chars=18
+7.183 [18:53:02] screenupd: t=1798800782663 tgt=6 src=0 prov=1 box=168x51 id=-2 prev=-1 prevTgt=8
+7.507 [18:53:02] localasr[qwen3]: 桥: level: -28.1 dBFS voice=1 prob=0.85 action=feed silence=0.0s
+7.507 [18:53:02] asr: 桥: level: -28.1 dBFS voice=1 prob=0.85 action=feed silence=0.0s
+7.671 [18:53:03] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight.", "audio_t": 3.2, "separate_progress": true, "decode_ms": 163.0, "stream_epo
+7.732 [18:53:03] reading: readable id=-2 rev=2 chars=13 min=1.315
+7.732 [18:53:03] reading: translation id=-2 rev=2 route=machineFallback
+7.743 [18:53:03] screenupd: t=1798800783231 tgt=13 src=0 prov=1 box=341x51 id=-2 prev=-1 prevTgt=8
+8.097 [18:53:03] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight, is with.", "audio_t": 3.6, "separate_progress": true, "decode_ms": 186.0, "s
+8.097 [18:53:03] reading: accepted id=-3 seq=1 part=2
+8.147 [18:53:03] reading: translation id=-3 rev=1 route=machineFallback
+8.234 [18:53:03] reading: retire id=-1 readable=1.502 translated=1
+8.234 [18:53:03] reading: readable id=-3 rev=1 chars=2 min=1.5
+8.234 [18:53:03] reading: source id=-3 seq=1 part=2 chars=8
+8.234 [18:53:03] screenupd: t=1798800783723 tgt=2 src=0 prov=1 box=69x51 id=-3 prev=-2 prevTgt=13
+8.506 [18:53:03] localasr[qwen3]: 桥: level: -26.7 dBFS voice=1 prob=0.86 action=feed silence=0.0s
+8.506 [18:53:03] asr: 桥: level: -26.7 dBFS voice=1 prob=0.86 action=feed silence=0.0s
+8.680 [18:53:04] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul.", "audio_t": 4.2, "separate_progress": true, "decode_ms": 170.
+8.730 [18:53:04] reading: readable id=-3 rev=2 chars=7 min=1.2
+8.730 [18:53:04] reading: translation id=-3 rev=2 route=machineFallback
+8.742 [18:53:04] screenupd: t=1798800784233 tgt=7 src=0 prov=1 box=193x51 id=-3 prev=-2 prevTgt=13
+9.081 [18:53:04] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine.", "audio_t": 4.6, "separate_progress": true, "decode_
+9.140 [18:53:04] reading: readable id=-3 rev=3 chars=8 min=1.2
+9.140 [18:53:04] reading: translation id=-3 rev=3 route=machineFallback
+9.152 [18:53:04] screenupd: t=1798800784639 tgt=8 src=0 prov=1 box=217x51 id=-3 prev=-2 prevTgt=13
+9.213 [18:53:04] localasr[qwen3]: 已写入 50 块 / 79509 采样（5.0s）
+9.509 [18:53:04] localasr[qwen3]: 桥: level: -40.2 dBFS voice=1 prob=0.73 action=feed silence=0.0s
+9.509 [18:53:04] asr: 桥: level: -40.2 dBFS voice=1 prob=0.73 action=feed silence=0.0s
+9.679 [18:53:05] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy.", "audio_t": 5.2, "separate_progress": true, "dec
+9.740 [18:53:05] reading: readable id=-3 rev=4 chars=9 min=1.2
+9.740 [18:53:05] reading: translation id=-3 rev=4 route=machineFallback
+9.753 [18:53:05] screenupd: t=1798800785238 tgt=9 src=0 prov=1 box=242x51 id=-3 prev=-2 prevTgt=13
+10.116 [18:53:05] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally.", "audio_t": 5.6, "separate_progress"
+10.116 [18:53:05] reading: accepted id=-4 seq=1 part=3
+10.166 [18:53:05] reading: translation id=-4 rev=1 route=machineFallback
+10.166 [18:53:05] reading: retire id=-2 readable=2.437 translated=1
+10.166 [18:53:05] reading: readable id=-4 rev=1 chars=4 min=1.5
+10.166 [18:53:05] reading: source id=-4 seq=1 part=3 chars=11
+10.191 [18:53:05] screenupd: t=1798800785670 tgt=4 src=0 prov=1 box=118x51 id=-4 prev=-3 prevTgt=9
+10.510 [18:53:05] localasr[qwen3]: 桥: level: -29.3 dBFS voice=1 prob=0.84 action=feed silence=0.0s
+10.510 [18:53:05] asr: 桥: level: -29.3 dBFS voice=1 prob=0.84 action=feed silence=0.0s
+10.732 [18:53:06] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you.", "audio_t": 6.2, "separate
+10.779 [18:53:06] reading: readable id=-4 rev=2 chars=7 min=1.2
+10.779 [18:53:06] reading: translation id=-4 rev=2 route=machineFallback
+10.802 [18:53:06] screenupd: t=1798800786283 tgt=7 src=0 prov=1 box=193x51 id=-4 prev=-3 prevTgt=9
+11.086 [18:53:06] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out.", "audio_t": 6.6, "sepa
+11.148 [18:53:06] reading: readable id=-4 rev=3 chars=9 min=1.2
+11.148 [18:53:06] reading: translation id=-4 rev=3 route=machineFallback
+11.148 [18:53:06] screenupd: t=1798800786638 tgt=9 src=0 prov=1 box=242x51 id=-4 prev=-3 prevTgt=9
+11.514 [18:53:06] localasr[qwen3]: 桥: level: -23.7 dBFS voice=1 prob=0.89 action=feed silence=0.0s
+11.514 [18:53:06] asr: 桥: level: -23.7 dBFS voice=1 prob=0.89 action=feed silence=0.0s
+11.723 [18:53:07] localasr[qwen3]: 已写入 75 块 / 119650 采样（7.5s）
+11.723 [18:53:07] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes.", "audio_t": 7.2, 
+11.723 [18:53:07] reading: accepted id=-5 seq=1 part=4
+11.736 [18:53:07] screenupd: t=1798800787221 tgt=9 src=0 prov=0 box=242x51 id=-4 prev=-3 prevTgt=9
+11.773 [18:53:07] reading: translation id=-5 rev=1 route=machineFallback
+11.773 [18:53:07] reading: retire id=-3 readable=2.034 translated=1
+11.773 [18:53:07] reading: readable id=-5 rev=1 chars=3 min=1.5
+11.773 [18:53:07] reading: source id=-5 seq=1 part=4 chars=4
+11.786 [18:53:07] screenupd: t=1798800787272 tgt=3 src=0 prov=1 box=94x51 id=-5 prev=-4 prevTgt=9
+12.154 [18:53:07] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is.", "au
+12.226 [18:53:07] reading: readable id=-5 rev=2 chars=9 min=1.2
+12.226 [18:53:07] reading: translation id=-5 rev=2 route=machineFallback
+12.239 [18:53:07] screenupd: t=1798800787718 tgt=9 src=0 prov=1 box=225x51 id=-5 prev=-4 prevTgt=9
+12.739 [18:53:08] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+12.739 [18:53:08] localasr[qwen3]: 桥: level: -27.5 dBFS voice=1 prob=0.85 action=feed silence=0.0s
+12.752 [18:53:08] asr: 桥: level: -27.5 dBFS voice=1 prob=0.85 action=feed silence=0.0s
+12.823 [18:53:08] reading: readable id=-5 rev=3 chars=14 min=1.37
+12.823 [18:53:08] reading: translation id=-5 rev=3 route=machineFallback
+12.835 [18:53:08] screenupd: t=1798800788320 tgt=14 src=0 prov=1 box=348x51 id=-5 prev=-4 prevTgt=9
+13.123 [18:53:08] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+13.197 [18:53:08] reading: readable id=-5 rev=4 chars=18 min=1.5899999999999999
+13.197 [18:53:08] reading: translation id=-5 rev=4 route=machineFallback
+13.197 [18:53:08] screenupd: t=1798800788688 tgt=18 src=0 prov=1 box=447x51 id=-5 prev=-4 prevTgt=9
+13.741 [18:53:09] localasr[qwen3]: 桥: level: -22.3 dBFS voice=1 prob=0.90 action=feed silence=0.0s
+13.741 [18:53:09] asr: 桥: level: -22.3 dBFS voice=1 prob=0.90 action=feed silence=0.0s
+13.879 [18:53:09] reading: retire id=-4 readable=2.736 translated=1
+13.903 [18:53:09] screenupd: t=1798800789383 tgt=18 src=0 prov=1 box=447x51 id=-5 prev=0 prevTgt=0
+14.214 [18:53:09] localasr[qwen3]: 已写入 100 块 / 159791 采样（10.0s）
+14.719 [18:53:10] localasr[qwen3]: 桥: level: -29.4 dBFS voice=1 prob=0.84 action=feed silence=0.0s
+14.731 [18:53:10] asr: 桥: level: -29.4 dBFS voice=1 prob=0.84 action=feed silence=0.0s
+15.718 [18:53:11] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+15.718 [18:53:11] reading: accepted id=-6 seq=1 part=5
+15.718 [18:53:11] localasr[qwen3]: 桥: level: -26.9 dBFS voice=1 prob=0.86 action=feed silence=0.0s
+15.718 [18:53:11] screenupd: t=1798800791208 tgt=18 src=0 prov=0 box=447x51 id=-5 prev=0 prevTgt=0
+15.718 [18:53:11] asr: 桥: level: -26.9 dBFS voice=1 prob=0.86 action=feed silence=0.0s
+15.768 [18:53:11] reading: translation id=-6 rev=1 route=machineFallback
+15.768 [18:53:11] reading: readable id=-6 rev=1 chars=8 min=1.5
+15.768 [18:53:11] reading: source id=-6 seq=1 part=5 chars=11
+15.780 [18:53:11] screenupd: t=1798800791270 tgt=8 src=0 prov=1 box=170x51 id=-6 prev=-5 prevTgt=18
+16.086 [18:53:11] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+16.148 [18:53:11] reading: readable id=-6 rev=2 chars=11 min=1.205
+16.149 [18:53:11] reading: translation id=-6 rev=2 route=machineFallback
+16.161 [18:53:11] screenupd: t=1798800791647 tgt=11 src=0 prov=1 box=226x51 id=-6 prev=-5 prevTgt=18
+16.700 [18:53:12] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+16.725 [18:53:12] localasr[qwen3]: 已写入 125 块 / 199548 采样（12.5s）
+16.725 [18:53:12] localasr[qwen3]: 桥: level: -25.8 dBFS voice=1 prob=0.87 action=feed silence=0.0s
+16.725 [18:53:12] asr: 桥: level: -25.8 dBFS voice=1 prob=0.87 action=feed silence=0.0s
+16.786 [18:53:12] reading: readable id=-6 rev=3 chars=15 min=1.4249999999999998
+16.786 [18:53:12] reading: translation id=-6 rev=3 route=machineFallback
+16.798 [18:53:12] screenupd: t=1798800792279 tgt=15 src=0 prov=1 box=325x51 id=-6 prev=-5 prevTgt=18
+17.056 [18:53:12] reading: retire id=-5 readable=3.867 translated=1
+17.081 [18:53:12] screenupd: t=1798800792562 tgt=15 src=0 prov=1 box=325x51 id=-6 prev=0 prevTgt=0
+17.094 [18:53:12] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+17.094 [18:53:12] reading: accepted id=-7 seq=1 part=6
+17.107 [18:53:12] screenupd: t=1798800792588 tgt=15 src=0 prov=0 box=325x51 id=-6 prev=0 prevTgt=0
+17.144 [18:53:12] reading: translation id=-7 rev=1 route=machineFallback
+17.144 [18:53:12] reading: readable id=-7 rev=1 chars=2 min=1.5
+17.144 [18:53:12] reading: source id=-7 seq=1 part=6 chars=7
+17.157 [18:53:12] screenupd: t=1798800792639 tgt=2 src=0 prov=1 box=69x51 id=-7 prev=-6 prevTgt=15
+17.844 [18:53:13] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+17.844 [18:53:13] localasr[qwen3]: 桥: level: -31.9 dBFS voice=1 prob=0.81 action=feed silence=0.0s
+17.857 [18:53:13] asr: 桥: level: -31.9 dBFS voice=1 prob=0.81 action=feed silence=0.0s
+17.907 [18:53:13] reading: readable id=-7 rev=2 chars=4 min=1.2
+17.907 [18:53:13] reading: translation id=-7 rev=2 route=machineFallback
+17.922 [18:53:13] screenupd: t=1798800793409 tgt=4 src=0 prov=1 box=118x51 id=-7 prev=-6 prevTgt=15
+18.082 [18:53:13] localasr[qwen3]: ← {"text": "Maybe. Wait a minute. You're not a real date tonight. Is with Paul the wine guy? He finally asked you out. Yes. Oh, this is a dear
+18.107 [18:53:13] app: 收到终止信号 15，走正常退出清理
+18.277 [18:53:13] llm: 退出清理本次拉起的 llama-server port=8088 pid=85342（应用退出）
+18.277 [18:53:13] stop: 停止采集(原因:应用退出)
+18.277 [18:53:13] subtitlelog: endSession 删除会话流水

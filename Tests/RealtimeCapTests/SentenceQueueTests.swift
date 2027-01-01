@@ -358,7 +358,7 @@ final class SentenceQueueTests: XCTestCase {
         XCTAssertEqual(stage.currentSource, "")
     }
 
-    func testLateTranslationBackfillsShownSentenceAndCopiesToPrevious() {
+    func testLateTranslationUpgradesCurrentButNeverRewritesFrozenPrevious() {
         let f = Fixture()
         defer { f.cleanup() }
         let q = f.queue
@@ -385,7 +385,7 @@ final class SentenceQueueTests: XCTestCase {
         q.completePending(id: 1, target: "更旧的译文", revision: 0)
         XCTAssertEqual(stage.currentTarget, "保留")
 
-        // 上一句的译文迟到补到上一句
+        // 阶段1不变量（上移即冻结）：上一句的译文迟到只允许回填历史，绝不能改写屏上上一句。
         q.previousSentenceID = 9
         q.previousSourceRevision = 2
         q.previousTargetRevision = 1
@@ -393,13 +393,14 @@ final class SentenceQueueTests: XCTestCase {
         stage.previousTarget = "旧上句"
         stage.previousTargetIsProvisional = true
         q.completePending(id: 9, target: "补上句", revision: 2)
-        XCTAssertEqual(stage.previousTarget, "补上句")
-        XCTAssertFalse(stage.previousTargetIsProvisional)
-        XCTAssertEqual(q.previousTargetRevision, 2)
+        XCTAssertEqual(stage.previousTarget, "旧上句")
+        XCTAssertTrue(stage.previousTargetIsProvisional)
+        XCTAssertEqual(q.previousTargetRevision, 1)
+        XCTAssertEqual(stage.currentTarget, "保留")
 
-        // 上一句旧版本同样丢弃
+        // 上一句旧版本同样不改屏
         q.completePending(id: 9, target: "旧上句译文", revision: 1)
-        XCTAssertEqual(stage.previousTarget, "补上句")
+        XCTAssertEqual(stage.previousTarget, "旧上句")
     }
 
     func testResetIDsForScreenClear() {

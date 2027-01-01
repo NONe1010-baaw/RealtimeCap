@@ -271,57 +271,17 @@ public final class TranslationEngine: ObservableObject {
     }
 
     public func translate(_ text: String) async throws -> (String, Double) {
-        // 不再分段:实测把 186 字符切成 3 段后,拼接结果反而更短、还出现误译
-        // ("anybody could have predicted" → "身体可以预测")。引擎对长句做的是
-        // 摘要式翻译(51/186 字),语义完整;分段牺牲准确率换覆盖率,得不偿失。
-        //
-        // 2026-12-27 起按运行模式分派（三种模式显式配置，见 ModelRouting.swift）：
-        //   fallback_only → 只用兜底机翻；transformer → 只用 Transformer；
-        //   auto_fallback → 优先 Transformer，超阈值自动切兜底（translateAuto）。
-        switch runMode {
-        case .fallbackOnly:
-            lastTried = "machine"; lastRoute = "machine"
-            return try await translateMachine(text)
-        case .transformer:
-            lastTried = "transformer"; lastRoute = "transformer"
-            let r = try await translateTransformer(text, timeout: nil)
-            transformerLatencyMs = r.1 * 1000
-            return r
-        case .autoFallback:
-            return try await translateAuto(text)
-        }
+        let r = try await route(text, request: nil)
+        return (r.text, r.elapsed)
     }
 
-    /// 结构化翻译入口：上下文/优先级/token 预算随请求下发；旧 `translate(_:)` 保持不变。
     public func translate(_ request: TranslationRequest) async throws -> (String, Double) {
-        switch runMode {
-        case .fallbackOnly:
-            lastTried = "machine"; lastRoute = "machine"
-            return try await translateMachine(request.text)
-        case .transformer:
-            lastTried = "transformer"; lastRoute = "transformer"
-            let r = try await translateTransformer(request, timeout: nil)
-            transformerLatencyMs = r.1 * 1000
-            return r
-        case .autoFallback:
-            if mtSwitch.phase == .fallback {
-                lastTried = "machine"; lastRoute = "machine"
-                return try await translateMachine(request.text)
-            }
-            lastTried = "transformer"
-            do {
-                let r = try await translateTransformer(request, timeout: policy.thresholdMs / 1000)
-                transformerLatencyMs = r.1 * 1000
-                lastRoute = "transformer"
-                refreshRouteText()
-                return r
-            } catch {
-                // 已被定稿取代的预览无需再排队占用机翻通道。
-                try Task.checkCancellation()
-                lastRoute = "machine"; refreshRouteText()
-                return try await translateMachine(request.text)
-            }
-        }
+        let r = try await translateRouted(request)
+        return (r.text, r.elapsed)
+    }
+
+    public func translateRouted(_ request: TranslationRequest) async throws -> RawTranslation {
+        try await route(request.text, request: request)
     }
 
     /// 强制走端上通道(用于在线返回原文时的兜底)。
@@ -539,8 +499,8 @@ public final class TranslationEngine: ObservableObject {
     }
 
     /// 翻译真要打 llama-server 前的钩子（AppModel 接到「取消在途复核」上：翻译永远优先）。
-    private var onTranslationStartHook: (() -> Void)?
-    public func setTranslationStartHook(_ h: (() -> Void)?) {
+    private var onTranslationStartHook: ((TranslationPriority) -> Void)?
+    public func setTranslationStartHook(_ h: ((TranslationPriority) -> Void)?) {
         onTranslationStartHook = h
         llm.onTranslationStart = h
     }
@@ -662,47 +622,51 @@ public final class TranslationEngine: ObservableObject {
     }
 
     /// auto_fallback：优先 Transformer；单次超阈值 / 失败立刻用兜底机翻顶上（译文不中断），
-    /// 连续 failStreak 次超阈值 → 进兜底；兜底满 trialIntervalSec 后下一句拿 Transformer 试切：
-    /// 连续 recoverStreak 次正常 → 切回，否则继续兜底。
-    private func translateAuto(_ text: String) async throws -> (String, Double) {
-        if mtSwitch.phase == .fallback, mtSwitch.beginProbe() {
-            trace("fallback: 翻译 兜底已满 \(Int(policy.trialIntervalSec))s，开始试切 Transformer（\(mtModel.label)）")
+    // 两个调用入口共享同一条策略。请求本身返回实际路由，避免并发读 lastRoute 串线。
+    private func route(_ text: String, request: TranslationRequest?) async throws -> RawTranslation {
+        try Task.checkCancellation()
+        let automatic = runMode == .autoFallback
+        let sample = automatic && (request?.priority ?? .final) == .final
+        let identity = translationIdentity
+        let warmed = transformerWarmedUp || LocalLLMTranslator.simulatedLatencyMs > 0
+        if sample, mtSwitch.phase == .fallback, mtSwitch.beginProbe() {
+            trace("fallback: 翻译开始试切 Transformer")
         }
-        if mtSwitch.phase == .fallback {
-            lastTried = "machine"; lastRoute = "machine"
-            return try await translateMachine(text)
-        }
-        lastTried = "transformer"
-        let t0 = Date()
-        // B-4 冷启动门：预热完成前不计失败（避免启动瞬间 1.5s 擦线误切兜底）；
-        // 模拟延迟验收模式（RTCAP_SIM_TRANSFORMER_MS>0）视为已就绪，保持旧探针行为。
-        let warmed = transformerWarmedUp || runMode != .autoFallback
-            || LocalLLMTranslator.simulatedLatencyMs > 0
-        do {
-            let (out, secs) = try await translateTransformer(text, timeout: policy.thresholdMs / 1000)
-            let ms = secs * 1000
-            transformerLatencyMs = ms
-            if warmed {
-                logTransition(mtSwitch.note(ms))
-            } else {
-                trace(String(format: "fallback: 翻译 Transformer 预热未完成，本次 %.0fms 不计失败", ms))
+        let phase = mtSwitch.phase
+        if runMode == .fallbackOnly || (automatic && phase == .fallback) {
+            lastTried = "machine"
+        } else {
+            lastTried = "transformer"
+            let start = Date()
+            let timeout = automatic ? policy.thresholdMs / 1000 : nil
+            do {
+                let result: (String, Double)
+                if let request {
+                    result = try await translateTransformer(request, timeout: timeout)
+                } else {
+                    result = try await translateTransformer(text, timeout: timeout)
+                }
+                try Task.checkCancellation()
+                guard translationIdentity == identity else { throw CancellationError() }
+                transformerLatencyMs = result.1 * 1000
+                if sample, warmed, mtSwitch.phase == phase { logTransition(mtSwitch.note(result.1 * 1000)) }
+                lastRoute = "transformer"
+                refreshRouteText()
+                return RawTranslation(text: result.0, elapsed: result.1)
+            } catch {
+                try Task.checkCancellation()
+                guard automatic, translationIdentity == identity else { throw error }
+                let ms = max(Date().timeIntervalSince(start) * 1000, policy.thresholdMs + 1)
+                if sample, warmed, mtSwitch.phase == phase { logTransition(mtSwitch.note(ms)) }
+                trace(String(format: "fallback: 翻译 Transformer %.0fms → 本次改用兜底机翻", ms))
             }
-            lastRoute = "transformer"
-            refreshRouteText()
-            return (out, secs)
-        } catch {
-            // 超阈值（被取消）或 Transformer 挂了：本次立刻用兜底机翻，译文不中断
-            let ms = max(Date().timeIntervalSince(t0) * 1000, policy.thresholdMs + 1)
-            if warmed {
-                logTransition(mtSwitch.note(ms))
-            } else {
-                trace(String(format: "fallback: 翻译 Transformer 预热未完成，本次 %.0fms 不计失败", ms))
-            }
-            trace(String(format: "fallback: 翻译 Transformer 本次 %.0fms 未达标（%@）→ 本次改用兜底机翻", ms, "\(error)"))
-            lastRoute = "machine"
-            refreshRouteText()
-            return try await translateMachine(text)
         }
+        try Task.checkCancellation()
+        lastRoute = "machine"
+        refreshRouteText()
+        let result = try await translateMachine(text)
+        try Task.checkCancellation()
+        return RawTranslation(text: result.0, elapsed: result.1, route: .machineFallback)
     }
 
     private func logTransition(_ tr: AutoFallbackSwitch.Transition) {

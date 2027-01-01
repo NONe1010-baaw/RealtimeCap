@@ -19,7 +19,6 @@ final class CaptionDeliveryTests: XCTestCase {
         settings.runMode = .transformer
         settings.sourceLocale = "en-US"
         settings.targetLocale = "zh-Hans"
-        settings.progressiveTranslationOn = false
         let overlay = FakeOverlay()
         let c = PipelineCoordinator(settings: settings, engine: TranslationEngine(),
                                     styleStore: TestSupport.makeStyleStore(),
@@ -55,42 +54,53 @@ final class CaptionDeliveryTests: XCTestCase {
         send(c, first, seq: 1, final: true)
     }
 
-    func testDisabledProgressiveTranslationIgnoresCachedDraft() {
+    func testProgressiveTranslationAlwaysUsesMatchingCachedDraft() {
         withPipeline { c, overlay in
             c.dispatcher.syncRouteIfNeeded()
             let cacheKey = c.dispatcher.currentRouteSignature() + "\u{1F}" + first
             c.dispatcher.previewCache[cacheKey] = draft
             XCTAssertEqual(c.dispatcher.cachedTranslation(for: first), draft)
             send(c, first, seq: 1, final: false)
-            XCTAssertEqual(c.stage.currentSource, first)
-            XCTAssertTrue(c.stage.currentTarget.isEmpty)
-            XCTAssertTrue(c.dispatcher.jobs.isEmpty)
-            XCTAssertFalse(overlay.contents.contains { $0.target == draft })
+            // 质量优先（Q2=A）：provisional 不写屏，也不拿缓存草稿占位/预览。
+            XCTAssertEqual(c.stage.liveCaption.source, first)
+        XCTAssertEqual(c.stage.liveCaption.target, draft)
+        XCTAssertTrue(c.recorder.cues.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
+        XCTAssertTrue(overlay.contents.contains { $0.target == draft })
         }
     }
 
-    func testChangingAWordDiscardsTheOldTranslationWhileAppendingKeepsIt() {
+    func testRecognitionIsVisibleBeforeFinalAndHistoryIsWrittenOnce() {
         withPipeline { c, overlay in
             let prefix = "Which one of you is going"
             let old = prefix + " through Central first?"
             let fixed = prefix + " through Central Park?"
             send(c, prefix, seq: 1, final: false)
-            c.stage.currentTarget = "你们中谁要去"
-            c.stage.targetIsProvisional = true
-            c.queue.currentTargetRevision = 1
+            XCTAssertEqual(c.stage.liveCaption.source, prefix)
             send(c, old, seq: 1, final: false)
-            XCTAssertEqual(c.stage.currentTarget, "你们中谁要去")
-            c.stage.currentTarget = "你们中谁先去？"
-            c.queue.currentTargetRevision = 2
+            XCTAssertTrue(c.recorder.cues.isEmpty)
             send(c, fixed, seq: 1, final: true)
-            XCTAssertEqual(c.stage.currentSource, fixed)
-            XCTAssertTrue(c.stage.currentTarget.isEmpty)
-            XCTAssertFalse(overlay.contents.contains { $0.source == fixed && $0.target == "你们中谁先去？" })
-            c.queue.completePending(id: 1, target: "你们中谁先去？", revision: 2)
-            XCTAssertTrue(c.stage.currentTarget.isEmpty)
-            c.queue.completePending(id: 1, target: "你们中谁要经过中央公园？", revision: 3)
-            XCTAssertEqual(c.stage.currentTarget, "你们中谁要经过中央公园？")
+            XCTAssertEqual(c.stage.liveCaption.source, fixed)
+            XCTAssertEqual(c.queue.pending.map(\.source), [fixed])
+            XCTAssertEqual(c.queue.pending.map(\.sourceRevision), [1])
+            c.queue.completePending(id: 1, target: "你们中谁要经过中央公园？", revision: 1)
+            XCTAssertEqual(c.stage.liveCaption.target, "你们中谁要经过中央公园？")
+            XCTAssertFalse(c.stage.liveCaption.targetIsProvisional)
+            XCTAssertFalse(overlay.contents.contains { $0.target == "翻译中…" })
             XCTAssertEqual(c.recorder.cues.count, 1)
+        }
+    }
+
+    func testSourceOnlyDoesNotWaitForHiddenTranslation() {
+        withPipeline { c, _ in
+            c.stage.styleStore.style.showTarget = false
+            c.stage.styleStore.style.showSource = true
+            send(c, next, seq: 1, final: false)
+            XCTAssertEqual(c.stage.liveCaption.source, next)
+            XCTAssertTrue(c.queue.pending.isEmpty)
+            send(c, next, seq: 1, final: true)
+            XCTAssertEqual(c.stage.liveCaption.source, next)
+            XCTAssertEqual(c.queue.pending.count, 1)
         }
     }
 
@@ -102,7 +112,8 @@ final class CaptionDeliveryTests: XCTestCase {
             XCTAssertEqual(c.queue.pending.map(\.source), [fixed])
             XCTAssertEqual(c.queue.pending.map(\.sourceRevision), [2])
             c.queue.completePending(id: 1, target: "我们在车站见。", revision: 1)
-            XCTAssertEqual(c.stage.currentSource, fixed)
+            // 质量优先：旧 revision 的迟到译文被丢弃，不得把已被修订的旧原文带上屏。
+            XCTAssertTrue(c.stage.currentSource.isEmpty)
             XCTAssertTrue(c.stage.currentTarget.isEmpty)
             XCTAssertTrue(c.recorder.cues.isEmpty)
             c.queue.completePending(id: 1, target: "我们在机场见。", revision: 2)
@@ -131,78 +142,112 @@ final class CaptionDeliveryTests: XCTestCase {
         }
     }
 
-    func testFinalPatchesPreviousWithoutReplayingOrDisplacingNewPartial() {
+    func testHistoryCommitWaitsForTranslationWhileLiveCaptionsContinue() {
         withPipeline { c, overlay in
-            startFirst(c)
+            send(c, first, seq: 1, final: true)
             send(c, next, seq: 2, final: false)
-            let newID = c.queue.currentSentenceID
+            // 质量优先不变量：首句定稿译文未就绪、下一句 provisional 到达时，屏上不出现
+            // 只有英文/「翻译中…」的半成品，必须等整条译文就绪后原子上屏。
+            XCTAssertTrue(c.stage.currentSource.isEmpty)
+            XCTAssertTrue(c.stage.currentTarget.isEmpty)
+            XCTAssertEqual(c.queue.pending.count, 1)
             let final = "做这份工作，我每周能挣一千六百美元。"
             c.queue.completePending(id: 1, target: final, revision: 1, state: .verified)
             XCTAssertTrue(c.queue.pending.isEmpty)
-            XCTAssertEqual(c.stage.previousSource, first)
-            XCTAssertEqual(c.stage.previousTarget, final)
-            XCTAssertFalse(c.stage.previousTargetIsProvisional)
-            XCTAssertEqual(c.queue.previousTranslationState, .verified)
-            XCTAssertEqual(c.stage.currentSource, next)
-            XCTAssertEqual(c.queue.currentSentenceID, newID)
-            XCTAssertTrue(c.stage.currentTarget.isEmpty)
+            XCTAssertEqual(c.stage.currentSource, first)
+            XCTAssertEqual(c.stage.currentTarget, final)
+            XCTAssertFalse(c.stage.targetIsProvisional)
+            XCTAssertTrue(c.stage.previousSource.isEmpty)
+            XCTAssertEqual(c.queue.currentTranslationState, .verified)
             XCTAssertEqual(c.recorder.cues.count, 1)
             XCTAssertEqual(c.recorder.cues.first?.targetState, .final(final, verified: true))
-            XCTAssertNotNil(c.stage.previousHistoryMark)
-            XCTAssertEqual(c.stage.previousHistoryMark, c.recorder.cues.first?.historyMark)
+            XCTAssertNotNil(c.stage.currentHistoryMark)
+            XCTAssertEqual(c.stage.currentHistoryMark, c.recorder.cues.first?.historyMark)
             XCTAssertEqual(c.recorder.subLog.snapshot().map(\.target), [final])
             XCTAssertFalse(overlay.contents.contains { $0.source == first && $0.previousSource == first })
             send(c, next, seq: 2, final: true)
-            XCTAssertEqual(c.queue.pending.first?.id, newID)
+            // 新句定稿不直接写屏：由队列在译文就绪后以「原文+译文」整条原子上屏。
+            XCTAssertEqual(c.stage.currentSource, first)
+            XCTAssertEqual(c.queue.pending.map(\.source), [next])
+            let newID = c.queue.pending.first?.id
+            XCTAssertNotNil(newID)
+            c.queue.completePending(id: newID ?? -1, target: "你们谁挣得了那么多？", revision: 1)
+            XCTAssertEqual(c.stage.previousSource, first)
+            XCTAssertEqual(c.stage.previousTarget, final)
+            XCTAssertFalse(c.stage.previousTargetIsProvisional)
+            XCTAssertEqual(c.stage.currentSource, next)
+            XCTAssertEqual(c.stage.currentTarget, "你们谁挣得了那么多？")
+            XCTAssertEqual(c.recorder.cues.count, 2)
         }
     }
 
-    func testTimedOutPreviousKeepsPreviewThenUpdatesInPlace() {
+    func testSettledSentenceRemainsInHistoryQueueAfterTheNextPreviewAppears() {
         withPipeline { c, _ in
-            startFirst(c)
+            send(c, first, seq: 1, final: true)
             send(c, next, seq: 2, final: false)
-            c.queue.pending[0].settledAt = RuntimeClock.now() - 5
-            c.queue.advanceQueue()
-            XCTAssertEqual(c.stage.currentSource, next)
-            XCTAssertEqual(c.stage.previousTarget, draft)
-            XCTAssertTrue(c.stage.previousTargetIsProvisional)
-            XCTAssertNil(c.recorder.cues.first?.historyMark)
+            // 识别结果可以递进显示，但不得提前进入定稿队列。
+            XCTAssertEqual(c.stage.liveCaption.source, next)
+            XCTAssertEqual(c.stage.liveCaption.previousSource, first)
+            XCTAssertTrue(c.stage.currentSource.isEmpty)
+            XCTAssertTrue(c.stage.currentTarget.isEmpty)
+            XCTAssertEqual(c.stage.previousSource, "")
             c.queue.completePending(id: 1, target: "我干这活每周挣一千六百美元。", revision: 1)
-            XCTAssertFalse(c.stage.previousTargetIsProvisional)
-            XCTAssertEqual(c.stage.currentSource, next)
+            XCTAssertEqual(c.stage.currentSource, first)
+            XCTAssertEqual(c.stage.currentTarget, "我干这活每周挣一千六百美元。")
+            XCTAssertFalse(c.stage.targetIsProvisional)
             XCTAssertEqual(c.historyMarks.entries.count, 1)
         }
     }
 
     func testLiveTimeoutKeepsMatchingDraftWithoutPrematurelyMarkingFinal() {
         withPipeline { c, _ in
-            startFirst(c)
+            send(c, first, seq: 1, final: true)
+            // 仅在翻译彻底失联 4s 后走逃生占位（草稿历史、不注册 mark）；译文到达即原位升终稿。
             c.queue.pending[0].settledAt = RuntimeClock.now() - 5
             c.queue.advanceQueue()
-            XCTAssertEqual(c.stage.currentTarget, draft)
+            XCTAssertEqual(c.stage.currentSource, first)
+            XCTAssertTrue(c.stage.currentTarget.isEmpty)
             XCTAssertTrue(c.stage.targetIsProvisional)
             XCTAssertNil(c.recorder.cues.first?.historyMark)
             c.queue.completePending(id: 1, target: draft, revision: 1)
+            XCTAssertEqual(c.stage.currentTarget, draft)
             XCTAssertFalse(c.stage.targetIsProvisional)
             XCTAssertEqual(c.recorder.cues.first?.targetState, .final(draft, verified: false))
         }
     }
 
-    func testOffscreenResultOnlyUpgradesItsHistoryEvenIfPreviousDisabled() {
+    func testDeferredNextSentenceEntersHistoryOnlyAfterItsTranslationReady() {
         for keepPrevious in [true, false] {
             withPipeline { c, _ in
                 c.styleStore.style.hold.keepPrevious = keepPrevious
-                startFirst(c)
+                send(c, first, seq: 1, final: true)
                 send(c, next, seq: 2, final: true)
                 send(c, "A third sentence.", seq: 3, final: false)
-                let previous = c.stage.previousSource
+                // 译文未到前，第一/第二句 final 仅入队；provisional 不得抢占屏显。
+                XCTAssertTrue(c.stage.currentSource.isEmpty)
+                XCTAssertTrue(c.stage.currentTarget.isEmpty)
+                XCTAssertTrue(c.recorder.cues.isEmpty)
+                XCTAssertEqual(c.queue.pending.map(\.source), [first, next])
                 c.queue.completePending(id: 1, target: draft, revision: 1)
-                XCTAssertEqual(c.stage.currentSource, "A third sentence.")
-                XCTAssertEqual(c.stage.previousSource, previous)
+                XCTAssertEqual(c.stage.currentSource, first)
+                XCTAssertEqual(c.stage.currentTarget, draft)
+                XCTAssertFalse(c.stage.targetIsProvisional)
+                XCTAssertTrue(c.recorder.cues[0].isFinal)
+                XCTAssertEqual(c.recorder.cues.map(\.source), [first])
+                XCTAssertEqual(c.queue.pending.map(\.id), [2])
+                c.queue.completePending(id: 2, target: "你们谁挣得了那么多？", revision: 1)
+                if keepPrevious {
+                    XCTAssertEqual(c.stage.previousSource, first)
+                    XCTAssertEqual(c.stage.previousTarget, draft)
+                    XCTAssertFalse(c.stage.previousTargetIsProvisional)
+                } else {
+                    XCTAssertTrue(c.stage.previousSource.isEmpty)
+                }
+                XCTAssertEqual(c.stage.currentSource, next)
+                XCTAssertEqual(c.stage.currentTarget, "你们谁挣得了那么多？")
                 XCTAssertEqual(c.recorder.cues.map(\.source), [first, next])
                 XCTAssertTrue(c.recorder.cues[0].isFinal)
-                XCTAssertFalse(c.recorder.cues[1].isFinal)
-                XCTAssertEqual(c.queue.pending.map(\.id), [2])
+                XCTAssertTrue(c.recorder.cues[1].isFinal)
             }
         }
     }
@@ -223,12 +268,15 @@ final class CaptionDeliveryTests: XCTestCase {
         withPipeline { c, overlay in
             let original = "I would have said the right name at my wedding."
             send(c, original, seq: 241, final: false)
-            c.stage.currentTarget = "我大概会想我的婚礼名字是合适的吧。"
-            c.stage.targetIsProvisional = true
             send(c, original, seq: 242, final: false)
+            // 新序号重发同一未确认原文时原位承接，只有新序号定稿写历史。
+            XCTAssertEqual(c.stage.liveCaption.source, original)
+            XCTAssertTrue(c.stage.currentSource.isEmpty)
+            XCTAssertTrue(c.queue.pending.isEmpty)
             send(c, original, seq: 242, final: true)
-            let id = c.queue.currentSentenceID!
-            c.queue.completePending(id: id, target: "我本来会建议婚礼上那个对的称呼。", revision: c.queue.currentSourceRevision)
+            XCTAssertEqual(c.queue.pending.map(\.source), [original])
+            let id = c.queue.pending.first!.id
+            c.queue.completePending(id: id, target: "我本来会建议婚礼上那个对的称呼。", revision: 1)
             XCTAssertTrue(overlay.replaceBlocks.isEmpty)
             XCTAssertTrue(c.stage.previousSource.isEmpty)
             XCTAssertFalse(overlay.contents.contains { $0.source == original && $0.previousSource == original })
@@ -242,15 +290,22 @@ final class CaptionDeliveryTests: XCTestCase {
         withPipeline { c, _ in
             send(c, "We will meet at the station.", seq: 1, final: true)
             c.queue.completePending(id: 1, target: "我们在车站见。", revision: 1)
-            let oldGeneration = c.stage.holdGeneration
-            send(c, "We will meet at the airport.", seq: 1, final: false)
-            XCTAssertGreaterThan(c.stage.holdGeneration, oldGeneration)
-            XCTAssertNil(c.stage.holdTask)
-            XCTAssertFalse(c.stage.currentCommitted)
+            XCTAssertTrue(c.stage.currentCommitted)
+            // 已上屏终稿收到同 key 新 revision 的 final：在译文就绪前不得改屏/清空旧译文。
+            send(c, "We will meet at the airport.", seq: 1, final: true)
+            XCTAssertEqual(c.stage.currentSource, "We will meet at the station.")
+            XCTAssertEqual(c.stage.currentTarget, "我们在车站见。")
+            XCTAssertTrue(c.stage.currentCommitted)
+            XCTAssertEqual(c.queue.pending.map(\.source), ["We will meet at the airport."])
+            c.queue.completePending(id: 1, target: "我们在机场见。", revision: 2)
+            XCTAssertEqual(c.stage.currentSource, "We will meet at the airport.")
+            XCTAssertEqual(c.stage.currentTarget, "我们在机场见。")
+            XCTAssertTrue(c.stage.currentCommitted)
+            XCTAssertTrue(c.stage.previousSource.isEmpty, "同句修订不得把旧版顶成上一句")
         }
     }
 
-    func testVerifiedCorrectionsMayReturnToOriginalWordingInOneBlock() {
+    func testVerifiedCorrectionsUpdateHistoryWithoutRewritingTheReadBlock() {
         withPipeline { c, overlay in
             c.gate.processVerification.enabled = true
             let station = ("We will meet at the station.", "我们在车站见。")
@@ -260,14 +315,16 @@ final class CaptionDeliveryTests: XCTestCase {
                 XCTAssertEqual(c.queue.pending.map(\.source), [line.0])
                 c.queue.completePending(id: 1, target: line.1, revision: index + 1)
                 XCTAssertEqual(c.recorder.cues.map(\.source), [line.0])
-                XCTAssertEqual(c.stage.liveCaption.target, line.1)
+                XCTAssertEqual(c.recorder.cues.map(\.target), [line.1])
+                XCTAssertEqual(c.stage.liveCaption.target, station.1)
+                XCTAssertEqual(c.stage.liveCaption.source, station.0)
                 XCTAssertTrue(c.stage.currentCommitted)
             }
             XCTAssertTrue(overlay.replaceBlocks.isEmpty)
         }
     }
 
-    func testDirectSwitchPacesOnlyNewSentencesAndThenMovesOneCorrectedBlockUp() {
+    func testDirectSwitchProtectsReadingAndSendsSettledCorrectionsToHistory() {
         for (source, target) in [(true, false), (false, true), (true, true)] {
             withPipeline { c, overlay in
                 let stage = c.stage
@@ -305,18 +362,21 @@ final class CaptionDeliveryTests: XCTestCase {
                 XCTAssertTrue(overlay.replaceBlocks.isEmpty)
                 let revised = "Can any of you earn that?"
                 send(c, revised, seq: 2, final: true)
-                XCTAssertTrue(stage.currentTarget.isEmpty)
-                assertVisible(target ? next : revised, "有人能赚到吗？")
+                // 已经读到的终稿保持原样，最终修正写入同一条历史。
+                XCTAssertEqual(stage.currentSource, next)
+                XCTAssertEqual(stage.currentTarget, "有人能赚到吗？")
+                assertVisible(next, "有人能赚到吗？")
                 c.queue.completePending(id: 2, target: "你们谁能赚这么多？", revision: 2)
-                assertVisible(revised, "你们谁能赚这么多？")
+                assertVisible(next, "有人能赚到吗？")
+                XCTAssertEqual(c.recorder.cues.last?.target, "你们谁能赚这么多？")
                 c.styleStore.style.transition.mode = .fade
                 stage.refreshDisplayStyle()
                 send(c, "We can try.", seq: 3, final: true)
                 c.queue.completePending(id: 3, target: "我们可以试试。", revision: 1)
                 assertVisible("We can try.", "我们可以试试。")
                 XCTAssertEqual(overlay.replaceBlocks.count, 1)
-                XCTAssertEqual(stage.liveCaption.previousSource, revised)
-                XCTAssertEqual(stage.liveCaption.previousTarget, "你们谁能赚这么多？")
+                XCTAssertEqual(stage.liveCaption.previousSource, next)
+                XCTAssertEqual(stage.liveCaption.previousTarget, "有人能赚到吗？")
                 XCTAssertNotEqual(stage.liveCaption.utteranceKey, stage.liveCaption.previousUtteranceKey)
                 XCTAssertEqual(c.recorder.cues.map(\.source), [first, revised, "We can try."])
             }
@@ -354,7 +414,7 @@ final class CaptionDeliveryTests: XCTestCase {
         }
     }
 
-    func testTargetOnlyCutCanDeliverTheFirstLateTranslationWhileTheNextIsPending() {
+    func testTargetOnlyCutKeepsFirstTranslationVisibleUntilNextTranslationReady() {
         withPipeline { c, _ in
             let clock = FakeClock(30)
             c.stage.clock = clock
@@ -366,8 +426,11 @@ final class CaptionDeliveryTests: XCTestCase {
             send(c, next, seq: 2, final: true)
             c.queue.completePending(id: 1, target: draft, revision: 1)
             XCTAssertEqual(c.stage.liveCaption.target, draft)
-            XCTAssertEqual(c.stage.currentSource, next)
+            XCTAssertEqual(c.stage.currentSource, first)
+            // 第二句译文未到：屏上仍完整显示第一句，绝不切成空译文行。
+            XCTAssertEqual(c.queue.pending.map(\.source), [next])
             c.queue.completePending(id: 2, target: "有人能赚到吗？", revision: 1)
+            XCTAssertEqual(c.stage.currentSource, next)
             XCTAssertEqual(c.stage.liveCaption.target, draft)
             clock.value += 3
             c.stage.pushOverlayContent()
@@ -376,7 +439,7 @@ final class CaptionDeliveryTests: XCTestCase {
         }
     }
 
-    func testSwitchingToMoveUpWhileWaitingHandsOffExactlyOneReadableCaption() {
+    func testSwitchingToMoveUpWhileNextTranslationPendingNeverShowsEmptyCaption() {
         withPipeline { c, overlay in
             let clock = FakeClock(40)
             c.stage.clock = clock
@@ -392,10 +455,11 @@ final class CaptionDeliveryTests: XCTestCase {
             clock.value += 0.2
             c.styleStore.style.transition.mode = .fade
             c.stage.refreshDisplayStyle()
-            XCTAssertEqual(overlay.replaceBlocks.count, 1)
-            XCTAssertEqual(c.stage.liveCaption.previousTarget, draft)
-            XCTAssertEqual(c.stage.liveCaption.source, next)
-            XCTAssertTrue(c.stage.liveCaption.target.isEmpty)
+            // 阶段1：下一句定稿译文未就绪时，不顶行、不切换为空译文行；第一句保持完整可读。
+            XCTAssertEqual(overlay.replaceBlocks.count, 0)
+            XCTAssertTrue(c.stage.liveCaption.previousTarget.isEmpty)
+            XCTAssertEqual(c.stage.liveCaption.source, first)
+            XCTAssertEqual(c.stage.liveCaption.target, draft)
             c.queue.completePending(id: 2, target: "有人能赚到吗？", revision: 1)
             clock.value += 3
             c.stage.pushOverlayContent()

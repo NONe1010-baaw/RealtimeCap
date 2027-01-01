@@ -302,16 +302,12 @@ final class ModelRecommendationTests: XCTestCase {
         }
     }
 
-    // 10. 渐进式翻译设置默认开 + 可持久化；自由版标签与旧称兼容归一
-    func testProgressiveToggleAndFreeEditionWording() {
+    func testLegacyProgressiveOptOutIsRetiredAndFreeEditionWording() {
         let (defaults, suite) = TestSupport.makeDefaults()
         defer { TestSupport.cleanDefaults(suite) }
-        let store = SettingsStore(defaults: defaults)
-        XCTAssertTrue(store.progressiveTranslationOn)
-        store.progressiveTranslationOn = false
-        XCTAssertEqual(defaults.object(forKey: "progressiveTranslationOn") as? Bool, false)
-        let store2 = SettingsStore(defaults: defaults)
-        XCTAssertFalse(store2.progressiveTranslationOn)
+        defaults.set(false, forKey: "progressiveTranslationOn")
+        _ = SettingsStore(defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: "progressiveTranslationOn"))
 
         for m in TranslateTransformerModel.allCases where m.variant == .uncensored {
             XCTAssertTrue(m.label.contains("自由版"), "\(m.rawValue) 标签应显示自由版")

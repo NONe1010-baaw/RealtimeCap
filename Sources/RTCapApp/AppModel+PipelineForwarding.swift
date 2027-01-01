@@ -99,7 +99,7 @@ extension AppModel {
     var displayState: StageDisplayState { pipeline.stage.displayState }
     var currentOrigin: CaptureSourceTag? { get { pipeline.stage.currentOrigin } set { pipeline.stage.currentOrigin = newValue } }
     var previousOrigin: CaptureSourceTag? { get { pipeline.stage.previousOrigin } set { pipeline.stage.previousOrigin = newValue } }
-    var laneCaptions: [CaptureSourceTag: LaneCaption] { pipeline.stage.laneCaptions }
+    var laneCaptions: [CaptureSourceTag: LaneCaption] { pipeline.stage.displayedLanes }
     var previousSource: String { get { pipeline.stage.previousSource } set { pipeline.stage.previousSource = newValue } }
     var previousTarget: String { get { pipeline.stage.previousTarget } set { pipeline.stage.previousTarget = newValue } }
     var targetIsProvisional: Bool { get { pipeline.stage.targetIsProvisional } set { pipeline.stage.targetIsProvisional = newValue } }

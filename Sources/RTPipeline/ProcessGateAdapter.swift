@@ -80,8 +80,9 @@ public final class ProcessGateAdapter {
     public private(set) var reviewPressureSkippedCount = 0
     private var lastPressureLogAt = 0.0
     private var lastBudgetSkipLogAt = 0.0
-    /// B3：极短句第二译文后台任务（低优先级质量检查；翻译开始/复核服务释放时取消）。
-    private var secondaryReviewTask: Task<Void, Never>?
+    /// 阶段3根因修复：极短句第二译文改成有界小池（最多 2 个），不再被每个新短句取消。
+    private var secondaryReviewTasks: [UUID: Task<Void, Never>] = [:]
+    private static let maxSecondaryReviewTasks = 2
     /// B3 依赖注入：极短句第二译文的实际调用（生产由 installProcessReviewerWiring 接到 engine.translateSecondary；
     /// 单测可替换为假实现，避免单元测试真的拉起 llama-server）。
     internal var secondaryTranslator: ((String) async throws -> (String, Double)?)?
@@ -108,6 +109,23 @@ public final class ProcessGateAdapter {
     public static let oversizedFinalMaxChars = 200
     public static let oversizedFinalMaxSentences = 4
     public static let segmentedPieceLimit = 6
+    /// 桥端声学整句契约的定稿原因：标点只作候选，App 不得再按标点二次拆句。
+    public static let acousticFinalBoundaryReasons: Set<String> = [
+        "silence", "max_duration", "eof", "audio_gap"
+    ]
+
+    /// 阶段2根因修复（句子边界唯一权威）：桥端以声学端点(silence/max_duration/eof/audio_gap)
+    /// 定稿的 stable_final 已经是完整发声片段，App 不得按标点二次拆条（否则 `We were on a break.
+    /// Remember.`、`Just. Count...` 会在 App 层重新碎句）；旧后端 backend_final / 无元数据事件
+    /// 仍走超长保护，防一次吐多句/无标点整块。
+    public static func shouldSplitOversizedFinal(_ text: String, sentenceState: SentenceState?,
+                                                 boundaryReason: String?) -> Bool {
+        if sentenceState == .stableFinal,
+           let reason = boundaryReason, acousticFinalBoundaryReasons.contains(reason) {
+            return false
+        }
+        return isOversizedFinal(text)
+    }
 
     /// HV-33 B-4：只拦「异常旧后端一次吐多句/超长无标点整块」；正常单句（哪怕略长）不触发。
     public static func isOversizedFinal(_ text: String) -> Bool {
@@ -421,13 +439,16 @@ public final class ProcessGateAdapter {
     /// 装配复核器依赖闭包：全部弱引用 self、只读现有状态，不改原状态机 / 默认值。
     public func installProcessReviewerWiring() {
         processReviewer.canRun = { [weak self] in
-            guard let self else { return false }
-            return self.reviewAllowedNow && !self.isASRPressureHigh
+            self?.reviewAllowedNow ?? false
         }
-        // B3：接线真实 ASR 忙状态（最近 1.2s 内有原始识别输出/正在解码）；复核在 ASR 解码忙碌时让路，
-        // 不再写死 false。连续对白时复核等 TTL 内空档，超时丢弃而不是抢占识别/翻译资源。
+        // 阶段3根因修复：ASR 延迟压力只让复核“等一等”（isPressureHigh），不再在排程时直接丢候选；
+        // 共用 0.8B 服务时避开正在识别发声的窗口，独立 4B 复核服务不因 ASR 活跃而饿死。
+        processReviewer.isPressureHigh = { [weak self] in
+            self?.isASRPressureHigh ?? false
+        }
         processReviewer.isASRBusy = { [weak self] in
             guard let self else { return false }
+            guard self.engine.reviewSharesTranslationServer else { return false }
             return self.coordinator?.session.isSpeechActive ?? false
         }
         processReviewer.isTranslatorBusy = { [weak self] in
@@ -495,21 +516,20 @@ public final class ProcessGateAdapter {
             }
             RuntimeClock.trace("procverify: Transformer 复核 · 跳过 #\(req.sentenceID.map(String.init) ?? "-")（\(reason)）")
         }
-        // 只有复核和翻译共用同一个 llama-server（例如当前翻译模型本身就是 4B）时，翻译开始才取消在途复核；
-        // 默认 0.8B 翻译 + 4B 独立复核 → 互不抢占，不再取消（F1）。
-        engine.setTranslationStartHook { [weak self] in
+        // 只有复核和翻译共用同一个 llama-server 时，定稿翻译开始才打断在途复核（只打断当前一条并重新排队，
+        // 不清队列）；预览不打断；独立 4B 复核服务完全不打断。
+        engine.setTranslationStartHook { [weak self] priority in
+            guard priority == .final else { return }
             Task { @MainActor in
                 guard let self else { return }
-                // B3：翻译是真优先级最高路径；共享服务时取消在途复核，同时取消极短句第二译文，避免挡 final。
-                self.secondaryReviewTask?.cancel()
                 guard self.engine.reviewSharesTranslationServer else { return }
-                self.processReviewer.cancelActive(reason: "翻译请求开始")
+                self.processReviewer.interruptActiveForTranslation(reason: "定稿翻译开始")
             }
         }
-        // B1：资源保护降级/复核服务释放时，取消在途 4B 复核与双译任务，避免等超时或结果回写到新目标期。
+        // 资源保护降级/复核服务释放时，取消在途/排队复核与双译任务，避免旧结果回写到新目标期。
         engine.setReviewServerWillStopHook { [weak self] in
             Task { @MainActor in
-                self?.secondaryReviewTask?.cancel()
+                self?.cancelSecondaryReviewTasks()
                 self?.processReviewer.cancelActive(reason: "复核服务降级/释放")
             }
         }
@@ -587,17 +607,8 @@ public final class ProcessGateAdapter {
                                   revision: Int?, ruleFlagged: Bool,
                                   lowConfidence: Bool = false, context: String = "") {
         guard reviewAllowedNow else { return }
-        if isASRPressureHigh {
-            reviewPressureSkippedCount += 1
-            let now = RuntimeClock.now()
-            if now - lastPressureLogAt >= 5.0 {
-                lastPressureLogAt = now
-                RuntimeClock.trace(String(format: "procverify: ASR 延迟 %.0fms 超过压力阈值 %.0fms，暂缓复核（累计 %d 次）",
-                                          max(stage?.currentAsrMs ?? 0, stage?.lastFinalAsrMs ?? 0),
-                                          Self.asrPressureLatencyMs, reviewPressureSkippedCount))
-            }
-            return
-        }
+        // 阶段3根因修复：不再因为 ASR 延迟/固定 25% 预算/“无风险”把定稿译文直接丢掉复核。
+        // 压力只让队列等一等；所有可用定稿进入顺序复核队列，风险句优先插队。
         let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let tgt = translation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty, !tgt.isEmpty,
@@ -615,40 +626,26 @@ public final class ProcessGateAdapter {
         let risks = ProcessReviewer.riskReasons(source: src, translation: tgt, ruleFlagged: ruleFlagged,
                                                 index: index, targetLocale: locale,
                                                 lowConfidence: lowConfidence, level: level)
-        guard !risks.isEmpty else {
-            _ = reviewBudget.record(isRisk: false)
-            return
-        }
-        // B3 恢复复核预算为生产调度门禁：风险句按预算总量排队，不能每个短句都送审。
-        // （R2-4 把预算改成只观测后，短句全量复核 + 双译把 0.8B 服务压到 P90 1.5s/max 3.18s。）
-        guard reviewBudget.record(isRisk: true) else {
-            reviewBudgetSkippedCount += 1
-            let now = RuntimeClock.now()
-            if now - lastBudgetSkipLogAt >= 5.0 {
-                lastBudgetSkipLogAt = now
-                RuntimeClock.trace("procverify: 复核预算已满（比例 \(String(format: "%.2f", reviewBudget.maxRatio))，累计跳过 \(reviewBudgetSkippedCount) 次）→ 本句不入复核")
-            }
-            return
-        }
+        _ = reviewBudget.record(isRisk: !risks.isEmpty)
         if let key {
             if reviewScheduledKeys.count > 256 { reviewScheduledKeys.removeAll() }
             reviewScheduledKeys.insert(key)
         }
-        // 先同步排本次复核（不阻塞定稿主链路、保持既有排程语义）；极短句再异步取直译第二译文，
-        // 发现分歧时追加一次带对照译文的复核，由独立复核模型裁决（不直接改屏）。
         reviewScheduledCount += 1
         processReviewer.consider(ProcessReviewer.Request(
             source: src, translation: tgt, sentenceID: sentenceID, revision: revision,
             ruleFlagged: ruleFlagged, index: index, targetLocale: locale,
-            lowConfidence: lowConfidence, context: context, level: level))
-        // B3：双译属于后台质量检查，只对通过预算的风险短句发起，走 .review 最低优先级闸门；
-        // 一次只保留最新一条双译任务（翻译开始/压力升高/复核释放时取消），不再每个短句都额外占一次生成。
+            lowConfidence: lowConfidence, context: context, level: level, forceReview: true))
+        // 极短句再用直译提示取一份独立对照译文；差异明显时追加带对照译文的复核。
+        // 阶段3根因修复：不再“每来一个新短句就取消上一条双译”，最多并行 2 个，低优先级走统一闸门。
         guard ProcessReviewer.isShortUtterance(src), let secondaryTranslator else { return }
-        secondaryReviewTask?.cancel()
-        secondaryReviewTask = Task { @MainActor [weak self] in
+        guard secondaryReviewTasks.count < Self.maxSecondaryReviewTasks else { return }
+        let taskID = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer { self?.secondaryReviewTasks.removeValue(forKey: taskID) }
             guard let self,
                   let pair = try? await secondaryTranslator(src) else { return }
-            guard !Task.isCancelled, self.reviewAllowedNow, !self.isASRPressureHigh else { return }
+            guard !Task.isCancelled, self.reviewAllowedNow else { return }
             let verdict = ShortUtteranceConsistency.judge(source: src, primary: tgt,
                                                           alternate: pair.0, targetLocale: locale)
             guard verdict.alternateUsable, verdict.conflict else {
@@ -663,8 +660,14 @@ public final class ProcessGateAdapter {
                 source: src, translation: tgt, sentenceID: sentenceID, revision: revision,
                 ruleFlagged: ruleFlagged, index: index, targetLocale: locale,
                 lowConfidence: lowConfidence, context: context,
-                alternate: alt, alternateConflict: true, level: level))
+                alternate: alt, alternateConflict: true, level: level, forceReview: true))
         }
+        secondaryReviewTasks[taskID] = task
+    }
+
+    private func cancelSecondaryReviewTasks() {
+        for (_, task) in secondaryReviewTasks { task.cancel() }
+        secondaryReviewTasks.removeAll()
     }
 
     /// R2-4：把复核决策写回对应 `sentenceID + revision + source` 的历史 Cue（旧 revision 不覆盖新句）。

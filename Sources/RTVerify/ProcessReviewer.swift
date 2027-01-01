@@ -18,9 +18,9 @@ public enum ProcessReviewLevel: String, CaseIterable, Sendable {
 
     public var help: String {
         switch self {
-        case .high: return "加查长句和专名，每 4 句最多复核 2 句"
-        case .medium: return "检查疑点句和短句，每 4 句最多复核 1 句"
-        case .low: return "只检查明确异常，每 4 句最多复核 1 句"
+        case .high: return "所有定稿都会复核；长句、专名、疑点句优先排队"
+        case .medium: return "所有定稿都会复核；疑点和短句优先排队"
+        case .low: return "所有定稿都会复核；只优先明确异常句"
         }
     }
 
@@ -60,7 +60,7 @@ public final class ProcessReviewer {
     public static let sampleEvery = 5
     public static let idleWaitLimit = 0.5
     public static let idlePollInterval = 0.05
-    public static let timeoutSmall = 1.5
+    public static let timeoutSmall = 3.0
     /// 4B 独立复核给足时间（含首次按需拉起服务端加载权重约 11s；F1）
     public static let timeoutBig = 25.0
     /// 首次 4B 复核（服务端可能冷启动加载权重）额外给足到 35s
@@ -92,17 +92,21 @@ public final class ProcessReviewer {
         public let alternate: String?
         /// 两份译文差异超阈值或第二译文违反语言合同时为 true（复核优先裁决）。
         public let alternateConflict: Bool
+        /// 阶段3根因修复：定稿译文一律进入顺序复核队列，不再被 25% 固定预算或“无风险”预筛丢掉。
+        public let forceReview: Bool
 
         public init(source: String, translation: String, sentenceID: Int?, revision: Int?, ruleFlagged: Bool, index: Int,
                     targetLocale: String = "zh-Hans", lowConfidence: Bool = false,
                     createdAt: Double = 0, deadline: Double? = nil, context: String = "",
-                    alternate: String? = nil, alternateConflict: Bool = false, level: ProcessReviewLevel = .medium) {
+                    alternate: String? = nil, alternateConflict: Bool = false,
+                    level: ProcessReviewLevel = .medium, forceReview: Bool = false) {
             self.source = source; self.translation = translation; self.sentenceID = sentenceID
             self.revision = revision; self.ruleFlagged = ruleFlagged; self.index = index
             self.targetLocale = targetLocale; self.lowConfidence = lowConfidence
             self.level = level
             self.createdAt = createdAt; self.deadline = deadline; self.context = context
             self.alternate = alternate; self.alternateConflict = alternateConflict
+            self.forceReview = forceReview
         }
 
         /// 生成带创建时间/截止时间的副本（调用方未显式给 deadline 时按 TTL 计算）。
@@ -110,7 +114,8 @@ public final class ProcessReviewer {
             Request(source: source, translation: translation, sentenceID: sentenceID, revision: revision,
                     ruleFlagged: ruleFlagged, index: index, targetLocale: targetLocale,
                     lowConfidence: lowConfidence, createdAt: now, deadline: deadline ?? (now + ttl),
-                    context: context, alternate: alternate, alternateConflict: alternateConflict, level: level)
+                    context: context, alternate: alternate, alternateConflict: alternateConflict,
+                    level: level, forceReview: forceReview)
         }
 
         /// 复核真正开始执行后的有效截止时间（4B 冷启动/排队不能用 TTL 把执行本身掐断）。
@@ -118,7 +123,8 @@ public final class ProcessReviewer {
             Request(source: source, translation: translation, sentenceID: sentenceID, revision: revision,
                     ruleFlagged: ruleFlagged, index: index, targetLocale: targetLocale,
                     lowConfidence: lowConfidence, createdAt: createdAt, deadline: newDeadline,
-                    context: context, alternate: alternate, alternateConflict: alternateConflict, level: level)
+                    context: context, alternate: alternate, alternateConflict: alternateConflict,
+                    level: level, forceReview: forceReview)
         }
     }
 
@@ -194,6 +200,8 @@ public final class ProcessReviewer {
     /// 根因修复：ASR 正在解码时复核让路（最低优先级，不抢统一内存/GPU）。
     public var isASRBusy: () -> Bool = { false }
     public var currentTargetLocale: () -> String = { "zh-Hans" }
+    /// 压力门禁：ASR 解码延迟过高时复核先等待压力下降，不直接丢弃已排队的候选。
+    public var isPressureHigh: () -> Bool = { false }
     /// 复核调用：传入 source/translation/context（context 只作参考，不得进输出）。
     public var invoke: @Sendable (String, String, String) async throws -> (raw: String, ms: Double) = { _, _, _ in ("OK", 0) }
     /// 带第二译文（直译）的复核调用；未注入时回退 `invoke`，并把对照译文附在 context 末尾（兼容旧单测/探针）。
@@ -215,8 +223,11 @@ public final class ProcessReviewer {
     private var activeID = UUID()
     /// 是否已经跑过至少一次大模型复核（决定首次冷启动用更长超时）
     private var hasStartedBigReview = false
-    /// F1：复核慢于新句时不再取消在途复核，只把最新一条候选排队（最多 1 条），当前这条完成后接着复核。
-    private var pendingRequest: Request?
+    /// 阶段3根因修复：FIFO 复核队列（上限 8），新句/新风险句不再覆盖旧候选；
+    /// 风险句插队到普通句前面，保证短时间优先审最可能出错的句子。
+    public static let maxPendingRequests = 8
+    private var pendingRequests: [Request] = []
+    private var activeRequest: Request?
 
     /// P1-2 观测：过期/失效丢弃计数（采纳率、复核率由 ProcessVerificationLog 统计）。
     public private(set) var expiredCount = 0
@@ -236,6 +247,7 @@ public final class ProcessReviewer {
     private func clearActive(_ id: UUID) {
         guard activeID == id else { return }
         activeTask = nil
+        activeRequest = nil
         activeID = UUID()
     }
 
@@ -555,9 +567,10 @@ public final class ProcessReviewer {
     /// F1：在途时新句不再取消旧复核，只记下最新候选，当前复核完成后再跑（避免 86% 复核被新句取消）。
     public func consider(_ req: Request) {
         guard canRun() else { return }
-        guard req.alternateConflict || Self.shouldReview(source: req.source, translation: req.translation,
+        let risky = req.alternateConflict || Self.shouldReview(source: req.source, translation: req.translation,
                                 ruleFlagged: req.ruleFlagged, index: req.index,
-                                targetLocale: req.targetLocale, lowConfidence: req.lowConfidence, level: req.level) else { return }
+                                targetLocale: req.targetLocale, lowConfidence: req.lowConfidence, level: req.level)
+        guard req.forceReview || risky else { return }
         let stamped = req.createdAt > 0 ? req : req.stamped(now: now(), ttl: Self.requestTTL)
         guard requestIsCurrent(stamped) else {
             staleDroppedCount += 1
@@ -565,37 +578,51 @@ public final class ProcessReviewer {
             return
         }
         if activeTask != nil {
-            pendingRequest = stamped
+            enqueuePending(stamped, risky: risky)
             return
         }
         start(stamped)
     }
 
+    private func enqueuePending(_ req: Request, risky: Bool) {
+        if pendingRequests.count >= Self.maxPendingRequests {
+            let dropped = pendingRequests.removeFirst()
+            onGiveUp(dropped, "复核队列过载 → 丢弃最旧候选")
+            Log.write("procverify: 复核队列过载，丢弃最旧候选 #\(dropped.sentenceID.map(String.init) ?? "-")")
+        }
+        if risky {
+            pendingRequests.insert(req, at: 0)
+        } else {
+            pendingRequests.append(req)
+        }
+    }
+
     private func startPendingIfAny() {
-        guard activeTask == nil, let next = pendingRequest else { return }
-        pendingRequest = nil
-        // 排队的请求在 consider 时已按当时的档位检查过，内容不可变。
-        guard canRun() else { return }
-        guard requestIsCurrent(next) else {
-            staleDroppedCount += 1
-            onGiveUp(next, "排队复核已过期/句子已翻页 → 丢弃")
-            startPendingIfAny()
+        guard activeTask == nil else { return }
+        while !pendingRequests.isEmpty {
+            let next = pendingRequests.removeFirst()
+            guard requestIsCurrent(next) else {
+                staleDroppedCount += 1
+                onGiveUp(next, "排队复核已过期/句子已翻页 → 丢弃")
+                continue
+            }
+            start(next)
             return
         }
-        start(next)
     }
 
     private func start(_ req: Request) {
         scheduledCount += 1
         let id = UUID()
         activeID = id
+        activeRequest = req
         let inv = invoke
         activeTask = Task { @MainActor [weak self] in
             guard let self else { return }
             // 1) 等翻译独占槽空闲：不再 0.5s 就丢；最多等到请求排队 TTL / busyWaitLimit。
-            //    ASR 连续输出不再算“翻译忙”（独立 4B 复核不受 ASR 活跃饿死）。
+            //    压力高/复核被临时关闭时先等待，不把已排队的候选直接丢掉。
             let waitStart = self.now()
-            while self.isTranslatorBusy() || self.isASRBusy() {
+            while self.isTranslatorBusy() || self.isASRBusy() || self.isPressureHigh() || !self.canRun() {
                 if self.now() - waitStart >= self.busyWaitLimit || !self.requestIsCurrent(req) {
                     if self.isActive(id) {
                         if self.requestIsCurrent(req) { self.finishGiveUp(req, "翻译长时间占用，排队超时 → 跳过这次复核", id) }
@@ -681,6 +708,16 @@ public final class ProcessReviewer {
                 startPendingIfAny()
                 return
             }
+            // 同模型（0.8B 自查）只允许修复硬契约问题（数字/语言/重复/长度等）；
+            // 原译文已通过全部确定性校验时，风格性改写一律忽略，避免把“火车请抓紧”改成“请速发”。
+            if self.modelIsSmall(),
+               ProcessVerifier.verifyFinalTranslation(source: req.source, translation: req.translation,
+                                                       targetLocale: req.targetLocale).isOK {
+                clearActive(id)
+                onPass(req, ms)
+                startPendingIfAny()
+                return
+            }
             if let reason = Self.validateCorrection(source: req.source, original: req.translation,
                                                     candidate: text, targetLocale: req.targetLocale) {
                 clearActive(id)
@@ -701,9 +738,10 @@ public final class ProcessReviewer {
         startPendingIfAny()
     }
 
-    /// 取消在途复核（翻译请求开始 / 新句覆盖旧句）。旧结果一律丢弃，不改屏、不计统计。
+    /// 取消全部复核（复核服务降级/释放/退出）：清空队列与在途结果，不改屏、不计统计。
     public func cancelActive(reason: String) {
-        pendingRequest = nil
+        pendingRequests.removeAll()
+        activeRequest = nil
         guard let t = activeTask else { return }
         t.cancel()
         activeTask = nil
@@ -711,9 +749,31 @@ public final class ProcessReviewer {
         Log.write("procverify: Transformer 复核 · 取消在途复核（\(reason)）")
     }
 
+    /// 根因修复：共用翻译服务时，新定稿翻译需要立刻让路；只打断当前一条并重新排队，
+    /// 不清空队列，避免连续对白把复核全部饿死。独立 4B 复核服务不会调用这里。
+    public func interruptActiveForTranslation(reason: String) {
+        guard let task = activeTask else { return }
+        let req = activeRequest
+        task.cancel()
+        activeTask = nil
+        activeID = UUID()
+        activeRequest = nil
+        if let req, requestIsCurrent(req) {
+            if pendingRequests.count >= Self.maxPendingRequests {
+                let dropped = pendingRequests.removeFirst()
+                onGiveUp(dropped, "复核队列过载 → 丢弃最旧候选")
+            }
+            pendingRequests.insert(req, at: 0)
+        }
+        Log.write("procverify: Transformer 复核 · 翻译让路（\(reason)），当前复核已重排")
+        // 让路后立刻拉起队首复核：start() 会等翻译独占槽空闲再真正发请求，不会抢占当前翻译。
+        startPendingIfAny()
+    }
+
     /// 探针用：清掉在途任务（不计日志）。
     public func resetStateForProbe() {
-        pendingRequest = nil
+        pendingRequests.removeAll()
+        activeRequest = nil
         activeTask?.cancel()
         activeTask = nil
         activeID = UUID()

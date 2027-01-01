@@ -512,9 +512,13 @@ public final class AutoFallbackSwitch {
         case toTransformer(String)
     }
 
-    public private(set) var phase: Phase = .transformer
-    public private(set) var failCount = 0
-    public private(set) var okCount = 0
+    public private(set) var phase: Phase = .transformer {
+        didSet { streaks.removeAll() }
+    }
+    // 两路共享后端切换策略，但一次超时或一次恢复必须来自同一路连续采样。
+    private var streaks: [CaptureSourceTag?: Int] = [:]
+    public var failCount: Int { phase == .transformer ? streaks.values.max() ?? 0 : 0 }
+    public var okCount: Int { phase == .probing ? streaks.values.max() ?? 0 : 0 }
     /// 最近一次「落回兜底 / 开始兜底」的时刻，用来算试切间隔。
     public private(set) var lastFallbackAt: Date?
 
@@ -528,36 +532,30 @@ public final class AutoFallbackSwitch {
     }
 
     /// 喂一次 Transformer 的实测延迟。`.transformer` 与 `.probing` 阶段调用。
-    public func note(_ ms: Double, now: Date = Date()) -> Transition {
+    public func note(_ ms: Double, now: Date = Date(), origin: CaptureSourceTag? = nil) -> Transition {
         switch phase {
         case .transformer:
             guard ms > policy.thresholdMs else {
-                failCount = 0
+                streaks.removeValue(forKey: origin)
                 return .none
             }
-            failCount += 1
-            guard failCount >= policy.failStreak else { return .none }
+            streaks[origin, default: 0] += 1
+            guard streaks[origin, default: 0] >= policy.failStreak else { return .none }
             phase = .fallback
-            failCount = 0
-            okCount = 0
             lastFallbackAt = now
             return .toFallback("\(side) Transformer 连续 \(policy.failStreak) 次超阈值"
                 + "（最近一次 \(Int(ms))ms > \(Int(policy.thresholdMs))ms）→ 切到兜底")
 
         case .probing:
             if ms <= policy.thresholdMs {
-                okCount += 1
-                guard okCount >= policy.recoverStreak else { return .none }
+                streaks[origin, default: 0] += 1
+                guard streaks[origin, default: 0] >= policy.recoverStreak else { return .none }
                 phase = .transformer
-                okCount = 0
-                failCount = 0
                 lastFallbackAt = nil
                 return .toTransformer("\(side) Transformer 连续 \(policy.recoverStreak) 次正常"
                     + "（最近一次 \(Int(ms))ms ≤ \(Int(policy.thresholdMs))ms）→ 切回 Transformer")
             }
             phase = .fallback
-            okCount = 0
-            failCount = 0
             lastFallbackAt = now
             return .toFallback("\(side) Transformer 试切仍超阈值（\(Int(ms))ms > \(Int(policy.thresholdMs))ms）→ 继续兜底")
 
@@ -578,7 +576,6 @@ public final class AutoFallbackSwitch {
     public func beginProbe(now: Date = Date()) -> Bool {
         guard phase == .fallback, shouldProbe(now: now) else { return false }
         phase = .probing
-        okCount = 0
         return true
     }
 
@@ -587,8 +584,6 @@ public final class AutoFallbackSwitch {
     public func forceFallback(now: Date = Date()) -> Bool {
         guard phase != .fallback else { return false }
         phase = .fallback
-        failCount = 0
-        okCount = 0
         lastFallbackAt = now
         return true
     }
@@ -598,8 +593,6 @@ public final class AutoFallbackSwitch {
     public func notePredictiveOverload(reason: String, now: Date = Date()) -> Transition {
         guard phase != .fallback else { return .none }
         phase = .fallback
-        failCount = 0
-        okCount = 0
         lastFallbackAt = now
         return .toFallback("\(side) 前瞻健康信号：\(reason) → 切到兜底")
     }
@@ -609,16 +602,12 @@ public final class AutoFallbackSwitch {
     public func forceTransformer() -> Bool {
         guard phase != .transformer else { return false }
         phase = .transformer
-        failCount = 0
-        okCount = 0
         lastFallbackAt = nil
         return true
     }
 
     public func reset(phase: Phase) {
         self.phase = phase
-        failCount = 0
-        okCount = 0
         lastFallbackAt = phase == .fallback ? Date() : nil
     }
 }

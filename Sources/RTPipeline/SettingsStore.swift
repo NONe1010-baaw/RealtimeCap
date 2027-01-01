@@ -216,11 +216,6 @@ public final class SettingsStore: ObservableObject {
         didSet { defaults.set(autoInstallModels, forKey: "autoInstallModels") }
     }
 
-    /// 渐进式翻译（partial 预览翻译，默认开）。关闭后只翻译 final 定稿，不再对 partial 发预览翻译请求。
-    @Published public var progressiveTranslationOn: Bool {
-        didSet { defaults.set(progressiveTranslationOn, forKey: "progressiveTranslationOn") }
-    }
-
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.sourceLocale = defaults.string(forKey: "sourceLocale") ?? "en-US"
@@ -236,7 +231,10 @@ public final class SettingsStore: ObservableObject {
         self.mtTransformerModel = c.mtTransformer
         self.fallbackThresholdMs = c.policy.thresholdMs
         self.autoInstallModels = (defaults.object(forKey: "autoInstallModels") as? Bool) ?? true
-        self.progressiveTranslationOn = (defaults.object(forKey: "progressiveTranslationOn") as? Bool) ?? true
+        // 旧版本可关掉递进翻译。升级后所有模式统一递进，删除遗留值。
+        if defaults.object(forKey: "progressiveTranslationOn") != nil {
+            defaults.removeObject(forKey: "progressiveTranslationOn")
+        }
         self.captureSystemOn = (defaults.object(forKey: "captureSystemOn") as? Bool) ?? true
         self.captureMicOn = (defaults.object(forKey: "captureMicOn") as? Bool) ?? false
         self.meetingModeOn = (defaults.object(forKey: "meetingModeOn") as? Bool) ?? false

@@ -4,9 +4,11 @@ from asr_sentence_cutter import SentenceCutter, has_valid_text
 
 
 class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
+    """阶段2后契约：解码确认+声学端点(silence/eof/max_duration)才定稿；标点只作候选。"""
+
     def test_real_05s_decode_rhythm_lets_not_finalized_at_900ms(self):
         c = SentenceCutter(confirm_wait=0.5)
-        # 同一个 decode_id 在 500/700/900 三个 200ms 回调重复返回“Let's.”：只是同一猜测，不是稳定确认
+        # 同一个 decode_id 在 500/700/900 三个 200ms 回调重复返回“Let's.”：只是同一猜测
         for ms, did in [(500, 1), (700, 1), (900, 1)]:
             finals, _ = c.feed("Let's.", audio_ms=ms, decode_id=did,
                                stable_text="", voiced_ms=ms, speech_probability=1.0)
@@ -21,16 +23,19 @@ class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
                            stable_text="Let the first day.", voiced_ms=1300,
                            speech_probability=1.0)
         self.assertEqual(finals, [])
-        # 1500ms 至少一次后续新解码确认（decode_id=3）后，才允许标点定稿
+        # 1500ms 新解码确认：声学端点前仍不得提前定稿
         finals, _ = c.feed("Let the first day.", audio_ms=1500, decode_id=3,
                            stable_text="Let the first day.", voiced_ms=1500,
                            speech_probability=1.0)
-        self.assertEqual([e.text for e in finals], ["Let the first day."])
-        self.assertEqual(finals[0].seq, 1)
-        self.assertEqual(finals[0].revision, 1)
-        self.assertEqual(finals[0].boundary_reason, "punctuation_stable")
-        self.assertTrue(finals[0].text != "Let's.")
-        self.assertLess(finals[0].audio_start_ms, finals[0].audio_end_ms)
+        self.assertEqual(finals, [])
+        # 静音端点到达后整句一次定稿
+        evs = c.on_silence(1200, audio_ms=2700)
+        self.assertEqual([e.text for e in evs], ["Let the first day."])
+        self.assertEqual(evs[0].seq, 1)
+        self.assertEqual(evs[0].revision, 1)
+        self.assertEqual(evs[0].boundary_reason, "silence")
+        self.assertTrue(evs[0].text != "Let's.")
+        self.assertLess(evs[0].audio_start_ms, evs[0].audio_end_ms)
 
     def test_doc_minimal_repro_without_decode_contract(self):
         c = SentenceCutter(confirm_wait=0.5)
@@ -40,10 +45,10 @@ class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
                          (1500, "Let the first day.")]:
             f, _ = c.feed(text, audio_ms=ms)
             all_finals += f
-            if ms == 900:
-                self.assertEqual(f, [], "900ms 不得定稿 Let's.")
-        self.assertEqual([e.text for e in all_finals], ["Let the first day."])
-        self.assertEqual(all_finals[0].boundary_reason, "punctuation_stable")
+            self.assertEqual(f, [], f"{ms}ms 声学端点前不得定稿")
+        evs = c.on_silence(1200, audio_ms=2700)
+        self.assertEqual([e.text for e in evs], ["Let the first day."])
+        self.assertEqual(evs[0].boundary_reason, "silence")
 
     def test_rewrites_our_song_and_the_with_alternating_decode_intervals(self):
         for confirm_wait, interval in [(0.4, 400), (0.6, 600)]:
@@ -51,7 +56,6 @@ class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
                                      ("The.", "The first day.", "The.")]:
                 c = SentenceCutter(confirm_wait=confirm_wait)
                 t = 0
-                # 新解码 id=1 首次猜测，随后多次 200ms 回调重复同一个 decode
                 t += 200
                 f, _ = c.feed(first, audio_ms=t, decode_id=1, stable_text="", voiced_ms=t,
                               speech_probability=1.0)
@@ -61,24 +65,23 @@ class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
                     f, _ = c.feed(first, audio_ms=t, decode_id=1, stable_text="", voiced_ms=t,
                                   speech_probability=1.0)
                     self.assertEqual(f, [], f"{first} 同解码重复回调不得定稿")
-                # 新解码 id=2 改写为完整句
                 t += interval
                 f, _ = c.feed(full, audio_ms=t, decode_id=2, stable_text=full,
                               voiced_ms=t, speech_probability=1.0)
                 self.assertEqual(f, [])
-                # 两次重复回调同 decode=2
                 t += 200
                 f, _ = c.feed(full, audio_ms=t, decode_id=2, stable_text=full,
                               voiced_ms=t, speech_probability=1.0)
                 self.assertEqual(f, [])
-                # 新解码 id=3 确认完整句
                 t += interval
                 f, _ = c.feed(full, audio_ms=t, decode_id=3, stable_text=full,
                               voiced_ms=t, speech_probability=1.0)
-                self.assertEqual([e.text for e in f], [full])
-                self.assertNotEqual(f[0].text, bad)
-                self.assertEqual(f[0].boundary_reason, "punctuation_stable")
-                self.assertGreaterEqual(f[0].voiced_ms, 150)
+                self.assertEqual(f, [], "新契约下即使多次解码确认也等声学端点")
+                evs = c.on_silence(1200, audio_ms=t + 1200)
+                self.assertEqual([e.text for e in evs], [full])
+                self.assertNotEqual(evs[0].text, bad)
+                self.assertEqual(evs[0].boundary_reason, "silence")
+                self.assertGreaterEqual(evs[0].voiced_ms, 150)
 
     def test_punctuation_only_music_silence_and_low_voice_no_final(self):
         for token in [".", "。", "...", "！", "?"]:
@@ -110,13 +113,14 @@ class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
             self.assertEqual(f1, [])
             f2, _ = c.feed(token, audio_ms=900, decode_id=2, stable_text=token,
                            voiced_ms=900, speech_probability=1.0)
-            self.assertEqual([e.text for e in f2], [token], f"真实短句 {token} 不得误杀")
-            self.assertEqual(f2[0].boundary_reason, "punctuation_stable")
+            self.assertEqual(f2, [])
+            evs = c.on_silence(1200, audio_ms=2100)
+            self.assertEqual([e.text for e in evs], [token], f"真实短句 {token} 不得误杀")
+            self.assertEqual(evs[0].boundary_reason, "silence")
             self.assertTrue(has_valid_text(token))
 
     def test_stable_text_punctuation_in_unstable_tail_never_finalizes(self):
         c = SentenceCutter(confirm_wait=0.2)
-        # full 看似有句号，但 stable_text 只稳定到 “Let the first” 不含句号/不完整 → 不定稿
         seq = [(500, 1, "Let the first day.", "Let the first"),
                (900, 2, "Let the first day.", "Let the first"),
                (1300, 3, "Let the first day.", "Let the first"),
@@ -127,23 +131,31 @@ class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
             f, _ = c.feed(full, audio_ms=ms, decode_id=did, stable_text=stable,
                           voiced_ms=ms, speech_probability=1.0)
             finals += f
-            if did <= 3:
-                self.assertEqual(f, [], "标点仍在 unstable tail 时不得定稿")
-        self.assertEqual([e.text for e in finals], ["Let the first day."])
+            self.assertEqual(f, [], "声学端点前不得定稿（含 stable_text 未覆盖句末时）")
+        evs = c.on_silence(1200, audio_ms=3300)
+        self.assertEqual([e.text for e in evs], ["Let the first day."])
+        self.assertEqual(evs[0].boundary_reason, "silence")
 
     def test_finalized_text_cannot_be_silently_swallowed_by_prefix_rewrite(self):
-        # 早期误定稿 Let's. 后模型改写为 Let the first day.：新修正必须作为新槽输出，不得被游标吞掉
+        # 已定稿 Let's. 后模型改写为 Let the first day.：新修正必须作为新槽输出，不得被游标吞掉
         c = SentenceCutter()
         old_f = []
-        for ms in [200, 400, 600]:
-            f, _ = c.feed("Let's.", audio_ms=ms)
+        for ms, did in [(200, 1), (400, 2)]:
+            f, _ = c.feed("Let's.", audio_ms=ms, decode_id=did, stable_text="Let's.",
+                          voiced_ms=ms, speech_probability=0.9)
             old_f += f
+        self.assertEqual(old_f, [])
+        old_f = c.on_silence(1200, audio_ms=1600)
         self.assertEqual([e.text for e in old_f], ["Let's."])
         new_f = []
-        for ms, text in [(800, "Let the first day."), (1000, "Let the first day."),
-                         (1200, "Let the first day.")]:
-            f, _ = c.feed(text, audio_ms=ms)
+        for i, (ms, text) in enumerate([(1800, "Let the first day."), (2000, "Let the first day."),
+                                        (2200, "Let the first day.")], start=3):
+            f, _ = c.feed(text, audio_ms=ms, decode_id=i, stable_text=text,
+                          voiced_ms=ms, speech_probability=0.9)
             new_f += f
+            self.assertEqual(f, [])
+        evs = c.finish(audio_ms=2300)
+        new_f += evs
         self.assertEqual([e.text for e in new_f], ["Let the first day."],
                          "模糊前缀改写文本被 _extract_tail 吞掉（RC-5 回归）")
         self.assertNotEqual(new_f[0].seq, old_f[0].seq)
@@ -183,7 +195,7 @@ class HV34DecoderContractAndHallucinationTests(unittest.TestCase):
         e = evs[0]
         self.assertTrue(has_valid_text(e.text))
         self.assertTrue(e.state == "stable_final")
-        self.assertTrue(e.boundary_reason in {"punctuation_stable", "silence", "eof", "max_duration"})
+        self.assertTrue(e.boundary_reason in {"silence", "eof", "max_duration", "audio_gap"})
         self.assertGreaterEqual(e.voiced_ms, 150)
         self.assertGreater(e.audio_end_ms, e.audio_start_ms)
 

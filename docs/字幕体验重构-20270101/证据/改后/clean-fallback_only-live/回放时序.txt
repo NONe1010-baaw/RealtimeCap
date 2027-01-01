@@ -1,0 +1,335 @@
+0.504 [18:51:45] app launched
+0.504 [18:51:45] engine: routing: runMode=fallback_only mtModel=qwen3.5-0.8b thresholdMs=1500 failStreak=2 recoverStreak=3 trialIntervalSec=15
+0.643 [18:51:45] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+0.838 [18:51:45] menu: 应用菜单 = ["关于字幕对照", "---", "设置…", "---", "隐藏字幕对照", "隐藏其他", "全部显示", "---", "退出字幕对照"]
+1.226 [18:51:46] window: 主窗口迁移为 1080x720
+1.238 [18:51:46] engine: watch: isReady -> ready
+1.325 [18:51:46] engine: 预热完成 23ms(out=好的)
+2.559 [18:51:47] local: 语言对状态 installed
+2.559 [18:51:47] asr: prepare begin plan=fallback/sense-voice locale=en-US
+2.584 [18:51:47] offline space: asr=196MB mt=260MB shared=211MB active=668MB total=1637MB
+3.130 [18:51:48] asr: 本地识别就绪 SenseVoice 加载 461ms
+3.130 [18:51:48] feedwav: 开始喂 /private/tmp/rtcap-fix.MNB9i9Pc/clean-fallback_only-live/dialog.wav [16000.0Hz 1ch → 48k 2ch 交错]
+3.180 [18:51:48] screenupd: t=1798800708162 tgt=0 src=0 prov=0 box=0x0 id=0 prev=0 prevTgt=0
+3.243 [18:51:48] localasr[sensevoice]: 首块缓冲 frames=4096 sr=48000.0 ch=2 interleaved=true
+3.442 [18:51:48] localasr[sensevoice]: 桥: level: -180.0 dBFS voice=1 action=feed
+3.442 [18:51:48] asr: 桥: level: -180.0 dBFS voice=1 action=feed
+4.445 [18:51:49] localasr[sensevoice]: 桥: level: -42.2 dBFS voice=1 action=feed
+4.445 [18:51:49] asr: 桥: level: -42.2 dBFS voice=1 action=feed
+4.680 [18:51:49] localasr[sensevoice]: ← {"text": "Maybe.", "audio_t": 1.376, "separate_progress": false, "decode_ms": 33.7, "stream_epoch": 0, "seq": 1, "revision": 1, "audio_start
+4.680 [18:51:49] reading: accepted id=-1 seq=1 part=0
+4.680 [18:51:49] reading: source id=-1 seq=1 part=0 chars=6
+4.691 [18:51:49] screenupd: t=1798800709671 tgt=0 src=6 prov=1 box=116x51 id=-1 prev=0 prevTgt=0
+4.741 [18:51:49] reading: readable id=-1 rev=1 chars=3 min=1.2
+4.742 [18:51:49] reading: translation id=-1 rev=1 route=machineFallback
+4.754 [18:51:49] screenupd: t=1798800709736 tgt=3 src=6 prov=1 box=116x87 id=-1 prev=0 prevTgt=0
+5.440 [18:51:50] localasr[sensevoice]: 桥: level: -25.0 dBFS voice=1 action=feed
+5.440 [18:51:50] asr: 桥: level: -25.0 dBFS voice=1 action=feed
+5.636 [18:51:50] localasr[sensevoice]: 已写入 25 块 / 39752 采样（2.5s）
+5.684 [18:51:50] localasr[sensevoice]: ← {"text": "Maybe wait a minute. you're not.", "audio_t": 2.4, "separate_progress": false, "decode_ms": 45.8, "stream_epoch": 0, "seq": 1, "re
+5.709 [18:51:50] screenupd: t=1798800710686 tgt=3 src=32 prov=1 box=400x87 id=-1 prev=0 prevTgt=0
+5.759 [18:51:50] reading: readable id=-1 rev=2 chars=10 min=1.2
+5.759 [18:51:50] reading: translation id=-1 rev=2 route=machineFallback
+5.784 [18:51:50] screenupd: t=1798800710756 tgt=10 src=32 prov=1 box=400x87 id=-1 prev=0 prevTgt=0
+6.434 [18:51:51] localasr[sensevoice]: 桥: level: -28.1 dBFS voice=1 action=feed
+6.434 [18:51:51] asr: 桥: level: -28.1 dBFS voice=1 action=feed
+6.914 [18:51:51] localasr[sensevoice]: ← {"text": "Maybe wait a minute. You're not a real date tonight is.", "audio_t": 3.584, "separate_progress": false, "decode_ms": 66.4, "stream
+6.914 [18:51:51] reading: accepted id=-2 seq=1 part=1
+6.914 [18:51:51] reading: source id=-2 seq=1 part=1 chars=34
+6.925 [18:51:51] screenupd: t=1798800711906 tgt=0 src=34 prov=1 box=391x51 id=-2 prev=-1 prevTgt=0
+6.975 [18:51:51] reading: readable id=-1 rev=3 chars=6 min=1.2
+6.975 [18:51:51] reading: translation id=-1 rev=3 route=machineFallback
+6.988 [18:51:51] screenupd: t=1798800711970 tgt=0 src=34 prov=1 box=391x51 id=-2 prev=-1 prevTgt=6
+7.050 [18:51:52] reading: readable id=-2 rev=1 chars=13 min=1.315
+7.050 [18:51:52] reading: translation id=-2 rev=1 route=machineFallback
+7.062 [18:51:52] screenupd: t=1798800712044 tgt=13 src=34 prov=1 box=391x87 id=-2 prev=-1 prevTgt=6
+7.446 [18:51:52] localasr[sensevoice]: 桥: level: -26.7 dBFS voice=1 action=feed
+7.446 [18:51:52] asr: 桥: level: -26.7 dBFS voice=1 action=feed
+8.133 [18:51:53] localasr[sensevoice]: ← {"text": "Maybe wait a minute. You're not a real date tonight is with Paul the wine guy.", "audio_t": 4.8, "separate_progress": false, "deco
+8.144 [18:51:53] screenupd: t=1798800713123 tgt=13 src=57 prov=1 box=650x87 id=-2 prev=-1 prevTgt=6
+8.155 [18:51:53] localasr[sensevoice]: 已写入 50 块 / 79509 采样（5.0s）
+8.218 [18:51:53] reading: readable id=-2 rev=2 chars=23 min=1.8649999999999998
+8.218 [18:51:53] reading: translation id=-2 rev=2 route=machineFallback
+8.231 [18:51:53] screenupd: t=1798800713206 tgt=23 src=57 prov=1 box=650x87 id=-2 prev=-1 prevTgt=6
+8.442 [18:51:53] localasr[sensevoice]: 桥: level: -40.2 dBFS voice=1 action=feed
+8.442 [18:51:53] asr: 桥: level: -40.2 dBFS voice=1 action=feed
+8.543 [18:51:53] localasr[sensevoice]: ← {"text": "Maybe wait a minute. You're not a real date tonight is with Paul, the wine guy.", "audio_t": 5.184, "separate_progress": false, "d
+8.543 [18:51:53] sentence-final: key=epoch1000000#seq1 rev=5 audio=[614,5184] boundary=backend_final
+8.543 [18:51:53] reading: accepted id=-3 seq=1 part=2
+8.543 [18:51:53] reading: retire id=-1 readable=1.561 translated=1
+8.543 [18:51:53] reading: source id=-3 seq=1 part=2 chars=13
+8.543 [18:51:53] queue: 入队 #1 len=79 pending=1
+8.555 [18:51:53] screenupd: t=1798800713540 tgt=0 src=13 prov=1 box=182x51 id=-3 prev=-2 prevTgt=0
+8.631 [18:51:53] reading: readable id=-2 rev=3 chars=18 min=1.5899999999999999
+8.631 [18:51:53] reading: translation id=-2 rev=3 route=machineFallback
+8.643 [18:51:53] screenupd: t=1798800713620 tgt=0 src=13 prov=1 box=182x51 id=-3 prev=-2 prevTgt=18
+8.705 [18:51:53] queue: #1 译文就绪 pending=1 state=verified degraded=0
+8.705 [18:51:53] lat: #1 定稿→上屏 158ms translated=1 pending=0 degraded=0
+8.705 [18:51:53] cue: 提交 src=[Maybe wa] raw=[也许等一下。 你] dst=[也许等一下。 你] suppressed=false prov=false
+8.705 [18:51:53] cue: Maybe wait a minute. You're  => 也许等一下。 你今晚不是真正的约会对象，是和酒人保罗。 | asr=0ms mt=0ms
+8.705 [18:51:53] history-mark: #1 原文=[Maybe wait a minute. You] 来源=- 行=- 指纹=06a74ca14ade keySeq=1
+8.705 [18:51:53] cue: 历史行 #0 final=1 draft=0 mark=1
+8.705 [18:51:53] speech=: 定稿补念 27 字(整句 27,已念 0)
+8.705 [18:51:53] hold: 停留 4.97s mode=auto chars=27
+8.705 [18:51:53] 补翻: 73ms 79 字 → 27 字 state=verified status=translated
+8.741 [18:51:53] reading: readable id=-3 rev=1 chars=5 min=1.2
+8.741 [18:51:53] reading: translation id=-3 rev=1 route=machineFallback
+8.754 [18:51:53] screenupd: t=1798800713727 tgt=5 src=13 prov=0 box=182x87 id=-3 prev=-2 prevTgt=18
+9.068 [18:51:54] localasr[sensevoice]: ← {"text": "He finally.", "audio_t": 5.792, "separate_progress": false, "decode_ms": 32.1, "stream_epoch": 0, "seq": 2, "revision": 1, "audio_
+9.068 [18:51:54] reading: accepted id=-4 seq=2 part=0
+9.117 [18:51:54] reading: translation id=-4 rev=1 route=machineFallback
+9.434 [18:51:54] localasr[sensevoice]: 桥: level: -29.3 dBFS voice=1 action=feed
+9.434 [18:51:54] asr: 桥: level: -29.3 dBFS voice=1 action=feed
+10.213 [18:51:55] reading: retire id=-2 readable=1.593 translated=1
+10.213 [18:51:55] reading: readable id=-4 rev=1 chars=4 min=1.5
+10.213 [18:51:55] reading: source id=-4 seq=2 part=0 chars=11
+10.238 [18:51:55] screenupd: t=1798800715216 tgt=4 src=11 prov=1 box=143x87 id=-4 prev=-3 prevTgt=5
+10.287 [18:51:55] localasr[sensevoice]: ← {"text": "He finally asked you well, yes.", "audio_t": 6.976, "separate_progress": false, "decode_ms": 46.3, "stream_epoch": 0, "seq": 2, "r
+10.310 [18:51:55] screenupd: t=1798800715289 tgt=4 src=31 prov=1 box=369x87 id=-4 prev=-3 prevTgt=5
+10.372 [18:51:55] reading: readable id=-4 rev=2 chars=10 min=1.2
+10.372 [18:51:55] reading: translation id=-4 rev=2 route=machineFallback
+10.385 [18:51:55] screenupd: t=1798800715361 tgt=10 src=31 prov=1 box=369x87 id=-4 prev=-3 prevTgt=5
+10.446 [18:51:55] localasr[sensevoice]: 桥: level: -23.7 dBFS voice=1 action=feed
+10.446 [18:51:55] asr: 桥: level: -23.7 dBFS voice=1 action=feed
+10.654 [18:51:55] localasr[sensevoice]: 已写入 75 块 / 119650 采样（7.5s）
+10.975 [18:51:55] reading: retire id=-3 readable=2.244 translated=1
+10.999 [18:51:55] screenupd: t=1798800715973 tgt=10 src=31 prov=1 box=369x87 id=-4 prev=0 prevTgt=0
+11.321 [18:51:56] localasr[sensevoice]: ← {"text": "He finally asked you out. Yes,, this is a dear.", "audio_t": 8.0, "separate_progress": false, "decode_ms": 80.9, "stream_epoch": 0
+11.347 [18:51:56] screenupd: t=1798800716321 tgt=0 src=47 prov=1 box=522x51 id=-4 prev=0 prevTgt=0
+11.420 [18:51:56] reading: readable id=-4 rev=3 chars=21 min=1.755
+11.420 [18:51:56] reading: translation id=-4 rev=3 route=machineFallback
+11.433 [18:51:56] screenupd: t=1798800716406 tgt=21 src=47 prov=1 box=522x87 id=-4 prev=0 prevTgt=0
+11.656 [18:51:56] localasr[sensevoice]: 桥: level: -27.5 dBFS voice=1 action=feed
+11.656 [18:51:56] asr: 桥: level: -27.5 dBFS voice=1 action=feed
+12.528 [18:51:57] localasr[sensevoice]: ← {"text": "He finally asked you about Yes,, this is a dear diary moment.", "audio_t": 9.184, "separate_progress": false, "decode_ms": 78.9, "
+12.541 [18:51:57] screenupd: t=1798800717522 tgt=0 src=61 prov=1 box=712x51 id=-4 prev=0 prevTgt=0
+12.616 [18:51:57] reading: readable id=-4 rev=4 chars=23 min=1.8649999999999998
+12.616 [18:51:57] reading: translation id=-4 rev=4 route=machineFallback
+12.628 [18:51:57] screenupd: t=1798800717606 tgt=23 src=61 prov=1 box=712x87 id=-4 prev=0 prevTgt=0
+12.653 [18:51:57] localasr[sensevoice]: 桥: level: -22.3 dBFS voice=1 action=feed
+12.653 [18:51:57] asr: 桥: level: -22.3 dBFS voice=1 action=feed
+13.144 [18:51:58] localasr[sensevoice]: 已写入 100 块 / 159791 采样（10.0s）
+13.641 [18:51:58] localasr[sensevoice]: 桥: level: -29.4 dBFS voice=1 action=feed
+13.655 [18:51:58] asr: 桥: level: -29.4 dBFS voice=1 action=feed
+13.699 [18:51:58] hold: 到期,清掉当前句
+13.749 [18:51:58] localasr[sensevoice]: ← {"text": "He finally asked you Yes,, this is a dear diary moment.", "audio_t": 10.4, "separate_progress": false, "decode_ms": 111.0, "stream
+13.749 [18:51:58] sentence-final: key=epoch1000000#seq2 rev=5 audio=[5190,10400] boundary=backend_final
+13.760 [18:51:58] queue: 入队 #2 len=55 pending=1
+13.772 [18:51:58] screenupd: t=1798800718747 tgt=0 src=55 prov=1 box=639x51 id=-4 prev=0 prevTgt=0
+13.834 [18:51:58] reading: readable id=-4 rev=5 chars=21 min=1.755
+13.834 [18:51:58] queue: #2 译文就绪 pending=1 state=verified degraded=0
+13.834 [18:51:58] lat: #2 定稿→上屏 84ms translated=1 pending=0 degraded=0
+13.834 [18:51:58] cue: 提交 src=[He final] raw=[他终于问你，是的] dst=[他终于问你，是的] suppressed=false prov=false
+13.834 [18:51:58] cue: He finally asked you Yes,, t => 他终于问你，是的，这是一个亲爱的日记时刻。 | asr=0ms mt=0ms
+13.834 [18:51:58] history-mark: #2 原文=[He finally asked you Yes] 来源=- 行=- 指纹=484858a63aa6 keySeq=2
+13.834 [18:51:58] cue: 历史行 #1 final=1 draft=0 mark=2
+13.834 [18:51:58] speech=: 定稿补念 21 字(整句 21,已念 0)
+13.834 [18:51:58] hold: 停留 4.22s mode=auto chars=21
+13.834 [18:51:58] 补翻: 52ms 55 字 → 21 字 state=verified status=translated
+13.858 [18:51:58] screenupd: t=1798800718833 tgt=21 src=55 prov=0 box=639x87 id=-4 prev=0 prevTgt=0
+14.475 [18:51:59] localasr[sensevoice]: ← {"text": "Rach wait.", "audio_t": 11.2, "separate_progress": false, "decode_ms": 33.3, "stream_epoch": 0, "seq": 3, "revision": 1, "audio_st
+14.475 [18:51:59] reading: accepted id=-5 seq=3 part=0
+14.475 [18:51:59] reading: source id=-5 seq=3 part=0 chars=10
+14.500 [18:51:59] screenupd: t=1798800719476 tgt=0 src=10 prov=1 box=150x51 id=-5 prev=-4 prevTgt=21
+14.563 [18:51:59] reading: readable id=-5 rev=1 chars=7 min=1.2
+14.563 [18:51:59] reading: translation id=-5 rev=1 route=machineFallback
+14.576 [18:51:59] screenupd: t=1798800719551 tgt=7 src=10 prov=1 box=155x87 id=-5 prev=-4 prevTgt=21
+14.651 [18:51:59] localasr[sensevoice]: 桥: level: -26.9 dBFS voice=1 action=feed
+14.651 [18:51:59] asr: 桥: level: -26.9 dBFS voice=1 action=feed
+15.646 [18:52:00] localasr[sensevoice]: 已写入 125 块 / 199548 采样（12.5s）
+15.647 [18:52:00] localasr[sensevoice]: 桥: level: -25.8 dBFS voice=1 action=feed
+15.647 [18:52:00] asr: 桥: level: -25.8 dBFS voice=1 action=feed
+15.707 [18:52:00] localasr[sensevoice]: ← {"text": "R wait I can cancel.", "audio_t": 12.384, "separate_progress": false, "decode_ms": 54.1, "stream_epoch": 0, "seq": 3, "revision": 
+15.721 [18:52:00] screenupd: t=1798800720698 tgt=0 src=20 prov=1 box=249x51 id=-5 prev=-4 prevTgt=21
+15.771 [18:52:00] reading: readable id=-5 rev=2 chars=9 min=1.2
+15.771 [18:52:00] reading: translation id=-5 rev=2 route=machineFallback
+15.796 [18:52:00] screenupd: t=1798800720769 tgt=9 src=20 prov=1 box=249x87 id=-5 prev=-4 prevTgt=21
+16.659 [18:52:01] localasr[sensevoice]: 桥: level: -31.9 dBFS voice=1 action=feed
+16.659 [18:52:01] asr: 桥: level: -31.9 dBFS voice=1 action=feed
+16.920 [18:52:01] localasr[sensevoice]: ← {"text": "Rach wait, I can cancel. Please, no, goll be.", "audio_t": 13.6, "separate_progress": false, "decode_ms": 78.0, "stream_epoch": 0,
+16.946 [18:52:01] screenupd: t=1798800721919 tgt=0 src=45 prov=1 box=510x51 id=-5 prev=-4 prevTgt=21
+17.017 [18:52:02] reading: readable id=-5 rev=3 chars=23 min=1.8649999999999998
+17.017 [18:52:02] reading: translation id=-5 rev=3 route=machineFallback
+17.030 [18:52:02] screenupd: t=1798800722012 tgt=23 src=45 prov=1 box=535x87 id=-5 prev=-4 prevTgt=21
+17.655 [18:52:02] localasr[sensevoice]: 桥: level: -39.9 dBFS voice=1 action=feed
+17.655 [18:52:02] asr: 桥: level: -39.9 dBFS voice=1 action=feed
+18.082 [18:52:03] reading: retire id=-4 readable=4.240 translated=1
+18.098 [18:52:03] screenupd: t=1798800723071 tgt=23 src=45 prov=1 box=535x87 id=-5 prev=0 prevTgt=0
+18.098 [18:52:03] hold: 到期,清掉当前句
+18.147 [18:52:03] localasr[sensevoice]: 已写入 150 块 / 239689 采样（15.0s）
+18.147 [18:52:03] localasr[sensevoice]: ← {"text": "Rach, wait, I can cancel. Please, no, go. I'll be fine I.", "audio_t": 14.784, "separate_progress": false, "decode_ms": 104.7, "st
+18.158 [18:52:03] sentence-final: key=epoch1000000#seq3 rev=4 audio=[10502,14784] boundary=backend_final
+18.158 [18:52:03] reading: accepted id=-6 seq=3 part=1
+18.158 [18:52:03] reading: source id=-6 seq=3 part=1 chars=15
+18.158 [18:52:03] reading: accepted id=-7 seq=3 part=2
+18.158 [18:52:03] queue: 入队 #3 len=57 pending=1
+18.171 [18:52:03] screenupd: t=1798800723145 tgt=0 src=15 prov=1 box=193x51 id=-6 prev=-5 prevTgt=0
+18.221 [18:52:03] reading: readable id=-5 rev=4 chars=14 min=1.37
+18.221 [18:52:03] reading: translation id=-5 rev=4 route=machineFallback
+18.234 [18:52:03] screenupd: t=1798800723208 tgt=0 src=15 prov=1 box=193x51 id=-6 prev=-5 prevTgt=14
+18.352 [18:52:03] queue: #3 译文就绪 pending=1 state=verified degraded=0
+18.352 [18:52:03] lat: #3 定稿→上屏 148ms translated=1 pending=0 degraded=0
+18.352 [18:52:03] cue: 提交 src=[Rach, wa] raw=[Rach，等等，] dst=[Rach，等等，] suppressed=false prov=false
+18.352 [18:52:03] cue: Rach, wait, I can cancel. Pl => Rach，等等，我可以取消。 求你了，不，走。 我会没事 | asr=0ms mt=0ms
+18.352 [18:52:03] history-mark: #3 原文=[Rach, wait, I can cancel] 来源=- 行=- 指纹=9a2cb75f148a keySeq=3
+18.352 [18:52:03] cue: 历史行 #2 final=1 draft=0 mark=3
+18.352 [18:52:03] speech=: 定稿补念 30 字(整句 30,已念 0)
+18.352 [18:52:03] hold: 停留 5.35s mode=auto chars=30
+18.352 [18:52:03] 补翻: 84ms 57 字 → 30 字 state=verified status=translated
+18.405 [18:52:03] reading: readable id=-6 rev=1 chars=8 min=1.2
+18.405 [18:52:03] reading: translation id=-6 rev=1 route=machineFallback
+18.417 [18:52:03] screenupd: t=1798800723399 tgt=8 src=15 prov=0 box=219x87 id=-6 prev=-5 prevTgt=14
+18.468 [18:52:03] reading: translation id=-7 rev=1 route=machineFallback
+18.653 [18:52:03] localasr[sensevoice]: 桥: level: -28.1 dBFS voice=1 action=feed
+18.654 [18:52:03] asr: 桥: level: -28.1 dBFS voice=1 action=feed
+18.677 [18:52:03] localasr[sensevoice]: ← {"text": "Ross, you.", "audio_t": 15.392, "separate_progress": false, "decode_ms": 27.7, "stream_epoch": 0, "seq": 4, "revision": 1, "audio_
+18.677 [18:52:03] reading: accepted id=-8 seq=4 part=0
+18.726 [18:52:03] reading: translation id=-8 rev=1 route=machineFallback
+19.605 [18:52:04] reading: retire id=-5 readable=1.381 translated=1
+19.605 [18:52:04] reading: readable id=-7 rev=1 chars=6 min=1.5
+19.605 [18:52:04] reading: source id=-7 seq=3 part=2 chars=15
+19.617 [18:52:04] screenupd: t=1798800724592 tgt=6 src=15 prov=0 box=168x87 id=-7 prev=-6 prevTgt=8
+19.629 [18:52:04] reading: retire id=-6 readable=1.217 translated=1
+19.629 [18:52:04] reading: readable id=-8 rev=1 chars=7 min=1.5
+19.629 [18:52:04] reading: source id=-8 seq=4 part=0 chars=10
+19.641 [18:52:04] screenupd: t=1798800724618 tgt=7 src=10 prov=1 box=151x87 id=-8 prev=-7 prevTgt=6
+19.838 [18:52:04] localasr[sensevoice]: 桥: level: -30.5 dBFS voice=1 action=feed
+19.838 [18:52:04] asr: 桥: level: -30.5 dBFS voice=1 action=feed
+19.890 [18:52:04] localasr[sensevoice]: ← {"text": "Ross, are you okay, I mean, do you want me to?", "audio_t": 16.576, "separate_progress": false, "decode_ms": 41.8, "stream_epoch":
+19.900 [18:52:04] screenupd: t=1798800724878 tgt=0 src=46 prov=1 box=562x51 id=-8 prev=-7 prevTgt=6
+19.975 [18:52:04] reading: readable id=-8 rev=2 chars=20 min=1.7000000000000002
+19.975 [18:52:04] reading: translation id=-8 rev=2 route=machineFallback
+19.975 [18:52:04] screenupd: t=1798800724958 tgt=20 src=46 prov=1 box=562x87 id=-8 prev=-7 prevTgt=6
+20.651 [18:52:05] localasr[sensevoice]: 已写入 175 块 / 279830 采样（17.5s）
+20.715 [18:52:05] localasr[sensevoice]: ← {"text": "Ross, are you okay, I mean, do you want me to stay?", "audio_t": 17.376, "separate_progress": false, "decode_ms": 55.1, "stream_ep
+20.715 [18:52:05] sentence-final: key=epoch1000000#seq4 rev=3 audio=[14694,17376] boundary=backend_final
+20.715 [18:52:05] queue: 入队 #4 len=51 pending=1
+20.727 [18:52:05] screenupd: t=1798800725706 tgt=20 src=51 prov=1 box=617x87 id=-8 prev=-7 prevTgt=6
+20.803 [18:52:05] reading: readable id=-8 rev=3 chars=23 min=1.8649999999999998
+20.803 [18:52:05] queue: #4 译文就绪 pending=1 state=verified degraded=0
+20.803 [18:52:05] hold: 顶上去 prev=Rach，等等，我可以取消。 求你了，不
+20.803 [18:52:05] lat: #4 定稿→上屏 85ms translated=1 pending=0 degraded=0
+20.803 [18:52:05] cue: 提交 src=[Ross, ar] raw=[Ross，你还好] dst=[Ross，你还好] suppressed=false prov=false
+20.803 [18:52:05] cue: Ross, are you okay, I mean,  => Ross，你还好吗，我是说，你想让我留下来吗？ | asr=0ms mt=0ms
+20.803 [18:52:05] history-mark: #4 原文=[Ross, are you okay, I me] 来源=- 行=- 指纹=daaf4be33848 keySeq=4
+20.803 [18:52:05] cue: 历史行 #3 final=1 draft=0 mark=4
+20.803 [18:52:05] speech=: 定稿补念 23 字(整句 23,已念 0)
+20.803 [18:52:05] hold: 停留 4.47s mode=auto chars=23
+20.803 [18:52:05] 补翻: 55ms 51 字 → 23 字 state=verified status=translated
+20.815 [18:52:05] screenupd: t=1798800725790 tgt=23 src=51 prov=0 box=617x87 id=-8 prev=-7 prevTgt=6
+20.838 [18:52:05] localasr[sensevoice]: 桥: level: -49.6 dBFS voice=1 action=feed
+20.838 [18:52:05] asr: 桥: level: -49.6 dBFS voice=1 action=feed
+21.847 [18:52:06] localasr[sensevoice]: 桥: level: -46.8 dBFS voice=1 action=feed
+21.847 [18:52:06] asr: 桥: level: -46.8 dBFS voice=1 action=feed
+21.957 [18:52:06] reading: retire id=-7 readable=2.362 translated=1
+21.982 [18:52:06] screenupd: t=1798800726954 tgt=23 src=51 prov=0 box=617x87 id=-8 prev=0 prevTgt=0
+22.678 [18:52:07] localasr[sensevoice]: ← {"text": "That'd be good.", "audio_t": 19.392, "separate_progress": false, "decode_ms": 34.6, "stream_epoch": 0, "seq": 5, "revision": 1, "a
+22.678 [18:52:07] reading: accepted id=-9 seq=5 part=0
+22.678 [18:52:07] reading: source id=-9 seq=5 part=0 chars=15
+22.690 [18:52:07] screenupd: t=1798800727673 tgt=0 src=15 prov=1 box=212x51 id=-9 prev=-8 prevTgt=23
+22.752 [18:52:07] reading: readable id=-9 rev=1 chars=5 min=1.2
+22.752 [18:52:07] reading: translation id=-9 rev=1 route=machineFallback
+22.764 [18:52:07] screenupd: t=1798800727738 tgt=5 src=15 prov=1 box=212x87 id=-9 prev=-8 prevTgt=23
+22.837 [18:52:07] localasr[sensevoice]: 桥: level: -34.7 dBFS voice=1 action=feed
+22.837 [18:52:07] asr: 桥: level: -34.7 dBFS voice=1 action=feed
+23.147 [18:52:08] localasr[sensevoice]: 已写入 200 块 / 319587 采样（20.0s）
+23.271 [18:52:08] localasr[sensevoice]: ← {"text": "That'd be good.", "audio_t": 20.0, "separate_progress": false, "decode_ms": 32.9, "stream_epoch": 0, "seq": 5, "revision": 1, "aud
+23.271 [18:52:08] sentence-final: key=epoch1000000#seq5 rev=1 audio=[18790,20000] boundary=backend_final
+23.271 [18:52:08] queue: 入队 #5 len=15 pending=1
+23.295 [18:52:08] screenupd: t=1798800728271 tgt=5 src=15 prov=0 box=212x87 id=-9 prev=-8 prevTgt=23
+23.343 [18:52:08] queue: #5 译文就绪 pending=1 state=verified degraded=0
+23.343 [18:52:08] hold: 顶上去 prev=Ross，你还好吗，我是说，你想让我留下
+23.343 [18:52:08] lat: #5 定稿→上屏 72ms translated=1 pending=0 degraded=0
+23.343 [18:52:08] cue: 提交 src=[That'd b] raw=[那太好了。] dst=[那太好了。] suppressed=false prov=false
+23.343 [18:52:08] cue: That'd be good. => 那太好了。 | asr=0ms mt=0ms
+23.343 [18:52:08] history-mark: #5 原文=[That'd be good.] 来源=- 行=- 指纹=14cdaf5548b1 keySeq=5
+23.343 [18:52:08] cue: 历史行 #4 final=1 draft=0 mark=5
+23.343 [18:52:08] speech=: 定稿补念 5 字(整句 5,已念 0)
+23.343 [18:52:08] hold: 停留 2.23s mode=auto chars=5
+23.344 [18:52:08] 补翻: 37ms 15 字 → 5 字 state=verified status=translated
+23.842 [18:52:08] localasr[sensevoice]: 桥: level: -25.4 dBFS voice=1 action=feed
+23.842 [18:52:08] asr: 桥: level: -25.4 dBFS voice=1 action=feed
+24.085 [18:52:09] localasr[sensevoice]: ← {"text": "Yeah.", "audio_t": 20.8, "separate_progress": false, "decode_ms": 45.4, "stream_epoch": 0, "seq": 6, "revision": 1, "audio_start_m
+24.085 [18:52:09] reading: accepted id=-10 seq=6 part=0
+24.085 [18:52:09] reading: retire id=-8 readable=3.288 translated=1
+24.085 [18:52:09] reading: source id=-10 seq=6 part=0 chars=5
+24.097 [18:52:09] screenupd: t=1798800729081 tgt=0 src=5 prov=1 box=95x51 id=-10 prev=-9 prevTgt=5
+24.148 [18:52:09] reading: readable id=-10 rev=1 chars=3 min=1.2
+24.148 [18:52:09] reading: translation id=-10 rev=1 route=machineFallback
+24.160 [18:52:09] screenupd: t=1798800729141 tgt=3 src=5 prov=1 box=95x87 id=-10 prev=-9 prevTgt=5
+24.841 [18:52:09] localasr[sensevoice]: 桥: level: -25.8 dBFS voice=1 action=feed
+24.841 [18:52:09] asr: 桥: level: -25.8 dBFS voice=1 action=feed
+24.990 [18:52:09] reading: retire id=-9 readable=2.247 translated=1
+25.002 [18:52:09] screenupd: t=1798800729987 tgt=3 src=5 prov=1 box=95x87 id=-10 prev=0 prevTgt=0
+25.517 [18:52:10] localasr[sensevoice]: ← {"text": "Really no.", "audio_t": 22.176, "separate_progress": false, "decode_ms": 71.0, "stream_epoch": 0, "seq": 6, "revision": 2, "audio_
+25.529 [18:52:10] screenupd: t=1798800730505 tgt=0 src=10 prov=1 box=141x51 id=-10 prev=0 prevTgt=0
+25.579 [18:52:10] reading: readable id=-10 rev=2 chars=5 min=1.2
+25.579 [18:52:10] reading: translation id=-10 rev=2 route=machineFallback
+25.592 [18:52:10] screenupd: t=1798800730570 tgt=5 src=10 prov=1 box=143x87 id=-10 prev=0 prevTgt=0
+25.592 [18:52:10] hold: 到期,清掉当前句
+25.641 [18:52:10] localasr[sensevoice]: 已写入 225 块 / 359728 采样（22.5s）
+25.834 [18:52:10] localasr[sensevoice]: 桥: level: -24.7 dBFS voice=1 action=feed
+25.847 [18:52:10] asr: 桥: level: -24.7 dBFS voice=1 action=feed
+26.511 [18:52:11] localasr[sensevoice]: ← {"text": "Really, no, go on.", "audio_t": 23.2, "separate_progress": false, "decode_ms": 65.7, "stream_epoch": 0, "seq": 6, "revision": 3, "
+26.521 [18:52:11] screenupd: t=1798800731501 tgt=0 src=18 prov=1 box=220x51 id=-10 prev=0 prevTgt=0
+26.584 [18:52:11] reading: readable id=-10 rev=3 chars=8 min=1.2
+26.584 [18:52:11] reading: translation id=-10 rev=3 route=machineFallback
+26.596 [18:52:11] screenupd: t=1798800731570 tgt=8 src=18 prov=1 box=220x87 id=-10 prev=0 prevTgt=0
+26.840 [18:52:11] localasr[sensevoice]: 桥: level: -23.1 dBFS voice=1 action=feed
+26.840 [18:52:11] asr: 桥: level: -23.1 dBFS voice=1 action=feed
+27.721 [18:52:12] localasr[sensevoice]: ← {"text": "Really, no, go on, it's part the wine guy.", "audio_t": 24.384, "separate_progress": false, "decode_ms": 76.5, "stream_epoch": 0, 
+27.733 [18:52:12] screenupd: t=1798800732715 tgt=8 src=42 prov=1 box=468x87 id=-10 prev=0 prevTgt=0
+27.808 [18:52:12] reading: readable id=-10 rev=4 chars=20 min=1.7000000000000002
+27.809 [18:52:12] reading: translation id=-10 rev=4 route=machineFallback
+27.821 [18:52:12] screenupd: t=1798800732801 tgt=20 src=42 prov=1 box=517x87 id=-10 prev=0 prevTgt=0
+27.842 [18:52:12] localasr[sensevoice]: 桥: level: -29.6 dBFS voice=1 action=feed
+27.842 [18:52:12] asr: 桥: level: -29.6 dBFS voice=1 action=feed
+28.135 [18:52:13] localasr[sensevoice]: 已写入 250 块 / 399869 采样（25.0s）
+28.846 [18:52:13] localasr[sensevoice]: 桥: level: -23.7 dBFS voice=1 action=feed
+28.846 [18:52:13] asr: 桥: level: -23.7 dBFS voice=1 action=feed
+28.966 [18:52:13] localasr[sensevoice]: ← {"text": "Really, no, go on, it's Paul the wine guy.", "audio_t": 25.6, "separate_progress": false, "decode_ms": 124.5, "stream_epoch": 0, "
+28.991 [18:52:13] screenupd: t=1798800733966 tgt=0 src=42 prov=1 box=470x51 id=-10 prev=0 prevTgt=0
+29.053 [18:52:14] reading: readable id=-10 rev=5 chars=18 min=1.5899999999999999
+29.053 [18:52:14] reading: translation id=-10 rev=5 route=machineFallback
+29.066 [18:52:14] screenupd: t=1798800734043 tgt=18 src=42 prov=1 box=470x87 id=-10 prev=0 prevTgt=0
+29.561 [18:52:14] localasr[sensevoice]: ← {"text": "Really, no, go on, it's part the wine guy.", "audio_t": 26.176, "separate_progress": false, "decode_ms": 115.6, "stream_epoch": 0,
+29.561 [18:52:14] sentence-final: key=epoch1000000#seq6 rev=6 audio=[19910,26176] boundary=backend_final
+29.561 [18:52:14] queue: 入队 #6 len=42 pending=1
+29.573 [18:52:14] screenupd: t=1798800734555 tgt=0 src=42 prov=1 box=468x51 id=-10 prev=0 prevTgt=0
+29.649 [18:52:14] reading: readable id=-10 rev=6 chars=20 min=1.7000000000000002
+29.661 [18:52:14] queue: #6 译文就绪 pending=1 state=verified degraded=0
+29.661 [18:52:14] lat: #6 定稿→上屏 89ms translated=1 pending=0 degraded=0
+29.661 [18:52:14] cue: 提交 src=[Really, ] raw=[真的，不，继续吧] dst=[真的，不，继续吧] suppressed=false prov=false
+29.661 [18:52:14] cue: Really, no, go on, it's part => 真的，不，继续吧，这是葡萄酒人的一部分。 | asr=0ms mt=0ms
+29.661 [18:52:14] history-mark: #6 原文=[Really, no, go on, it's ] 来源=- 行=- 指纹=e78eea93b7f2 keySeq=6
+29.661 [18:52:14] cue: 历史行 #5 final=1 draft=0 mark=6
+29.661 [18:52:14] speech=: 定稿补念 20 字(整句 20,已念 0)
+29.661 [18:52:14] hold: 停留 4.10s mode=auto chars=20
+29.661 [18:52:14] 补翻: 55ms 42 字 → 20 字 state=verified status=translated
+29.674 [18:52:14] screenupd: t=1798800734648 tgt=20 src=42 prov=0 box=517x87 id=-10 prev=0 prevTgt=0
+29.847 [18:52:14] localasr[sensevoice]: 桥: level: -27.7 dBFS voice=1 action=feed
+29.847 [18:52:14] asr: 桥: level: -27.7 dBFS voice=1 action=feed
+30.647 [18:52:15] localasr[sensevoice]: 已写入 275 块 / 439626 采样（27.5s）
+30.844 [18:52:15] localasr[sensevoice]: 桥: level: -29.3 dBFS voice=1 action=feed
+30.844 [18:52:15] asr: 桥: level: -29.3 dBFS voice=1 action=feed
+31.846 [18:52:16] localasr[sensevoice]: 桥: level: -180.0 dBFS voice=1 action=feed
+31.846 [18:52:16] asr: 桥: level: -180.0 dBFS voice=1 action=feed
+32.844 [18:52:17] localasr[sensevoice]: 桥: level: -180.0 dBFS voice=1 action=feed
+32.844 [18:52:17] asr: 桥: level: -180.0 dBFS voice=1 action=feed
+33.150 [18:52:18] localasr[sensevoice]: 已写入 300 块 / 479511 采样（30.0s）
+33.767 [18:52:18] reading: retire id=-10 readable=4.118 translated=1
+33.767 [18:52:18] hold: 到期,清掉当前句
+33.792 [18:52:18] screenupd: t=1798800738766 tgt=20 src=42 prov=0 box=517x87 id=0 prev=0 prevTgt=0
+33.841 [18:52:18] localasr[sensevoice]: 桥: level: -180.0 dBFS voice=1 action=feed
+33.841 [18:52:18] asr: 桥: level: -180.0 dBFS voice=1 action=feed
+34.846 [18:52:19] localasr[sensevoice]: 桥: level: -180.0 dBFS voice=1 action=feed
+34.846 [18:52:19] asr: 桥: level: -180.0 dBFS voice=1 action=feed
+35.648 [18:52:20] localasr[sensevoice]: 已写入 325 块 / 519652 采样（32.5s）
+35.846 [18:52:20] localasr[sensevoice]: 桥: level: -180.0 dBFS voice=1 action=feed
+35.846 [18:52:20] asr: 桥: level: -180.0 dBFS voice=1 action=feed
+36.845 [18:52:21] localasr[sensevoice]: 桥: level: -180.0 dBFS voice=1 action=feed
+36.845 [18:52:21] asr: 桥: level: -180.0 dBFS voice=1 action=feed
+37.155 [18:52:22] feedwav: 读完
+41.199 [18:52:26] app: 收到终止信号 15，走正常退出清理
+41.199 [18:52:26] stop: 停止采集(原因:应用退出)
+41.199 [18:52:26] subtitlelog: endSession 删除会话流水

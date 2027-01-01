@@ -53,7 +53,7 @@ public final class PipelineCoordinator {
     /// P1-5：最近一次 partial 的音频结束点（秒，与 rangeEnd 同口径），用于 latency-anomaly 解释桥端滞后。
     private var lastPartialAudioEnd: Double = 0
 
-    /// 后续预览约跟上一个 0.5s 识别块，仍由调度器合并在途请求和限制换屏次数。
+    /// 后续预览约跟上一个 0.5s 识别块，仍由调度器合并在途请求。
     public static let partialGrowThreshold = 4
     public static let partialWaitThreshold = 0.45
     public static let shortImmediateMaxChars = 16
@@ -76,6 +76,7 @@ public final class PipelineCoordinator {
     /// 开始一次新的监听会话：换新的话语会话身份，并清空准入层本轮的到访/回放窗口，
     /// 保留历史账本与已落盘流水；同轮内 partial→final 继续复用同一 key。
     public func beginNewListeningSession() {
+        stage.reader?.reset()
         utteranceSessionID = UUID().uuidString
         noMetaUtteranceSeq = 0
         admission.beginSession()
@@ -182,6 +183,7 @@ public final class PipelineCoordinator {
         session.speech = speech
         session.coordinator = self
 
+        stage.reader = CaptionReader(stage: stage, dispatcher: dispatcher)
         stage.onResetQueueIDs = { [weak self] in self?.queue.resetIDsForScreenClear() }
         stage.onClearOnScreen = { [weak self] in self?.dispatcher.resetCompletion() }
 
@@ -697,6 +699,20 @@ public final class PipelineCoordinator {
         handleMain(event)
     }
 
+    /// 阶段1根因修复：屏上存在「已定稿但译文未终态」的字幕，或队首仍在等译文时，
+    /// 屏显必须保持完整，不得让新话语抢占当前行（快照语义：上屏即完整，上移即冻结）。
+    private func shouldHoldDisplayForUnsettledFinal() -> Bool {
+        if !stage.currentSource.isEmpty, stage.currentSourceFinal {
+            let targetReady = stage.currentCommitted
+                && !stage.targetIsProvisional
+                && stage.currentTargetState.isDisplayable
+                && !stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if !targetReady { return true }
+        }
+        if let head = queue.pending.first, head.target == nil { return true }
+        return false
+    }
+
     private func handleMain(_ event: ASREvent) {
         switch event {
         case .log(let msg):
@@ -739,12 +755,19 @@ public final class PipelineCoordinator {
                                                              speechProbability: speechProb)
             }
 
+            let bridgeContractEvent = metaState != nil
+            if !bridgeContractEvent, stage.reader?.active == true { stage.reader?.reset() }
             var text = verifiedRecognition
             // HV-33：句子状态由桥端句子槽状态机给出；App 不按文本相似度/译文标点/墙钟猜边界。
             let utteranceKey = makeUtteranceKey(origin: nil, meta: meta,
                                                 rangeStart: t.rangeStart, rangeEnd: t.rangeEnd,
                                                 isSettled: isFinalEvent, currentKey: stage.currentUtteranceKey)
             let replayCandidate = meta?.isReplayCandidate ?? false
+            if let meta, isProvisionalEvent {
+                lastPartialAudioEnd = t.rangeEnd
+                stage.reader?.receive(text, key: utteranceKey, meta: meta)
+                return
+            }
             if isFinalEvent {
                 // 验收日志：每条 final 带 sentenceKey/revision/真实音频区间/定稿原因（HV-33）
                 let ep = t.utterance?.streamEpoch ?? utteranceKey.streamEpoch
@@ -769,7 +792,9 @@ public final class PipelineCoordinator {
             }
 
             // 异常超长多句 final（旧后端兼容）：按句拆分并给每句派生独立 sentenceKey/真实音频区间，不截尾丢句。
-            if isFinalEvent, ProcessGateAdapter.isOversizedFinal(text) {
+            // 阶段2：桥端声学端点定稿的 stable_final 是唯一权威，App 不再按标点二次拆条。
+            if isFinalEvent, ProcessGateAdapter.shouldSplitOversizedFinal(
+                text, sentenceState: metaState, boundaryReason: meta?.boundaryReason) {
                 if replayCandidate {
                     _ = admission.admit(text: text, origin: nil, gate: "PipelineCoordinator.handleMain-oversized-replay",
                                         utteranceKey: utteranceKey, isReplayCandidate: true, isFinal: true)
@@ -808,8 +833,11 @@ public final class PipelineCoordinator {
 
             // HV-33：同一 sentenceKey 的 revision 更新已在首次准入时通过，不再把同 key 新 revision 当重复拒绝；
             // 但回放候选仍必须走准入拒绝。不同 sentenceKey（新句）照常过统一准入层（同文放行/旧标拒绝）。
-            let sameKeyRevisionUpdate = stage.currentUtteranceKey == utteranceKey
-                && !stage.currentSource.isEmpty
+            // 质量优先模式桥端 provisional 不写 stage，因此等待译文/待上屏的同一句 key 必须从队列里识别，
+            // 否则定稿修订（同 key 新 revision）会被准入层误当成未见过的新 final 或重复 final。
+            let pendingSameKey = queue.pending.contains { $0.utteranceKey == utteranceKey }
+            let sameKeyRevisionUpdate = (stage.currentUtteranceKey == utteranceKey
+                && !stage.currentSource.isEmpty) || pendingSameKey
             if sameKeyRevisionUpdate, !replayCandidate {
                 gate.processVerification.recordAdmitted()
             } else {
@@ -826,6 +854,62 @@ public final class PipelineCoordinator {
                     gate.processVerification.recordAdmitted()
                     break
                 }
+            }
+
+            // 结束当前阅读片段。完整声学段仍单独入队，按序完成历史、复核和朗读。
+            if bridgeContractEvent, isFinalEvent, let meta {
+                stage.reader?.receive(text, key: utteranceKey, meta: meta)
+                repeatedFinalGuard.noteAccepted(text: text, epoch: utteranceKey.streamEpoch,
+                                                startMs: utteranceKey.audioStartMs,
+                                                endMs: utteranceKey.audioEndMs,
+                                                voicedMs: voicedMs)
+                stage.lastFinalAsrMs = LatencyClock.asrLatencyMs(now: RuntimeClock.now(),
+                                                                 audioOffset: session.audioOffset,
+                                                                 rangeEnd: t.rangeEnd)
+                // 同 key 新 revision 的 final：在译文就绪前不再先写 stage，改由这里显式推进 revision，
+                // 与旧路径「text != stage.currentSource → currentSourceRevision += 1」的编号契约保持一致。
+                let activeSameKeySource: String? = pendingSameKey
+                    ? queue.pending.first(where: { $0.utteranceKey == utteranceKey })?.source
+                    : (stage.currentUtteranceKey == utteranceKey && !stage.currentSource.isEmpty
+                        ? stage.currentSource : nil)
+                if let activeSameKeySource, activeSameKeySource != text {
+                    queue.currentSourceRevision += 1
+                }
+                queue.lastSettledText = text
+                queue.lastSettledRangeEnd = t.rangeEnd
+                queue.lastSettledUtteranceKey = utteranceKey
+                queue.enqueueSettled(text, utteranceKey: utteranceKey,
+                                     voicedMs: voicedMs >= 0 ? voicedMs : nil,
+                                     stableDecodeEvidence: stableEvidence,
+                                     speechProbability: speechProb >= 0 ? speechProb : nil,
+                                     sentenceState: metaState)
+                return
+            }
+
+            // 阶段1根因修复（字幕条目原子化）：屏上定稿句/队首句的译文尚未进入终态时，
+            // 新话语不得抢占当前行（避免空译文上屏、未翻译句被顶成草稿、上一句被迟到译文改写）。
+            // final 只入队，等队列在译文齐备后以「原文+译文」整条原子上屏；provisional 暂不显示。
+            let incomingIsNewUtterance = !stage.currentSource.isEmpty
+                && stage.currentUtteranceKey != utteranceKey
+            // 新话语的定稿字幕一律不直接写屏：由队列在「译文就绪」后整条原子上屏，
+            // 杜绝短句（Yes./Rich, wait.）来不及预览就直接以空译文占据当前行。
+            if incomingIsNewUtterance, isFinalEvent || shouldHoldDisplayForUnsettledFinal() {
+                if isFinalEvent {
+                    RuntimeClock.trace("cue: 原子化暂存新句（屏上定稿译文未就绪）[\(String(text.prefix(18)))]")
+                    repeatedFinalGuard.noteAccepted(text: text, epoch: utteranceKey.streamEpoch,
+                                                    startMs: utteranceKey.audioStartMs,
+                                                    endMs: utteranceKey.audioEndMs,
+                                                    voicedMs: voicedMs)
+                    queue.lastSettledText = text
+                    queue.lastSettledRangeEnd = t.rangeEnd
+                    queue.lastSettledUtteranceKey = utteranceKey
+                    queue.enqueueSettled(text, utteranceKey: utteranceKey,
+                                         voicedMs: voicedMs >= 0 ? voicedMs : nil,
+                                         stableDecodeEvidence: stableEvidence,
+                                         speechProbability: speechProb >= 0 ? speechProb : nil,
+                                         sentenceState: metaState)
+                }
+                return
             }
 
             stage.beginDisplayUpdate()
@@ -871,33 +955,39 @@ public final class PipelineCoordinator {
                     stage.cancelHold()
                     stage.currentCommitted = false
                 }
-                // 原文与译文分开发布，先撤下已被改写的旧译文，避免短暂错配。
+                // 原文与译文分开发布：阶段2声学整句契约下，Qwen3 会在发声过程中把逗号猜成句号/反向改写；
+                // 这类非续写 revision 不得撤下当前句已有译文（否则屏上闪空成「只有英文」）。
+                // 保留旧译文直到新 revision 的预览/终稿译文返回后原子替换；无可用译文时才进入待翻译态。
                 if sameUtterance, !oldSource.isEmpty, !CueText.canExtendPreview(from: oldSource, to: text) {
-                    stage.clearTargetPending()
-                    stage.targetIsProvisional = true
-                    queue.currentTargetRevision = 0
-                    queue.currentTranslationState = .pending
+                    let hasDisplayablePreview = stage.currentTargetState.isDisplayable
+                        && !stage.currentTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    if hasDisplayablePreview {
+                        if isFinalEvent {
+                            RuntimeClock.trace("渐进: 定稿保留已有预览译文")
+                        } else {
+                            RuntimeClock.trace("渐进: 预览修订保留已有译文，等待新译文原子替换")
+                        }
+                        stage.targetIsProvisional = true
+                    } else {
+                        stage.clearTargetPending()
+                        stage.targetIsProvisional = true
+                        queue.currentTargetRevision = 0
+                        queue.currentTranslationState = .pending
+                    }
                 }
                 stage.currentSource = text
                 if sameUtterance, !stage.currentTarget.isEmpty {
                     RuntimeClock.trace("渐进: 同句 revision 更新,保留已有译文")
-                } else if settings.progressiveTranslationOn,
-                          let cached = dispatcher.cachedTranslation(for: text, exactOnly: isFinalEvent) {
-                    // P1-5：缓存回填同样受“每句最多 3 次预览换屏”约束；超限时只保留历史/缓存，不换屏。
-                    if dispatcher.noteProgressiveUpdate(sentenceID: queue.currentSentenceID,
-                                                        from: stage.currentTarget, to: cached) {
-                        stage.targetIsProvisional = true
-                        stage.currentTarget = cached
-                        if isFinalEvent { queue.currentTargetRevision = queue.currentSourceRevision }
-                        if !stage.progressiveRecorded {
-                            stage.progressiveRecorded = true
-                            stage.progressiveLatencyMs = max(0, RuntimeClock.now() - stage.cueStartedAt) * 1000
-                        }
-                    } else {
-                        RuntimeClock.trace("渐进: 每句最多 \(TranslationDispatcher.maxProgressivePreviewUpdates) 次预览更新，缓存回填不换屏")
+                } else if let cached = dispatcher.cachedTranslation(for: text, exactOnly: isFinalEvent) {
+                    dispatcher.noteProgressiveUpdate(sentenceID: queue.currentSentenceID,
+                                                        from: stage.currentTarget, to: cached)
+                    stage.targetIsProvisional = true
+                    stage.currentTarget = cached
+                    if isFinalEvent { queue.currentTargetRevision = queue.currentSourceRevision }
+                    if !stage.progressiveRecorded {
+                        stage.progressiveRecorded = true
+                        stage.progressiveLatencyMs = max(0, RuntimeClock.now() - stage.cueStartedAt) * 1000
                     }
-                    // P0-2：预览缓存回填只更新已存在的历史行；final 刚改写原文、历史草稿尚未提交时
-                    // 由后续 commitCurrent 一次写入，不在这里产生“尚无历史记录”的无效回填。
                     if let sid = queue.currentSentenceID, recorder.hasHistoryCue(sentenceID: sid) {
                         recorder.backfillHistory(text: text, target: cached, sentenceID: sid,
                                                  revision: queue.currentSourceRevision)
@@ -947,11 +1037,7 @@ public final class PipelineCoordinator {
                 let sid = queue.currentSentenceID
                 let waited = arrival - dispatcher.lastFire
                 let isFirst = !dispatcher.hasRequestedPreview(sentenceID: sid)
-                let underBudget = dispatcher.progressiveUpdateCount(sentenceID: sid)
-                    < TranslationDispatcher.maxProgressivePreviewUpdates
-                // P1-5：不再用 !dispatcher.busy 把并发全挡在门外——dispatcher 内部保持 1 在途 + 1 排队；
-                // 只有额度用完（已换屏 3 次）时停止请求预览，等 final 定稿。
-                if settings.progressiveTranslationOn && underBudget && Self.shouldRequestPartialPreview(
+                if Self.shouldRequestPartialPreview(
                     text: text, lastTranslated: dispatcher.lastTranslated,
                     waited: waited, isFirstPreview: isFirst) {
                     requestTranslation(text, arrival: arrival, audioEnd: t.rangeEnd,

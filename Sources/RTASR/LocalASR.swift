@@ -237,6 +237,8 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
     private var droppedPendingSamples: UInt64 = 0
     private var framedWriter = FramedAudioWriter()
     private var firstBufferAt: Date?
+    // Consumed by the serial bridge reader, in global input audio time.
+    private var lastProgressTime = 0.0
     private var gap: Double = 0
     private var lastCut: Double = 0
     private var converter: AVAudioConverter?
@@ -471,6 +473,16 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
             let msg = String(format: "音频丢块跳过 %.2fs（来源 %@，epoch %d→%d），已重置识别上下文", Double(ms) / 1000.0, src, oldE, newE)
             dbg(msg)
             onEvent(.log("桥: " + msg))
+        case "decode_progress":
+            guard let frontier = obj["processed_t"] as? Double, frontier.isFinite,
+                  frontier > lastProgressTime else { return }
+            lastProgressTime = frontier
+            lock.lock()
+            let started = firstBufferAt
+            lock.unlock()
+            if let started {
+                onLatency(max(0, Date().timeIntervalSince(started) - frontier) * 1000)
+            }
         case "health":
             guard let rawKind = obj["kind"] as? String,
                   let kind = ASRHealthEvent.Kind(rawValue: rawKind) else { return }
@@ -545,7 +557,7 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
                 isSettled: type == "final",
                 utterance: meta)
             if type == "final" { lastCut = rangeEnd }
-            onLatency(lag * 1000)
+            if obj["separate_progress"] as? Bool != true { onLatency(lag * 1000) }
             onEvent(.result(t))
         default:
             break

@@ -1,0 +1,115 @@
+00501.png BLANK
+00825.png BLANK
+01146.png BLANK
+01479.png BLANK
+01804.png 或许。 | Maybe.
+02129.png 或许。 | Maybe.
+02454.png 或许。 | Maybe.
+02779.png 也许等一下。你不是。 | Maybe wait a minute. you're not.
+03104.png 也许等一下。你不是。 | Maybe wait a minute. you're not.
+03427.png 也许等一下。你不是。 | Maybe wait a minute. you're not.
+03753.png Maybe wait a minute. | You're not a real date tonight is.
+04078.png 也许等一下。 | Maybe wait a minute. | 你今晚不是真正的约会对象。 | You're not a real date tonight is.
+04475.png 也许等一下。 | Maybe wait a minute. | 你今晚不是真正的约会对象。 | You're not a real date tonight is.
+04797.png 也许等一下。 | Maybe wait a minute. | 你今晚不是真正的约会对象。 | You're not a real date tonight is.
+05121.png 也许等一下。 | Maybe wait a minute. | 你今晚不是真正的约会对象，是和酒人保罗在一起。 | You' re not a real date tonight is with Paul the wine guy.
+05446.png 你今晚不是真正的约会对象，是和保罗， | You're not a real date tonight is with Paul， | the wine guy.
+05771.png 你今晚不是真正的约会对象，是和保罗， | You're not a real date tonight is with Paul， | 那个酒人。 | the wine guy.
+06096.png 你今晚不是真正的约会对象，是和保罗， | You're not a real date tonight is with Paul， | 那个酒人。 | the wine guy.
+06420.png 你今晚不是真正的约会对象，是和保罗， | You're not a real date tonight is with Paul， | 那个酒人。 | the wine guy.
+06742.png 你今晚不是真正的约会对象，是和保罗， | You're not a real date tonight is with Paul， | 那个酒人。 | the wine guy.
+07067.png 那个酒人。 | the wine guy. | 他终于。 | He finally.
+07392.png 那个酒人。 | the wine guy. | 他终于问了你，是的。 | He finally asked you well, yes.
+07717.png 那个酒人。 | the wine guy. | 他终于问了你，是的。 | He finally asked you well, yes.
+08042.png 他终于问了你，是的。 | He finally asked you well, yes.
+08365.png 他终于约你出去了。是的，这是一个亲爱的。 | He finally asked you out. Yes, this is a dear.
+08687.png 他终于约你出去了。是的，这是一个亲爱的。 | He finally asked you out. Yes, this is a dear.
+09011.png 他终于约你出去了。是的，这是一个亲爱的。 | He finally asked you out. Yes, this is a dear.
+09336.png He finally asked you about Yes, this is a dear diary moment.
+09660.png 他终于问了你关于是的，这是一个亲爱的日记时刻。 | He finally asked you about Yes, this is a dear diary moment.
+09981.png 他终于问了你关于是的，这是一个亲爱的日记时刻。 | He finally asked you about Yes, this is a dear diary moment.
+10303.png 他终于问了你关于是的，这是一个亲爱的日记时刻。 | He finally asked you about Yes, this is a dear diary moment.
+10628.png He finally asked you Yes，， this is a dear diary moment.
+10950.png 他终于问你，是的，这是一个亲爱的日记时刻。 | He finally asked you Yes，， this is a dear diary moment.
+11294.png 他终于问你，是，这是一个亲爱的日记时刻。 | He finally asked you Yes. this is a dear diary moment.
+11619.png 他终于问你，是，这是一个亲爱的日记时刻。 | He finally asked you Yes. this is a dear diary moment. | Rach等等。 | Rach wait.
+11944.png 他终于问你，是，这是一个亲爱的日记时刻。 | He finally asked you Yes. this is a dear diary moment. | Rach等等。 | Rach wait.
+12269.png 他终于问你，是，这是一个亲爱的日记时刻。 | He finally asked you Yes. this is a dear diary moment. | Rach等等。 | Rach wait.
+12589.png 他终于问你，是的，这是一个亲爱昀日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | 等等，我可以取消。 | R wait Ican cancel.
+12914.png 他终于问你，是的，这是一个亲爱昀日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | 等等，我可以取消。 | R wait Ican cancel.
+13240.png 他终于问你，是的，这是一个亲爱昀日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | 等等，我可以取消。 | R wait Ican cancel.
+13564.png 他终于问你，是的，这是一个亲爱昀日记时刻。 | He finally asked you Yes，， this is a dear diary moment. | 等等，我可以取消。 | R wait Ican cancel.
+13902.png 他终于问你，是的，这是一个亲爱昀日记时刻。 | He finally asked you Yes, this is a dear diary moment. | Rach等等，我可以取消。求你了，不，去吧。 | Rach wait, Ican cancel.Please, no,goll be.
+14223.png 他终于问你，是的，这是一个亲爱昀日记时刻。 | He finally asked you Yes, this is a dear diary moment. | Rach等等，我可以取消。求你了，不，去吧。 | Rach wait, Ican cancel.Please, no,goll be.
+14545.png 他终于问你，是的，这是一个亲爱昀日记时刻。 | He finally asked you Yes, this is a dear diary moment. | Rach等等，我可以取消。求你了，不，去吧。 | Rach wait, Ican cancel.Please, no,goll be.
+14870.png Rach等等，我可以取消。求你了，不，去吧。 | Rach wait, I can cancel.Please, no, goll be.
+15279.png Rach，等等，我可以取消。 | Rach, wait, I can cancel. | 求你了，不，走。 | Please, no, go.
+15602.png Rach，等等，我可以取消。 | Rach, wait, I can cancel. | 求你了，不，走。 | Please, no, go.
+15924.png Rach，等等，我可以取消。 | Rach, wait, I can cancel. | 求你了，不，走。 | Please, no, go.
+16246.png Rach，等等，我可以取消。 | Rach, wait, I can cancel. | 求你了，不，走。 | Please, no, go.
+16571.png 我会没事的。 | Pl be fine l. | Ross，你。 | ROSS, you®
+16895.png 我会没事的。 | Il be fine l. | Ross，你还好吗，我是说，你想让我吗？ | Ross, are you Okay, l mean, do you want me to？
+17220.png 我会没事的。 | Il be fine l. | Ross，你还好吗，我是说，你想让我吗？ | Ross, are you Okay, l mean, do you want me to？
+17545.png 我会没事的。 | Il be fine l. | Ross，你还好吗，我是说，你想让我吗？ | Ross, are you okay, I mean, do you want me to stay？
+17870.png 我会没事的。 | Il be fine l. | RoSS， | 你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？
+18195.png 我会没事的。 | Il be fine l. | RoSS， | 你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？
+18520.png 我会没事的。 | Il be fine l. | RoSS， | 你还好吗，我是说，你想让我留下来吗？ | Ross, are you okay, I mean, do you want me to stay？
+18845.png ROSS，你还好吗，我是说，你想让我留下来吗？ | Ross, are you Okay, l mean, do you want me to stay？
+19166.png ROSS，你还好吗，我是说，你想让我留下来吗？ | Ross, are you Okay, l mean, do you want me to stay？
+19491.png RosS，你还好吗，我是说，你想让我留下来吗？ | Ross, are you Okay, I mean, do you want me to stay？ | That'd be good
+19814.png Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you Okay, I mean, do you want me to stay？ | 那太好了。 | That'd be good.
+20139.png Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you Okay, I mean, do you want me to stay？ | 那太好了。 | That'd be good.
+20463.png Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you Okay, I mean, do you want me to stay？ | 那太好了。 | That'd be good.
+20788.png Ross，你还好吗，我是说，你想让我留下来吗？ | Ross, are you Okay, I mean, do you want me to stay？ | 那太好了。 | That'd be good.
+21120.png 那太好了。 | That'd be good. | 是的。 | Yean.
+21445.png 那太好了。 | That'd be good. | 是的。 | Yean.
+21766.png 那太好了。 | That'd be good. | 是的。 | Yean.
+22091.png 是的。 | Yean.
+22416.png 真的不是。 | Really no.
+22741.png 真的不是。 | Really no.
+23062.png 真的不是。 | Really no.
+23386.png 真的，不，继续。 | Really, no, go on.
+23711.png 真的，不，继续。 | Really, no, go on.
+24034.png 真的，不，继续。 | Really, no, go on.
+24354.png 真的，不，继续。 | Really, no, go on.
+24678.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+25003.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+25328.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+25653.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really, no, go on, it's part the wine guy.
+25978.png 真的，不，继续，是Paul那个酒人。 | Really, no, go on, it's Paul the wine guy.
+26303.png 真的，不，继续，是Paul那个酒人。 | Really, no, go on, it's Paul the wine guy.
+26629.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+26954.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+27279.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+27601.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+27926.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+28247.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+28572.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+28895.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+29220.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+29546.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+29871.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+30191.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+30512.png 真的，不，继续吧，这是葡萄酒人一部分。 | Really, no, go on, it's part the wine guy.
+30833.png 真的，不，继续吧，这是葡萄酒人的一部分。 | Really. no,go on, it's part the wine guy.
+31158.png BLANK
+31479.png BLANK
+31802.png BLANK
+32127.png BLANK
+32452.png BLANK
+32777.png BLANK
+33101.png BLANK
+33426.png BLANK
+33751.png BLANK
+34076.png BLANK
+34401.png BLANK
+34726.png BLANK
+35051.png BLANK
+35387.png BLANK
+35712.png BLANK
+36037.png BLANK
+36362.png BLANK
+36687.png BLANK
+37089.png BLANK
+37412.png BLANK
+37737.png BLANK

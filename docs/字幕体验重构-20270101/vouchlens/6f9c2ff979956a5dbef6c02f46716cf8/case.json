@@ -1,0 +1,15 @@
+{
+  "title": "0.2.22 · 仅译文显示时只有中文",
+  "expectation": "图1是仅译文显示：画面只出现中文译文，不出现任何英文原文。",
+  "steps": "0.2.22 构建自动兜底模式、显示方式选仅译文，同一段英语对白回放 2.461 秒时的悬浮字幕窗帧。只核对文字内容。",
+  "checkpoints": [
+    "图1只有中文「或许。等一下。」，没有任何英文原文。"
+  ],
+  "evidence": [
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-dst-brief/region-overlay/02461.png",
+      "note": "图1 仅译文 02.461 秒"
+    }
+  ],
+  "model": "qwen3-vl-4b"
+}

@@ -1,0 +1,26 @@
+clean-transformer-live 18:50:15
+clean-transformer-live 13509 1470 833 1000
+13508 1080 720 0
+
+clean-transformer-live {'start': 6.11632104099408, 'done': 40.13182841599337} screens 57
+clean-auto_fallback-live 18:51:00
+clean-auto_fallback-live 13520 1470 833 1000
+13519 1080 720 0
+
+clean-auto_fallback-live {'start': 4.520830833003856, 'done': 38.53353779199824} screens 57
+clean-fallback_only-live 18:51:44
+clean-fallback_only-live 13550 1470 833 1000
+13549 1080 720 0
+
+clean-fallback_only-live {'start': 3.130116459004057, 'done': 37.154773125002976} screens 58
+clean-transformer-src-short 18:52:27
+clean-transformer-src-short 13554 1470 833 1000
+13553 1080 720 0
+
+clean-transformer-src-short {'start': 4.248524667003949, 'done': None} screens 33
+clean-auto_fallback-dst-brief 18:52:55
+clean-auto_fallback-dst-brief 13558 1470 833 1000
+13557 1080 720 0
+
+clean-auto_fallback-dst-brief {'start': 4.20143770899449, 'done': None} screens 21
+DONE

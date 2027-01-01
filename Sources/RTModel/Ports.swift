@@ -17,6 +17,9 @@ public struct OverlayContent: Equatable {
         self.degraded = degraded; self.previousDegraded = previousDegraded
         self.utteranceKey = utteranceKey; self.previousUtteranceKey = previousUtteranceKey
     }
+    /// Live reading segments can share the same acoustic utterance.
+    public var readingID: Int?
+    public var previousReadingID: Int?
     public var utteranceKey: UtteranceKey?
     public var previousUtteranceKey: UtteranceKey?
     public var target: String = ""

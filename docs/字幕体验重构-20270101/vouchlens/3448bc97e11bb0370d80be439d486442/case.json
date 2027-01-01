@@ -1,0 +1,15 @@
+{
+  "title": "0.2.22 · 仅原文显示时只有英文",
+  "expectation": "图1是仅原文显示：画面只出现英文，不出现任何中文文字。",
+  "steps": "0.2.22 构建 Transformer 模式、显示方式选仅原文，同一段英语对白回放 2.451 秒时的悬浮字幕窗帧。只核对文字内容。",
+  "checkpoints": [
+    "图1只有英文原文「Maybe. Wait a minute.」，没有任何中文。"
+  ],
+  "evidence": [
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-src-short/region-overlay/02451.png",
+      "note": "图1 仅原文 02.451 秒"
+    }
+  ],
+  "model": "qwen3-vl-4b"
+}

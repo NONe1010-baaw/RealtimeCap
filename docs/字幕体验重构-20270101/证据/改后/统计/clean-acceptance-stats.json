@@ -1,0 +1,107 @@
+[
+  {
+    "run": "clean-transformer-live",
+    "rows": 12,
+    "finals": 3,
+    "cues": 3,
+    "first_src_s": 0.0,
+    "src_p95_ms": 1760,
+    "src_le150": 92,
+    "tr_max_s": 1.468,
+    "tr_p95_s": 1.468,
+    "tgt_max_s": 1.76,
+    "tgt_p95_s": 1.76,
+    "tgt_le150": 67,
+    "readable_min": 1.209,
+    "readable_med": 2.748,
+    "untranslated": 0,
+    "below12": 0,
+    "routes": {
+      "transformer": 32
+    }
+  },
+  {
+    "run": "clean-auto_fallback-live",
+    "rows": 12,
+    "finals": 3,
+    "cues": 3,
+    "first_src_s": 0.011,
+    "src_p95_ms": 806,
+    "src_le150": 92,
+    "tr_max_s": 0.315,
+    "tr_p95_s": 0.315,
+    "tgt_max_s": 0.806,
+    "tgt_p95_s": 0.806,
+    "tgt_le150": 75,
+    "readable_min": 1.205,
+    "readable_med": 2.748,
+    "untranslated": 0,
+    "below12": 0,
+    "routes": {
+      "machineFallback": 34
+    }
+  },
+  {
+    "run": "clean-fallback_only-live",
+    "rows": 10,
+    "finals": 6,
+    "cues": 6,
+    "first_src_s": 0.011,
+    "src_p95_ms": 1459,
+    "src_le150": 70,
+    "tr_max_s": 0.31,
+    "tr_p95_s": 0.31,
+    "tgt_max_s": 1.459,
+    "tgt_p95_s": 1.459,
+    "tgt_le150": 50,
+    "readable_min": 1.217,
+    "readable_med": 2.247,
+    "untranslated": 0,
+    "below12": 0,
+    "routes": {
+      "machineFallback": 25
+    }
+  },
+  {
+    "run": "clean-transformer-src-short",
+    "rows": 10,
+    "finals": 2,
+    "cues": 2,
+    "first_src_s": 0.0,
+    "src_p95_ms": 1866,
+    "src_le150": 50,
+    "tr_max_s": 1.488,
+    "tr_p95_s": 1.488,
+    "tgt_max_s": null,
+    "tgt_p95_s": null,
+    "tgt_le150": 0,
+    "readable_min": 1.379,
+    "readable_med": 2.406,
+    "untranslated": 0,
+    "below12": 0,
+    "routes": {
+      "transformer": 25
+    }
+  },
+  {
+    "run": "clean-auto_fallback-dst-brief",
+    "rows": 7,
+    "finals": 0,
+    "cues": 0,
+    "first_src_s": 0.537,
+    "src_p95_ms": 4057,
+    "src_le150": 0,
+    "tr_max_s": 0.084,
+    "tr_p95_s": 0.084,
+    "tgt_max_s": 0.137,
+    "tgt_p95_s": 0.137,
+    "tgt_le150": 100,
+    "readable_min": 1.502,
+    "readable_med": 2.437,
+    "untranslated": 0,
+    "below12": 0,
+    "routes": {
+      "machineFallback": 19
+    }
+  }
+]

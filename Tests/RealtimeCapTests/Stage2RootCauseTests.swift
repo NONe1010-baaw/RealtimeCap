@@ -232,7 +232,7 @@ final class Stage2RootCauseTests: XCTestCase {
         XCTAssertLessThan(bad.similarity, ShortUtteranceConsistency.similarityThreshold)
     }
 
-    // MARK: - P1-5：部分句阈值 / 合并请求 / 每句最多 3 次预览 / 取消 ≤2
+    // MARK: - P1-5：部分句阈值 / 合并请求 / 长句持续递进 / 取消 ≤2
 
     func testPartialPreviewDecisionThresholds() {
         // 同文/空文不请求
@@ -272,7 +272,6 @@ final class Stage2RootCauseTests: XCTestCase {
             TestSupport.cleanDefaults(suite)
         }
         LocalLLMTranslator.simulatedLatencyMs = 35
-        settings.progressiveTranslationOn = true
         settings.runMode = .transformer
         settings.sourceLocale = "en-US"
         settings.targetLocale = "zh-Hans"
@@ -287,12 +286,15 @@ final class Stage2RootCauseTests: XCTestCase {
         for text in [first, first + " and the weather", latest] {
             c.handleLaneResult(origin: .system, text: text, rangeEnd: 1, isSettled: false, utteranceMeta: meta)
         }
-        XCTAssertTrue(lane.busy)
-        let completed = await poll { !lane.busy && lane.lastTranslated == latest }
+        XCTAssertEqual(c.stage.displayedLanes[.system]?.source, latest)
+        let completed = await poll {
+            c.dispatcher.engineTranslateCount == 2 &&
+            c.stage.displayedLanes[.system]?.target == LocalLLMTranslator.simulatedOutput
+        }
         XCTAssertTrue(completed)
         XCTAssertEqual(c.dispatcher.engineTranslateCount, 2)
         XCTAssertEqual(c.stage.currentSource, latest)
-        XCTAssertEqual(c.stage.currentTarget, LocalLLMTranslator.simulatedOutput)
+        XCTAssertEqual(c.stage.liveCaption.target, LocalLLMTranslator.simulatedOutput)
         XCTAssertTrue(c.stage.targetIsProvisional)
         XCTAssertTrue(c.recorder.cues.isEmpty)
     }
@@ -300,7 +302,6 @@ final class Stage2RootCauseTests: XCTestCase {
     func testNewSentencePreviewCanArriveWhilePreviousFinalIsBlocked() async {
         let f = makeGateFixture()
         defer { TestSupport.cleanDefaults(f.suite) }
-        f.settings.progressiveTranslationOn = true
         let engine = Stage2DelayedEngine(gateFirst: true)
         let dispatcher = TranslationDispatcher(engine: engine)
         dispatcher.settings = f.settings
@@ -365,14 +366,13 @@ final class Stage2RootCauseTests: XCTestCase {
         _ = await poll(timeout: 2.0) { !dispatcher.busy }
         XCTAssertEqual(dispatcher.engineTranslateCount, 2, "10 个 partial 只应翻译首稿和最新排队稿")
         XCTAssertEqual(dispatcher.supersededCancellationCount, 0, "不应在途取消旧 preview（合并替换排队不计取消）")
-        XCTAssertLessThanOrEqual(dispatcher.progressiveUpdateCount(sentenceID: 77), 3)
+        XCTAssertLessThanOrEqual(dispatcher.progressiveUpdateCount(sentenceID: 77), 2)
         XCTAssertEqual(engine.calls.count, 2)
         XCTAssertTrue(engine.calls.last?.hasSuffix("part10") == true)
-        XCTAssertLessThanOrEqual(dispatcher.progressiveUpdateCount(sentenceID: 77), 3,
-                                 "屏上预览更新每句不得超过 3 次")
+
     }
 
-    func testProgressivePreviewScreenUpdatesCappedAtThreePerSentence() async {
+    func testProgressivePreviewRemainsActiveBeyondThreeUpdates() async {
         let (defaults, suite) = TestSupport.makeDefaults()
         defer { TestSupport.cleanDefaults(suite) }
         let settings = SettingsStore(defaults: defaults)
@@ -401,9 +401,9 @@ final class Stage2RootCauseTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertEqual(dispatcher.engineTranslateCount, 5)
-        XCTAssertEqual(dispatcher.progressiveUpdateCount(sentenceID: 88), 3, "每句最多 3 次渐进预览换屏")
-        XCTAssertEqual(stage.currentTarget, "译文第3版。", "第 4/5 次结果只进缓存，不得再改屏")
-        XCTAssertEqual(Set(targets).count, 3, "屏幕译文只应发生 3 种变化（无空白闪烁）")
+        XCTAssertEqual(dispatcher.progressiveUpdateCount(sentenceID: 88), 5)
+        XCTAssertEqual(stage.currentTarget, "译文第5版。")
+        XCTAssertEqual(Set(targets).count, 5)
         XCTAssertFalse(targets.contains(""), "已有/加载中的译文不得被清成空白")
         // 缓存里仍有最新稿，供队列/重放使用
         let latest = base + String(repeating: "very ", count: 5) + "early today."

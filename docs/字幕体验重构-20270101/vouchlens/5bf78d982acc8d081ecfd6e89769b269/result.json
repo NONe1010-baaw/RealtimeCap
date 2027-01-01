@@ -1,0 +1,158 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1只有英文「Maybe. Wait a minute.」，没有中文。",
+      "reason": "图1显示仅英文，符合仅原文模式期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图2"
+      ],
+      "index": 1,
+      "name": "图2同一条字幕同时含中文「也许。等一下。」和英文「Maybe. Wait a minute.」。",
+      "reason": "图2显示同条字幕同时含中英文，违背仅原文模式下应无中文的期望",
+      "verdict": "fail"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图3",
+        "图4"
+      ],
+      "index": 2,
+      "name": "图3只有英文「Maybe. Wait a minute.」；图4同条同时含中文「或许。等一下。」和英文「Maybe. Wait a minute.」。",
+      "reason": "图3仅英文，图4同条含中英，符合预期",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图5",
+        "图6"
+      ],
+      "index": 3,
+      "name": "图5与图6都能同时看到中文（「或许」或「也许」）和英文「Maybe」出现在同一条字幕里。",
+      "reason": "图5、图6显示中英文同框，违背仅原文/译文模式应仅显示一种语言的要求",
+      "verdict": "fail"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图7"
+      ],
+      "index": 4,
+      "name": "图7只有英文原文，没有中文译文。",
+      "reason": "图7显示仅英文原文，无中文译文，符合期望",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图8"
+      ],
+      "index": 5,
+      "name": "图8只有中文译文，没有英文原文。",
+      "reason": "图8仅显示中文译文，无英文原文，不符合期望结果",
+      "verdict": "fail"
+    }
+  ],
+  "client": null,
+  "createdAt": "2027-01-01T11:04:43Z",
+  "durationSec": 57.075087125,
+  "evidence": [
+    {
+      "detail": "588x120",
+      "id": "cbc373bf80215385ca207e268fadc217",
+      "kind": "image",
+      "label": "图1（02511.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/02511.png",
+      "timeSec": null
+    },
+    {
+      "detail": "588x196",
+      "id": "c23c256d9fbbc1b0bee0222896d103cb",
+      "kind": "image",
+      "label": "图2（02839.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/02839.png",
+      "timeSec": null
+    },
+    {
+      "detail": "588x120",
+      "id": "e0120b3f517a07b6b170f9ba18d25b8e",
+      "kind": "image",
+      "label": "图3（02490.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02490.png",
+      "timeSec": null
+    },
+    {
+      "detail": "588x192",
+      "id": "e9bd45ecabe4ec6039b5c6ef9d624954",
+      "kind": "image",
+      "label": "图4（02833.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02833.png",
+      "timeSec": null
+    },
+    {
+      "detail": "252x192",
+      "id": "209d16d769ee5ece1a5576c1c71ae07d",
+      "kind": "image",
+      "label": "图5（01804.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-fallback_only-live/region-overlay/01804.png",
+      "timeSec": null
+    },
+    {
+      "detail": "820x192",
+      "id": "15865d304c313c05de6142afd1c2bf18",
+      "kind": "image",
+      "label": "图6（02779.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-fallback_only-live/region-overlay/02779.png",
+      "timeSec": null
+    },
+    {
+      "detail": "588x120",
+      "id": "967ddb0475e97cb2b3a72efc417c639d",
+      "kind": "image",
+      "label": "图7（02451.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-src-short/region-overlay/02451.png",
+      "timeSec": null
+    },
+    {
+      "detail": "420x120",
+      "id": "3d975044bef01541c4bc75ce920b5225",
+      "kind": "image",
+      "label": "图8（02461.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-dst-brief/region-overlay/02461.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "不通过（3/6 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/5bf78d982acc8d081ecfd6e89769b269/report.md",
+  "runId": "5bf78d982acc8d081ecfd6e89769b269",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 3,
+    "passed": 3,
+    "total": 6,
+    "uncertain": 0
+  },
+  "title": "0.2.22 改后 · 三种模式的首条原文与同条译文（悬浮窗）",
+  "verdict": "fail"
+}

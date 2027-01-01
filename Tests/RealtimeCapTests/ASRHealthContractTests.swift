@@ -60,6 +60,43 @@ final class ASRHealthContractTests: XCTestCase {
         XCTAssertEqual(drop?.streamEpoch, 4, "queue_drop 的 stream_epoch 是丢弃前的旧 epoch")
     }
 
+    func testOneProgressSampleForSeveralSentencesFromOneDecode() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let script = tmp.appendingPathComponent("bridge.sh")
+        let shell = """
+        #!/bin/sh
+        echo '{"type":"ready","load_ms":1}'
+        dd bs=1 count=1 of=/dev/null 2>/dev/null
+        echo '{"type":"decode_progress","processed_t":2.8}'
+        echo '{"type":"decode_progress","processed_t":2.8}'
+        echo '{"type":"final","text":"One.","seq":1,"audio_t":0.4,"separate_progress":true}'
+        echo '{"type":"final","text":"Two.","seq":2,"audio_t":1.5,"separate_progress":true}'
+        echo '{"type":"final","text":"Three.","seq":3,"audio_t":2.8,"separate_progress":true}'
+        cat >/dev/null
+        echo '{"type":"done"}'
+        """
+        try shell.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let progress = expectation(description: "one sample per processed audio position")
+        progress.assertForOverFulfill = true
+        let sentences = expectation(description: "all final results are delivered")
+        sentences.expectedFulfillmentCount = 3
+        let backend = LocalASRBackend(
+            kind: .transformer(.qwen3_0_6b), locale: "en-US", clockStart: nil,
+            runtimeOverride: .init(python: URL(fileURLWithPath: "/usr/bin/env"), bridge: script, modelDir: tmp),
+            onEvent: { if case .result = $0 { sentences.fulfill() } },
+            onLatency: { _ in progress.fulfill() })
+        try await backend.prepare()
+        defer { backend.finish() }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let audio = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 2048))
+        audio.frameLength = 2048
+        backend.ingest(audio)
+        await fulfillment(of: [progress, sentences], timeout: 4)
+    }
+
     func testASRStreamingPolicyDeclaresRealtimeDecodeBudget() {
         XCTAssertEqual(ASRTransformerModel.qwen3_0_6b.chunkSec, 0.5)
         XCTAssertEqual(ASRTransformerModel.qwen3_0_6b.decodeBudgetMs, 500.0)

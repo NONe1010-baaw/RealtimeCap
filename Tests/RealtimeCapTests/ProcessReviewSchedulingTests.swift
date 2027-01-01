@@ -33,7 +33,7 @@ final class ProcessReviewSchedulingTests: XCTestCase {
         }
     }
 
-    func testReviewLevelIsPersistentAndAppliesToNewWorkIncludingHighOnlyRequests() {
+    func testReviewLevelIsPersistentAndAllFinalTranslationsEnterQueue() {
         let defaults = UserDefaults.standard
         let key = ProcessVerificationLog.reviewLevelKey
         let old = [key, ProcessVerificationLog.enabledKey, ProcessVerificationLog.reviewKey]
@@ -62,26 +62,22 @@ final class ProcessReviewSchedulingTests: XCTestCase {
             gate.scheduleTranslationReview(source: long, translation: "我们一路走到河边又沿着小路走。",
                                            sentenceID: id, revision: 1, ruleFlagged: flagged)
         }
+        // 阶段3：不再按风险/固定预算丢弃定稿；普通长句也进入复核队列。
         send(1)
-        XCTAssertEqual(gate.reviewScheduledCount, 0)
+        XCTAssertEqual(gate.reviewScheduledCount, 1, "无风险长句也必须有复核资格")
         proc.reviewLevel = .high
         XCTAssertEqual(ProcessVerificationLog().reviewLevel, .high)
-        XCTAssertEqual(gate.reviewBudget.maxReviewsPerWindow, 2)
-        send(2)
-        XCTAssertEqual(gate.processReviewer.scheduledCount, 1, "高档新增的长句应真正进入复核器")
-        send(3)
-        send(4)
-        XCTAssertEqual(gate.reviewScheduledCount, 2)
+        send(2); send(3); send(4)
+        XCTAssertEqual(gate.reviewScheduledCount, 4)
+        XCTAssertTrue(gate.reviewScheduledKeys.isSuperset(of: ["1#1", "2#1", "3#1", "4#1"]))
         proc.reviewLevel = .low
-        XCTAssertEqual(gate.reviewBudget.maxReviewsPerWindow, 1)
         send(5, flagged: true)
-        XCTAssertEqual(gate.reviewScheduledCount, 2, "不能借切档重置窗口")
-        send(6)
-        send(7, flagged: true)
-        XCTAssertEqual(gate.reviewScheduledCount, 3)
-        XCTAssertEqual(gate.reviewScheduledKeys, ["2#1", "3#1", "7#1"])
+        XCTAssertEqual(gate.reviewScheduledCount, 5, "切档不得丢已排复核")
+        send(6); send(7, flagged: true)
+        XCTAssertEqual(gate.reviewScheduledCount, 7, "低档也不能把定稿挡在复核外")
+        XCTAssertEqual(gate.reviewScheduledKeys.count, 7)
         send(2, flagged: true)
-        XCTAssertEqual(gate.reviewScheduledCount, 3)
+        XCTAssertEqual(gate.reviewScheduledCount, 7, "同句同 revision 只复核一次")
         defaults.set("unknown", forKey: key)
         XCTAssertEqual(ProcessVerificationLog().reviewLevel, .medium)
     }
@@ -253,8 +249,7 @@ final class ProcessReviewSchedulingTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 60_000_000)
         XCTAssertTrue(gate.processReviewer.isBusy, "模型调用应仍异步在途")
 
-        // B3：预算恢复为生产门禁。默认每 4 句最多 1 条复核（≤25%），同一窗口后 3 条风险句必须被预算跳过，
-        // 不能像旧 R2-4 那样全部排入赛爆 0.8B/4B 复核队列。
+        // 阶段3根因修复：固定 25% 预算不再丢掉后续风险句；它们进入队列，等当前复核完成后依次执行。
         for i in 0..<3 {
             let sid = 12 + i
             queue.currentSentenceID = sid
@@ -264,12 +259,12 @@ final class ProcessReviewSchedulingTests: XCTestCase {
             gate.scheduleTranslationReview(source: src, translation: "会议开始。",
                                            sentenceID: sid, revision: 1, ruleFlagged: true)
         }
-        XCTAssertEqual(gate.reviewScheduledCount, 1, "同一 4 句窗口内只允许 1 条风险句进入复核")
-        XCTAssertEqual(gate.reviewBudgetSkippedCount, 3, "其余 3 条必须计为预算跳过，不能静默放行")
+        XCTAssertEqual(gate.reviewScheduledCount, 4, "后续 3 条风险句必须进入队列而不是被预算跳过")
+        XCTAssertEqual(gate.reviewBudgetSkippedCount, 0)
     }
 
-    // B3 回归：高精度模式预算比例更高（0.5 → 每 4 句 2 条），但不能超过该比例。
-    func testHighFidelityBudgetRatioStillCapsBurst() {
+    // 阶段3回归：连发多句不能互相覆盖/被预算拒绝；当前句完成后队列里的候选都要依次复核。
+    func testBurstReviewsQueueWithoutOverwriteOrBudgetDrop() async {
         let engine = TranslationEngine()
         engine.configure(runMode: .transformer, model: .qwen3_0_8b, policy: .default)
         let gate = ProcessGateAdapter(engine: engine)
@@ -279,7 +274,13 @@ final class ProcessReviewSchedulingTests: XCTestCase {
         settings.runMode = .transformer
         settings.targetLocale = "zh-Hans"
         let stage = SubtitleStage(settings: settings, styleStore: TestSupport.makeStyleStore(), overlay: FakeOverlay())
-        gate.settings = settings; gate.stage = stage
+        let recorder = CueRecorder()
+        recorder.settings = settings
+        gate.settings = settings; gate.stage = stage; gate.recorder = recorder
+        for i in 0..<4 {
+            recorder.cues.append(Cue(source: "No way.", target: "这真是一句。", isFinal: true,
+                                     sentenceID: 30 + i, revision: 1))
+        }
         gate.installProcessReviewerWiring()
         gate.reviewBudgetRatio = 0.5
         let pv = gate.processVerification
@@ -289,8 +290,13 @@ final class ProcessReviewSchedulingTests: XCTestCase {
         pv.reviewEnabled = true
         gate.processReviewer.isTranslatorBusy = { false }
         gate.processReviewer.isASRBusy = { false }
-        gate.processReviewer.invoke = { _, _, _ in ("OK", 1) }
-        gate.secondaryTranslator = { _ in ("直译对照", 1) }
+        let calls = ReviewProbeCounter()
+        gate.processReviewer.invoke = { _, _, _ in
+            calls.inc()
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            return ("OK", 50)
+        }
+        gate.secondaryTranslator = nil
         defer {
             pv.enabled = oldEnabled
             pv.reviewEnabled = oldReview
@@ -300,7 +306,13 @@ final class ProcessReviewSchedulingTests: XCTestCase {
             gate.scheduleTranslationReview(source: "No way.", translation: "这真是一句。",
                                            sentenceID: 30 + i, revision: 1, ruleFlagged: true)
         }
-        XCTAssertEqual(gate.reviewScheduledCount, 2, "高精度 0.5 预算：4 句窗口最多 2 条")
-        XCTAssertEqual(gate.reviewBudgetSkippedCount, 2)
+        XCTAssertEqual(gate.reviewScheduledCount, 4, "4 句都必须进入复核资格")
+        XCTAssertEqual(gate.reviewBudgetSkippedCount, 0, "不得再按固定预算跳过")
+        for _ in 0..<80 where calls.n < 4 {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(calls.n, 4, "排队候选必须全部依次执行，不能被新句覆盖")
+        XCTAssertEqual(gate.processReviewer.scheduledCount, 4)
     }
+
 }

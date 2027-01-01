@@ -1,0 +1,140 @@
+{
+  "checkpoints": [
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图1"
+      ],
+      "index": 0,
+      "name": "图1只有英文「Maybe. Wait a minute.」，没有中文。",
+      "reason": "图1仅显示英文，符合先出英文的要求",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图2"
+      ],
+      "index": 1,
+      "name": "图2同一条字幕上同时有中文「也许。等一下。」和英文「Maybe. Wait a minute.」。",
+      "reason": "图2显示同一条字幕内中文在上英文在下，符合双语补译要求",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.95,
+      "evidence": [
+        "图3"
+      ],
+      "index": 2,
+      "name": "图3只有英文「Maybe. Wait a minute.」，没有中文。",
+      "reason": "图3仅显示英文，无中文补全",
+      "verdict": "fail"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图4"
+      ],
+      "index": 3,
+      "name": "图4同一条字幕上同时有中文「或许。等一下。」和英文「Maybe. Wait a minute.」。",
+      "reason": "图4显示中文在上英文在下，符合双语字幕要求",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图5"
+      ],
+      "index": 4,
+      "name": "图5同一条字幕上同时有中文（「或许」或「也许」）和英文「Maybe」。",
+      "reason": "图5显示'或许。Maybe.'，符合先英文后补中文的要求",
+      "verdict": "pass"
+    },
+    {
+      "attempts": 1,
+      "confidence": 0.98,
+      "evidence": [
+        "图6"
+      ],
+      "index": 5,
+      "name": "图6同一条字幕上同时有中文和英文「Maybe wait a minute. you're not.」。",
+      "reason": "图6显示同一条字幕内中文在上英文在下，符合双语补译要求",
+      "verdict": "pass"
+    }
+  ],
+  "client": null,
+  "createdAt": "2027-01-01T11:12:57Z",
+  "durationSec": 15.10853275,
+  "evidence": [
+    {
+      "detail": "588x120",
+      "id": "da85000d603e6a5e918e40d20fa0be11",
+      "kind": "image",
+      "label": "图1（02511.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/02511.png",
+      "timeSec": null
+    },
+    {
+      "detail": "588x196",
+      "id": "8c1776b8e335156fdf047dde31ec0037",
+      "kind": "image",
+      "label": "图2（02839.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/02839.png",
+      "timeSec": null
+    },
+    {
+      "detail": "588x120",
+      "id": "ef48fc9d9eb8d4fdd6e6db54f9ce4b48",
+      "kind": "image",
+      "label": "图3（02490.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02490.png",
+      "timeSec": null
+    },
+    {
+      "detail": "588x192",
+      "id": "203880181118306bb84f332a72315cfb",
+      "kind": "image",
+      "label": "图4（02833.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-auto_fallback-live/region-overlay/02833.png",
+      "timeSec": null
+    },
+    {
+      "detail": "252x192",
+      "id": "cf927a942cab9a2f9b555d146dea5741",
+      "kind": "image",
+      "label": "图5（01804.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-fallback_only-live/region-overlay/01804.png",
+      "timeSec": null
+    },
+    {
+      "detail": "820x192",
+      "id": "fc2ddebb31820d309903972480a875d5",
+      "kind": "image",
+      "label": "图6（02779.png）",
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-fallback_only-live/region-overlay/02779.png",
+      "timeSec": null
+    }
+  ],
+  "headline": "不通过（5/6 检查点通过）",
+  "model": {
+    "displayName": "Qwen3-VL-4B",
+    "id": "qwen3-vl-4b"
+  },
+  "reportPath": "/Users/man/Library/Application Support/VouchLens/runs/cde777b9a59b7801b8e0e08345e3ea6d/report.md",
+  "runId": "cde777b9a59b7801b8e0e08345e3ea6d",
+  "source": "mcp",
+  "status": "completed",
+  "summary": {
+    "failed": 1,
+    "passed": 5,
+    "total": 6,
+    "uncertain": 0
+  },
+  "title": "0.2.22 · 双语模式下原文先出、同条补中文（三种运行模式）",
+  "verdict": "fail"
+}

@@ -1,0 +1,47 @@
+{
+  "title": "0.2.22 · 长句译文持续递进、上一条稳定、主窗口双语",
+  "expectation": "这组双语字幕画面显示：同一条长句的译文在中文字幕里逐步变长直到完整；上方上一条字幕保持同一段文字且被补上对应中文译文；下方当前条中文和英文配对；主窗口显示同样的上下两条双语字幕。",
+  "steps": "0.2.22 构建 Transformer 模式、双语显示、同一段英语对白回放。证据为悬浮窗或主窗口裁剪帧，文件名是回放时间（毫秒）。图1–4 是同一段长句的连续四个时刻（08.622、08.947、09.277、09.605 秒）；图5–6 为 14.208 秒与 15.185 秒；图7 为悬浮窗 18.783 秒；图8 为主窗口 18.591 秒。只核对画面里的文字，不比较亮度。",
+  "checkpoints": [
+    "图1至图4下方那条的英文都是「Yes. Oh, this is a dear diary moment.」，其中文从「是的，哦，这是亲爱。」逐步补全到「是的。哦，这是一段珍贵日记时刻。」（至少三张图的中文长度不相同）。",
+    "图5与图6的上方那条文字完全相同：中文「富仔，等一下。我可以取消。」配英文「Rich, wait. I can cancel.」。",
+    "图6的下方当前条同时含中文「请别走，我会没事的。」和英文「Please no, go. I'll be fine.」。",
+    "图7上方那条同时含中文「我会没事的，我是罗斯，你还好吗？」和英文「I'll be fine. I, Ross, are you okay?」；下方那条同时含中文「我意思是，你要留在这里吗？」和英文「I mean, do you want me to stay?」。",
+    "图8是主窗口画面，同样同时显示上下两条中英双语字幕。"
+  ],
+  "evidence": [
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/08622.png",
+      "note": "图1 08.622 秒 悬浮窗"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/08947.png",
+      "note": "图2 08.947 秒 悬浮窗"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/09277.png",
+      "note": "图3 09.277 秒 悬浮窗"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/09605.png",
+      "note": "图4 09.605 秒 悬浮窗"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/14208.png",
+      "note": "图5 14.208 秒 悬浮窗"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/15185.png",
+      "note": "图6 15.185 秒 悬浮窗"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-overlay/18783.png",
+      "note": "图7 18.783 秒 悬浮窗"
+    },
+    {
+      "path": "/private/tmp/rtcap-fix.MNB9i9Pc/clean-transformer-live/region-main/18591.png",
+      "note": "图8 18.591 秒 主窗口"
+    }
+  ],
+  "model": "qwen3-vl-4b"
+}

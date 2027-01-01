@@ -4,9 +4,9 @@ import XCTest
 
 final class PromptLibraryTests: XCTestCase {
     func testVersionAndParams() {
-        XCTAssertEqual(PromptLibrary.version, "v3")
+        XCTAssertEqual(PromptLibrary.version, "v4")
         let p = PromptLibrary.params
-        XCTAssertEqual(p.version, "v3")
+        XCTAssertEqual(p.version, "v4")
         XCTAssertEqual(p.defaultModels.translation, "qwen3.5-0.8b")
         XCTAssertEqual(p.defaultModels.review, "qwen3.5-4b-official")
         XCTAssertEqual(p.translation.temperature, 0.2, accuracy: 0.0001)

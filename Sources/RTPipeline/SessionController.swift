@@ -514,20 +514,33 @@ public final class SessionController: ObservableObject {
         guard let kind = LocalASRBackend.Kind(plan) else {
             throw LocalASRBackend.LocalASRError.missingModel("未指定识别后端")
         }
+        weak var reportingBackend: LocalASRBackend?
         let b = LocalASRBackend(kind: kind, locale: settings.sourceLocale, clockStart: clockStart,
                                 onEvent: { [weak self] ev in
                                     Task { @MainActor in self?.routeASREvent(ev, origin: origin) }
                                 },
                                 onLatency: { [weak self] ms in
-                                    guard origin == nil else { return }
-                                    Task { @MainActor in self?.noteASRLatency(ms) }
+                                    Task { @MainActor in
+                                        guard let self, let reportingBackend,
+                                              self.isActiveBackend(reportingBackend, origin: origin) else { return }
+                                        self.noteASRLatency(ms, origin: origin)
+                                    }
                                 },
                                 onHealth: { [weak self] health in
-                                    guard origin == nil else { return }
-                                    Task { @MainActor in self?.noteASRHealth(health) }
+                                    Task { @MainActor in
+                                        guard let self, let reportingBackend,
+                                              self.isActiveBackend(reportingBackend, origin: origin) else { return }
+                                        self.noteASRHealth(health)
+                                    }
                                 })
+        reportingBackend = b
         try await b.prepare()
         return b
+    }
+
+    private func isActiveBackend(_ backend: LocalASRBackend, origin: CaptureSourceTag?) -> Bool {
+        if let origin { return coordinator?.lanes[origin]?.backend === backend }
+        return transcriber === backend
     }
 
     /// 分开识别启动后释放单路主后端，避免多跑一套。
@@ -674,12 +687,12 @@ public final class SessionController: ObservableObject {
         switchASR(to: plan, reason: "前瞻容量降级")
     }
 
-    /// 识别侧 Transformer 每出一条结果就喂一次实测滞后；
+    /// 识别侧 Transformer 按解码进度采样，分句数不计入连续超限次数；
     /// 只有 auto_fallback 且当前确实是 Transformer 后端时才参与兜底判定。
-    public func noteASRLatency(_ ms: Double) {
+    public func noteASRLatency(_ ms: Double, origin: CaptureSourceTag? = nil) {
         guard settings.runMode == .autoFallback, asrActivePlan.isTransformer else { return }
         asrProbeNotes += 1
-        switch asrSwitch.note(ms) {
+        switch asrSwitch.note(ms, origin: origin) {
         case .none:
             break
         case .toFallback(let why):

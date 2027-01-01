@@ -1,0 +1,33 @@
+00646.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+01308.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+01931.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+02595.png Maybe. Wait a minute.
+03240.png Maybe. Wait a minute. | You're not a real.
+03910.png Maybe. Wait a minute. | You're not a real date tonight，
+04609.png You're not a real date tonight， | Is with Paul.
+05258.png You're not a real date tonight， | Is with Paul the wine.
+05915.png You're not a real date tonight， | Is with Paul the wine guy？
+06566.png Is with Paul the wine guy？ | He finally asked you.
+07179.png Is with Paul the wine guy？ | He finally asked you out.
+07892.png He finally asked you out. | Yes.
+08529.png He finally asked you out. | Yes. Oh, this is a dear.
+09145.png He finally asked you out. | Yes. Oh, this is a dear diary moment.
+09815.png He finally asked you out. | Yes. Oh, this is a dear diary moment.
+10457.png He finally asked you out. | Yes. Oh, this is a dear diary moment.
+11099.png He finally asked you out. | Yes. Oh, this is a dear diary moment.
+11749.png Yes. Oh, this is a dear diary moment. | Rich, wait.
+12408.png Yes. Oh, this is a dear diary moment. | Rich, wait.l.
+13034.png Rich, wait. I can cancel. | Please.
+13693.png Rich, wait. I can cancel. | Please no.
+14360.png Rich, wait. I can cancel. | Please no, go. I'll be fine.
+14974.png Rich, wait. I can cancel. | Please no, go. I'll be fine.
+15630.png Rich, wait. Ican cancel. | Please no, go. I'll be fine.l, Ross, are you？
+16292.png Please no, go. | I'll be fine.l, Ross, are you okay？
+16934.png Please no, go. | I'll be fine.l, Ross, are you okay？
+17596.png Please no, go. | I'll be fine.l, Ross, are you okay？
+18246.png Please no, go. | I'll be fine.l, Ross, are you okay？
+18880.png I'll be fine. l, Ross, are you okay？ | I mean, do you want me to stay？
+19533.png I'll be fine. l, Ross, are you okay？ | I mean, do you want me to stay？
+20186.png I mean, do you want me to stay？ | That would be good.
+20825.png I mean, do you want me to stay？ | That would be good.
+21477.png I mean, do you want me to stay？ | That would be good.

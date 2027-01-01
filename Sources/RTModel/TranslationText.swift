@@ -111,12 +111,14 @@ public enum TranslationText {
 
         switch targetFamily(targetLocale) {
         case .chinese:
-            // 目标中文：必须含汉字；不允许整段非中文；不允许夹杂成词的外语（保留单个拉丁字母如“维生素C”）。
+            // 目标中文：必须含汉字；不允许整段非中文；允许专名/品牌等必要的拉丁词，
+            // 这些词是否属于“未翻译的原文残留”统一在 languageViolation 的原文残留契约里判定
+            // （不能按字形一刀切：Ross / Central Perk / iPhone / OK / Wi-Fi 是正常译文）。
             if han == 0 {
                 if letters > 0 || digits == 0 { return "语言不对（目标是中文，结果不是中文）" }
                 return nil
             }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.han], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.han], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
@@ -129,50 +131,50 @@ public enum TranslationText {
             if kana == 0, t.count >= 3 {
                 return "语言不对（目标是日语，结果没有假名）"
             }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.han, .kana], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.han, .kana], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
         case .korean:
             let hangul = count(of: .hangul, in: t)
             if hangul == 0 { return "语言不对（目标是韩语，结果不是韩语）" }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.hangul], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.hangul], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
         case .cyrillic:
             if count(of: .cyrillic, in: t) == 0 { return "语言不对（目标是西里尔语系，结果不是该语言）" }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.cyrillic], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.cyrillic], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
         case .arabic:
             if count(of: .arabic, in: t) == 0 { return "语言不对（目标是阿拉伯语系，结果不是该语言）" }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.arabic], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.arabic], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
         case .thai:
             if count(of: .thai, in: t) == 0 { return "语言不对（目标是泰语，结果不是泰语）" }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.thai], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.thai], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
         case .devanagari:
             if count(of: .devanagari, in: t) == 0 { return "语言不对（目标是印地语系，结果不是该语言）" }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.devanagari], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.devanagari], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
         case .greek:
             if count(of: .greek, in: t) == 0 { return "语言不对（目标是希腊语，结果不是希腊语）" }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.greek], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.greek], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
         case .hebrew:
             if count(of: .hebrew, in: t) == 0 { return "语言不对（目标是希伯来语，结果不是希伯来语）" }
-            if let bad = firstUnexpectedScript(in: t, allowed: [.hebrew], allowSingleLatin: true) {
+            if let bad = firstUnexpectedScript(in: t, allowed: [.hebrew], allowSingleLatin: true, allowLatinWords: true) {
                 return "译文夹杂原文语言（\(bad)）"
             }
             return nil
@@ -191,21 +193,25 @@ public enum TranslationText {
         }
     }
 
-    private static func firstUnexpectedScript(in text: String, allowed: Set<Script>, allowSingleLatin: Bool) -> String? {
+    private static func firstUnexpectedScript(in text: String, allowed: Set<Script>,
+                                              allowSingleLatin: Bool,
+                                              allowLatinWords: Bool = false) -> String? {
         if allowed.contains(.latin) {
             if let bad = firstRun(of: [.han, .kana, .hangul, .cyrillic, .arabic, .thai, .devanagari, .greek, .hebrew, .other], in: text) {
                 return bad
             }
             return nil
         }
-        for run in runs(of: .latin, in: text) {
-            // 单个字母仅允许编号/型号（A 座、维生素 C、X 光）；英文一词字母 a / I 不是编号，属于原文残留
-            // （2026-12-30 真实《老友记》实测 "I." 被译成 "I 是。" 曾漏过）。
-            if run.count >= 2 { return run }
-            if !allowSingleLatin { return run }
-            let low = run.lowercased()
-            // A 保留（A 座/型号），但小写 a 与 i/I 是英文实词，禁止放行。
-            if low == "i" || run == "a" { return run }
+        if !allowLatinWords {
+            for run in runs(of: .latin, in: text) {
+                // 单个字母仅允许编号/型号（A 座、维生素 C、X 光）；英文一词字母 a / I 不是编号，属于原文残留
+                // （2026-12-30 真实《老友记》实测 "I." 被译成 "I 是。" 曾漏过）。
+                if run.count >= 2 { return run }
+                if !allowSingleLatin { return run }
+                let low = run.lowercased()
+                // A 保留（A 座/型号），但小写 a 与 i/I 是英文实词，禁止放行。
+                if low == "i" || run == "a" { return run }
+            }
         }
         if let bad = firstRun(of: [.han, .kana, .hangul, .cyrillic, .arabic, .thai, .devanagari, .greek, .hebrew, .other].filter { !allowed.contains($0) }, in: text) {
             return bad
@@ -283,9 +289,96 @@ public enum TranslationText {
         if let why = languageMismatchForTarget(targetLocale: targetLocale, text: t) {
             return why
         }
-        if targetFamily(targetLocale) == .latin,
-           let leak = sourceLatinLeak(source: s, target: t) {
-            return "译文夹杂原文语言（\(leak)）"
+        let family = targetFamily(targetLocale)
+        if family == .latin {
+            if let leak = sourceLatinLeak(source: s, target: t) {
+                return "译文夹杂原文语言（\(leak)）"
+            }
+        } else if family != .unknown {
+            if let leak = borrowedLatinViolation(source: s, target: t) {
+                return "译文夹杂原文语言（\(leak)）"
+            }
+        }
+        return nil
+    }
+
+    // MARK: - 非拉丁目标里的拉丁借词判定
+    //
+    // 根因修复（2026-12-31）：旧契约把中文译文里任何 >=2 字母的拉丁 run 都判成“夹杂原文语言”，
+    // 导致合法专名/品牌/缩写（Ross、Central Perk、iPhone、OK、Wi-Fi、AI）触发严格重试失败，
+    // 最终机翻被拒→0 字/降级。真正要拦的是“本该翻译却原样留着的普通英文词/短语”，
+    // 不是所有拉丁字形。这里按“是否像专名/品牌/缩写 + 是否只是常见英文词”统一判定。
+
+    /// 允许保留的常见品牌/系统名/缩写（小写比较）；这些词本身没有可靠中文对应或中文里常直接使用。
+    private static let allowedLatinBorrowings: Set<String> = [
+        "ok", "okay", "tv", "ai", "vr", "ar", "mr", "mrs", "ms", "dr", "dna", "rna",
+        "ceo", "cfo", "cto", "coo", "vip", "gdp", "cpi", "fbi", "cia", "nba", "nfl",
+        "usb", "wifi", "wlan", "cpu", "gpu", "ram", "rom", "ssd", "hdd", "app", "apps",
+        "id", "pm", "am", "faq", "diy", "api", "url", "html", "css", "json", "pdf",
+        "png", "jpg", "mp3", "mp4", "gps", "led", "lcd", "atm", "dvd", "cd", "pc",
+        "macos", "ios", "iphone", "ipad", "ipod", "macbook", "airpods", "wi", "fi",
+        "youtube", "google", "facebook", "instagram", "twitter", "tiktok", "wechat",
+    ]
+
+    /// 常见英文词（小写）：即使原文位于句首被首字母大写，也不能因此被当成专名放行。
+    /// 列表只做“是否像普通英文词”的保守判断；不在表内的首字母大写词按专名处理。
+    private static let commonEnglishWords: Set<String> = [
+        "a", "an", "the", "and", "or", "but", "if", "of", "to", "in", "on", "at", "for",
+        "with", "from", "by", "as", "is", "am", "are", "was", "were", "be", "been", "being",
+        "have", "has", "had", "do", "does", "did", "will", "would", "can", "could", "should",
+        "may", "might", "must", "shall", "not", "no", "yes", "yeah", "yep", "nope",
+        "oh", "ah", "hey", "hi", "hello", "bye", "goodbye", "maybe", "perhaps", "wait",
+        "please", "thanks", "thank", "sorry", "really", "very", "too", "also", "just", "only",
+        "even", "still", "again", "back", "here", "there", "now", "then", "today", "tomorrow",
+        "yesterday", "tonight", "morning", "afternoon", "evening", "night", "day", "time",
+        "this", "that", "these", "those", "it", "its", "i", "me", "my", "mine", "you", "your",
+        "yours", "he", "him", "his", "she", "her", "hers", "we", "us", "our", "ours", "they",
+        "them", "their", "theirs", "what", "which", "who", "whom", "whose", "when", "where",
+        "why", "how", "some", "any", "all", "each", "every", "both", "few", "many", "much",
+        "more", "most", "other", "another", "such", "same", "than", "so", "because", "about",
+        "into", "over", "after", "before", "up", "down", "out", "off", "through", "during",
+        "without", "within", "between", "under", "above", "below", "again", "once", "one",
+        "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "first",
+        "second", "last", "next", "new", "old", "young", "big", "small", "long", "short",
+        "good", "bad", "great", "fine", "well", "nice", "right", "wrong", "true", "false",
+        "sure", "happy", "sad", "angry", "afraid", "sorry", "love", "like", "want", "need",
+        "know", "think", "feel", "look", "see", "hear", "say", "tell", "ask", "give", "take",
+        "make", "come", "go", "get", "put", "let", "keep", "leave", "stay", "stop", "start",
+        "try", "help", "talk", "speak", "call", "find", "lose", "buy", "sell", "eat", "drink",
+        "sleep", "wake", "live", "run", "walk", "sit", "stand", "open", "close", "read",
+        "write", "play", "sing", "dance", "laugh", "cry", "smile", "plan", "movie", "film",
+        "show", "book", "story", "thing", "things", "people", "person", "man", "woman",
+        "guy", "guys", "girl", "boy", "friend", "friends", "family", "mother", "father",
+        "mom", "dad", "brother", "sister", "home", "house", "room", "car", "food", "water",
+        "money", "work", "job", "school", "class", "meeting", "date", "moment", "life",
+        "world", "place", "way", "year", "week", "month", "hour", "minute", "second",
+        "english", "chinese", "spanish", "french", "german", "japanese", "korean",
+        "sorry", "wine", "beer", "coffee", "tea", "lunch", "dinner", "breakfast",
+        "morning", "name", "number", "phone", "music", "movie", "game", "party", "door",
+        "window", "street", "city", "country", "state", "word", "question", "answer",
+        "problem", "reason", "idea", "hand", "head", "eye", "heart", "face", "mind",
+    ]
+
+    private static func borrowedLatinViolation(source: String, target: String) -> String? {
+        let srcTokens = runs(of: .latin, in: source)
+        let srcByLower = Dictionary(grouping: srcTokens, by: { $0.lowercased() })
+        for token in runs(of: .latin, in: target) {
+            let lower = token.lowercased()
+            if allowedLatinBorrowings.contains(lower) { continue }
+            if token.count == 1 {
+                if token == "a" || lower == "i" { return "保留了原文词「\(token)」" }
+                continue
+            }
+            guard let spellings = srcByLower[lower] else {
+                return "保留了原文词「\(token)」"
+            }
+            // 原文里出现过的普通英文词（this/movie/plan/hello）仍是未翻译残留；
+            // 首字母/内部大写（Ross、Central Perk、iPhone）且不是常见英文词的，放行。
+            let looksNameLike = spellings.contains { spelling in
+                spelling.unicodeScalars.contains { CharacterSet.uppercaseLetters.contains($0) }
+            }
+            if looksNameLike && !commonEnglishWords.contains(lower) { continue }
+            return "保留了原文词「\(token)」"
         }
         return nil
     }

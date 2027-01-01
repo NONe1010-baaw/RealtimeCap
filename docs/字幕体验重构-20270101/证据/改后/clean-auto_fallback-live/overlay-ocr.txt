@@ -1,0 +1,113 @@
+00548.png BLANK
+00873.png BLANK
+01193.png BLANK
+01518.png BLANK
+01843.png BLANK
+02168.png BLANK
+02490.png Maybe. Wait a minute.
+02833.png 或许。等一下。 | Maybe. Wait a minute.
+03158.png 或许。等一下。 | Maybe. Wait a minute. | 你不是真的。 | You're not a real.
+03784.png 或许。等一下。 | Maybe. Wait a minute. | 你今晚不是真正的约会对象。 | You're not a real date tonight.
+04107.png 你今晚不是真正的约会对象。 | You're not a real date tonignt， | 和。 | is with.
+04432.png 你今晚不是真正的约会对象。 | You' re not a real date tonignt， | 和。 | Is with Paul.
+05043.png 你今晚不是真正的约会对象。 | You're not a real date tonignt， | 和保罗一起喝酒。 | Is with Paul the wine.
+05368.png 你今晚不是真正的约会对象。 | You're not a real date tonignt， | 和保罗一起喝酒。 | Is with Paul the wine.
+05688.png 你今晚不是真正的约会对象。 | You're not a real date tonight， | 和酒人保罗在一起。 | Is with Paul the wine guy.
+06013.png 和酒人保罗在一起。 | Is With Paul the wine guy？ | 他终于。 | He finally.
+06338.png 和酒人保罗在一起。 | Is With Paul the wine guy？ | 他终于。 | He finally.
+06738.png 和酒人保罗在一起。 | Is with Paul the wine guy？ | 他终于问你了。 | He finally asked you.
+07064.png 和酒人保罗在一起。 | Is with Paul the wine guy？ | 他终于约你出去了。 | He finally asked you out.
+07389.png 和酒人保罗在一起。 | Is with Paul the wine guy？ | 他终于约你出去了。 | He finally asked you out.
+07711.png 他终于约你出去了。 | He finally asked you out. | 是的。 | Yes.
+08037.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是。 | Yes.Oh, this is.
+08358.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是。 | Yes.Oh, this is.
+08681.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是一个亲爱的。 | Yes.Oh, this is a dear.
+09005.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+09327.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+09649.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+09974.png 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+10298.png 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+10623.png 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+10953.png 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+11278.png 是的。哦，这是一个亲爱的日记时刻。 | Yes.Oh, this is a dear diary moment.
+11600.png 是的。哦，这是一个亲爱的日记时刻。 | Yes. Oh, this is a dear diary moment. | Rich，等等。 | Rich, wait.
+11925.png 是的。哦，这是一个亲爱的日记时刻。 | Yes. Oh, this is a dear diary moment. | Rich，等等。我。 | Rich, wait.l.
+12250.png 是的。哦，这是一个亲爱的日记时刻。 | Yes. Oh, this is a dear diary moment. | Rich，等等。我。 | Rich, wait.l.
+12575.png 是的。哦，这是一个亲爱的日记时刻。 | Yes. Oh, this is a dear diary moment. | Rich，等等。我可以取消。 | Rich, wait.Ican cancel.
+12900.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请。 | Please.
+13225.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请。 | Please.
+13550.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请。 | Please.
+13875.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请不要。 | Please no, go.I'll be fine.
+14200.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请不要，去吧。我会没事的。 | Please no,go.Mll be fine.
+14525.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请不要，去吧。我会没事的。 | Please no,go.Mll be fine.
+14850.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请不要，去吧。我会没事的。 | Please no,go.Mll be fine.
+15175.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请不要，去吧。我会没事的。 | Please no,go.Mll be fine.
+15500.png Rich，等等。我可以取消。 | Rich, wait.I can cancel. | 请不要，去吧。我会没事的。 | Please no,go.Mll be fine.
+15860.png Rich，等等。我可以取消。 | Rich, wait.Ican cancel. | 请不要，去吧。我会没事的。我，Ross，是你吗？ | Please no, go.I'll be fine.l, Ross, are you？
+16185.png 请不要，去吧。 | Please no,go. | T'Il be fine.l, Ross, are you okay？
+16510.png 请不要，去吧。 | Please no,go. | 我会没事的。我，Ross，你还好吗？ | Ill be fine.l, Ross, are you okay？
+16835.png 请不要，去吧。 | Please no,go. | 我会没事的。我，Ross，你还好吗？ | Ill be fine.l, Ross, are you okay？
+17160.png 请不要，去吧。 | Please no,go. | 我会没事的。我，Ross，你还好吗？ | Ill be fine.l, Ross, are you okay？
+17483.png 我会没事的。我，Ross，你还好吗？ | I'll be fine.l, Ross, are you okay？ | 我的意思是，你想让我留下来吗？ | I mean, do you want me to stay？
+17808.png 我会没事的。我，Ross，你还好吗？ | I'll be fine.l, Ross, are you okay？ | 我的意思是，你想让我留下来吗？ | Imean,do you want me to stay？
+18132.png 我会没事的。我，Ross，你还好吗？ | I'll be fine.l, Ross, are you okay？ | 我的意思是，你想让我留下来吗？ | Imean,do you want me to stay？
+18457.png 我会没事的。我，Ross，你还好吗？ | I'll be fine.l, Ross, are you okay？ | 我的意思是，你想让我留下来吗？ | Imean,do you want me to stay？
+18778.png 我会没事的。我，Ross，你还好吗？ | I'll be fine.l, Ross, are you okay？ | 我的意思是，你想让我留下来吗？ | Imean,do you want me to stay？
+19102.png 我会没事的。我，Ross，你还好吗？ | I'll be fine.l, Ross, are you okay？ | 我的意思是，你想让我留下来吗？ | Imean,do you want me to stay？
+19427.png 我会没事的。我，Ross，你还好吗？ | I'll be fine.l, Ross, are you okay？ | 我的意思是，你想让我留下来吗？ | Imean,do you want me to stay？
+19751.png 我的意思是，你想让我留下来吗？ | I mean, do you want me to stay？ | That would be.
+20073.png 我的意思是，你想让我留下来吗？ | I mean, do you want me to stay？ | 会是。 | That would be good.
+20394.png 我的意思是，你想让我留下来吗？ | I mean, do you want me to stay？ | 那会很好。 | That would be good.
+20719.png 我的意思是，你想让我留下来吗？ | I mean, do you want me to stay？ | 那会很好。 | That would be good.
+21043.png 那会很好。 | That would be good.
+21364.png 那会很好。 | That would be good.
+21689.png 那会很好。 | That would be good.
+22014.png 那会很好。 | That would be good.
+22339.png 真的。 | Really.
+22660.png 真的。 | Really? No.
+22983.png 真的吗？不。 | Really?No.
+23308.png 真的吗？不，去吧。 | Really? No,go.
+23633.png 真的吗？不，去吧。 | Really? No,go.
+23958.png 真的吗？不，继续。是。 | Really? No,go on.It's.
+24283.png 真的吗？不，继续。 | Really?No,goon. | 是保罗。 | It's Paul.
+24608.png 真的吗？不，继续。 | Really?No,goon. | 是保罗。 | It's Paul. Fine guy.
+24933.png 真的吗？不，继续。 | Really? No, go on. | 是保罗。好家伙。 | It's Paul. Fine guy.
+25256.png 真的吗？不，继续。 | Really? No, go on. | 是保罗。好家伙。 | It's Paul. Fine guy.
+25580.png 真的吗？不，继续。 | Really? No, go on. | 是保罗。好家伙。 | It's Paul. Fine guy.
+25906.png 真的吗？不，继续。 | Really? No, go on. | 是保罗。好家伙。 | It's Paul. Fine guy.
+26227.png 真的吗？不，继续。 | Really? No, go on. | 是保罗。好家伙。 | It's Paul. Fine guy.
+26552.png 真的吗？不，继续。 | Really? No, go on. | 是保罗。好家伙。 | It's Paul. Fine guy.
+26877.png 真的吗？不，继续。 | Really? No, go on. | 是保罗。好家伙。 | It's Paul. Fine guy.
+27202.png 是保罗。好家伙。 | It's Paul. Fine guy.
+27522.png 是保罗。好家伙。 | It's Paul. Fine guy.
+27843.png BLANK
+28164.png BLANK
+28489.png BLANK
+28811.png BLANK
+29132.png BLANK
+29457.png BLANK
+29779.png BLANK
+30101.png BLANK
+30426.png BLANK
+30751.png BLANK
+31072.png BLANK
+31393.png BLANK
+31714.png BLANK
+32039.png BLANK
+32360.png BLANK
+32685.png BLANK
+33010.png BLANK
+33335.png BLANK
+33660.png BLANK
+33982.png BLANK
+34307.png BLANK
+34629.png BLANK
+34954.png BLANK
+35277.png BLANK
+35600.png BLANK
+35925.png BLANK
+36250.png BLANK
+36575.png BLANK
+36900.png BLANK
+37225.png BLANK
+37631.png BLANK

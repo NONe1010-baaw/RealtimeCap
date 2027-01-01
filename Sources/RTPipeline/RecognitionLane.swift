@@ -334,6 +334,9 @@ extension PipelineCoordinator {
             laneNow.targetIsProvisional = true
         }
         // 字幕体验根因：实时事件走显式 presentLane（活跃车道显式切换、身份按句号/实例管理）。
+        if let meta, metaState != nil {
+            stage.reader?.receive(text, key: key, meta: meta)
+        }
         stage.presentLane(origin: origin, source: laneNow.currentSource,
                           target: laneNow.currentTarget, provisional: laneNow.targetIsProvisional,
                           degraded: laneNow.degraded, sentenceID: laneNow.sentenceID,
@@ -344,7 +347,7 @@ extension PipelineCoordinator {
         // 桥端 stable_final：双车道由句子事件定稿入史（不再等 App 墙钟端点）。
         if isFinalEvent {
             commitLane(origin, final: true, keepDisplay: true)
-        } else {
+        } else if metaState == nil {
             requestLanePreview(laneNow)
         }
     }
@@ -377,8 +380,7 @@ extension PipelineCoordinator {
         let revision = lane.sourceRevision
         let text = lane.currentSource
         let now = RuntimeClock.now()
-        guard settings.progressiveTranslationOn, !lane.busy,
-              dispatcher.progressiveUpdateCount(sentenceID: id) < TranslationDispatcher.maxProgressivePreviewUpdates,
+        guard !lane.busy,
               Self.shouldRequestPartialPreview(text: text, lastTranslated: lane.lastTranslated,
                                                waited: now - lane.lastFire, isFirstPreview: lane.lastTranslated.isEmpty),
               !admission.blockIfHistory(text, gate: "RecognitionLane.requestLanePreview") else { return }
@@ -397,9 +399,9 @@ extension PipelineCoordinator {
                     }
                 }
             }
-            guard self.settings.progressiveTranslationOn, lane.currentUtteranceKey == key else { return }
+            guard lane.currentUtteranceKey == key else { return }
             let result = await self.dispatcher.translatePreview(source: text, sentenceID: id, revision: revision)
-            guard result.isDisplayable, self.settings.progressiveTranslationOn,
+            guard result.isDisplayable,
                   self.lanes[origin] === lane, lane.sentenceID == id, lane.currentUtteranceKey == key,
                   CueText.canExtendPreview(from: text, to: lane.currentSource),
                   self.dispatcher.noteProgressiveUpdate(sentenceID: id, from: lane.currentTarget, to: result.text)

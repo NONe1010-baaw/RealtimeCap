@@ -1,0 +1,57 @@
+00705.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+01359.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+01986.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+02637.png 也许。等一下。 | Maybe. Wait a minute.
+03322.png 也许。等一下。 | Maybe. Wait a minute. | 你可不是真。 | You're not a real.
+03964.png 今晚你不是个真正的约会对象。 | You're not a real date tonight， | 和谁在一起？ | is with.
+04693.png 今晚你不是个真正的约会对象。 | You're not a real date tonight， | 保罗和谁在一起？ | Is with Paul.
+05376.png 今晚你不是个真正的约会对象。 | You're not a real date tonight， | 保罗的酒吗？ | Is with Paul the wine.
+06168.png 保罗是那个喝酒人吗？ | Is with Paul the wine guy？ | 他终于了。 | He finally.
+06797.png 保罗是那个喝酒人吗？ | Is with Paul the wine guy？ | 他终于问你了。 | He finally asked you.
+07458.png 他终于约你出去了。 | He finally asked you out. | Yes.
+08112.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是。 | Yes. Oh, this is.
+08771.png 他终于约你出去了。 | He finally asked you out. | 是的，哦，这是亲爱。 | Yes. Oh, this is a dear.
+09422.png 他终于约你出去了。 | He finally asked you out. | 是的。哦，这是一段珍贵日记时刻。 | Yes. Oh, this is a dear diary moment.
+10087.png 是的。哦，这是一段珍贵日记时刻。 | Yes. Oh, this is a dear diary moment.
+10728.png 是的。哦，这是一段珍贵日记时刻。 | Yes. Oh, this is a dear diary moment.
+11423.png 是的。哦，这是一段珍贵日记时刻。 | Yes. Oh, this is a dear diary moment.
+12054.png 是的。哦，这是一段珍贵的日记时刻。 | Yes. Oh, this is a dear diary moment. | 富，等等。我。 | Rich, wait.l.
+12722.png 是的。哦，这是一段珍贵的日记时刻。 | Yes. Oh, this is a dear diary moment. | 富仔，等一下。我可以取消。 | Rich, wait.I can cancel.
+13375.png 富仔，等一下。我可以取消。 | Rich, wait. I can cancel. | 请。 | Please.
+14030.png 富仔，等一下。我可以取消。 | Rich, wait. I can cancel. | 请别这样。 | Please no, go. I'll be fine.
+14655.png 富仔，等一下。我可以取消。 | Rich, wait. I can cancel. | 请别走，我会没事的。 | Please no, go. I'll be fine.
+15339.png 富仔，等一下。我可以取消。 | Rich, wait. I can cancel. | 请别走，我会没事的。 | Please no, go. I'll be fine.
+15990.png 请别走，我会没事的。 | Please no, go. I'll be fine. l, Ross, are you？
+16630.png Please no, go. | Pll be fine. l, Ross, are you okay？
+17278.png 请别走，走吧。 | Please no, go. | IIl be fine. l, Ross, are you okay？
+17947.png 请别走，走吧。 | Please no, go. | 我会没事的，我是罗斯，你还好吗？ | Ill be fine. l, Ross, are you okay？
+18591.png 我会没事的，我是罗斯，你还好吗？ | I'Il be fine.l, Ross, are you okay？ | 我意思是，你要留在这里吗？ | I mean, do you want me to stay？
+19258.png 我会没事的，我是罗斯，你还好吗？ | I'Il be fine.l, Ross, are you okay？ | 我意思是，你要留在这里吗？ | I mean, do you want me to stay？
+19905.png 我意思是，你要留在这里吗？ | I mean, do you want me to stay？ | That would be.
+20557.png 我意思是，你要留在这里吗？ | I mean, do you want me to stay？ | 那会很好。 | That would be good.
+21211.png 我意思是，你要留在这里吗？ | I mean, do you want me to stay？ | 那会很好。 | That would be good.
+21875.png 那会很好。 | That would be good.
+22543.png 那会很好。 | That would be good. | 真的。 | Really.
+23188.png 真的吗？不，走吧。 | Really? No, go.
+23842.png 真的吗？不，走吧。 | Really? No, go on. It's.
+24493.png 真吗？不，继续吧。 | Really? No, go on. | 保罗。 | It's Paul.
+25176.png 真吗？不，继续吧。 | Really? No, go on. | 保罗先生，是个好人。 | It's Paul. Fine guy.
+25843.png 真吗？不，继续吧。 | Really? No, go on. | 保罗先生，是个好人。 | It's Paul. Fine guy.
+26515.png 真吗？不，继续吧。 | Really? No, go on. | 保罗先生，是个好人。 | It's Paul. Fine guy.
+27159.png 保罗先生，是个好人。 | It's Paul. Fine guy.
+27822.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+28479.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+29140.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+29820.png 正在聆听… | 播放中的声音会在这里显示字幕和译文。
+30419.png 正在聆听… | 播放中的声音会在这里显示字幕和译文。
+31296.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+31948.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+32605.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+33225.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+33887.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+34538.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+35172.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+35844.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+36493.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+37139.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。
+37841.png 正在聆听.. | 播放中的声音会在这里显示字幕和译文。

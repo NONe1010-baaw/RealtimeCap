@@ -105,18 +105,20 @@ final class SentenceSegmenterTests: XCTestCase {
         defer { c.queue.queueTick?.cancel(); TestSupport.cleanDefaults(suite) }
 
         send(c, "Let's.", meta(seq: 1, revision: 0, state: .provisional, start: 0, end: 200))
-        XCTAssertEqual(c.stage.currentSource, "Let's.")
+        XCTAssertTrue(c.stage.currentSource.isEmpty, "质量优先：provisional 不上屏占位")
         XCTAssertTrue(c.recorder.cues.isEmpty, "provisional 不得提前入历史")
         // 0.5s 块重复同文（still provisional / same key rev0）
         send(c, "Let's.", meta(seq: 1, revision: 0, state: .provisional, start: 0, end: 400))
         XCTAssertTrue(c.recorder.cues.isEmpty)
 
         send(c, "Let the first day.", meta(seq: 1, revision: 1, state: .provisional, start: 0, end: 600))
-        XCTAssertEqual(c.stage.currentSource, "Let the first day.")
+        XCTAssertTrue(c.stage.currentSource.isEmpty)
         XCTAssertTrue(c.recorder.cues.isEmpty)
 
         send(c, "Let the first day.", meta(seq: 1, revision: 1, state: .stableFinal, start: 0, end: 800))
+        XCTAssertTrue(c.stage.currentSource.isEmpty, "声学 final 在译文就绪前不得先上屏")
         settleQueue(c)
+        XCTAssertEqual(c.stage.currentSource, "Let the first day.")
         XCTAssertEqual(c.recorder.cues.count, 1)
         XCTAssertEqual(c.recorder.cues.first?.source, "Let the first day.")
         XCTAssertFalse(c.recorder.cues.contains(where: { $0.source == "Let's." }))
@@ -137,10 +139,11 @@ final class SentenceSegmenterTests: XCTestCase {
         let firstRow = c.recorder.cues.first?.logRow
         XCTAssertNotNil(firstMark)
 
-        // 同一 sentenceKey revision 1 改写为完整句，再 stable_final 原位更新同一行/同一 mark
+        // 同一 sentenceKey revision 1 改写为完整句；provisional 不上屏，stable_final 原位更新同一行/同一 mark
         send(c, "Our song is a win.", meta(seq: 1, revision: 1, state: .provisional, start: 0, end: 400))
-        XCTAssertEqual(c.stage.currentSource, "Our song is a win.")
+        XCTAssertEqual(c.stage.currentSource, "Our song is.", "provisional 不得改写屏上已定稿原文")
         send(c, "Our song is a win.", meta(seq: 1, revision: 1, state: .stableFinal, start: 0, end: 600))
+        XCTAssertEqual(c.stage.currentSource, "Our song is.", "修订译文就绪前保持旧终稿")
         if let p = c.queue.pending.first {
             c.queue.completePending(id: p.id, target: "我们的歌是一次胜利。", revision: p.sourceRevision, state: .translated)
         }
@@ -148,6 +151,8 @@ final class SentenceSegmenterTests: XCTestCase {
 
         XCTAssertEqual(c.recorder.cues.count, 1, "同句 revision 不得新开历史行")
         XCTAssertEqual(c.recorder.cues.first?.source, "Our song is a win.")
+        XCTAssertEqual(c.stage.currentSource, "Our song is a win.")
+        XCTAssertEqual(c.stage.currentTarget, "我们的歌是一次胜利。")
         XCTAssertEqual(c.recorder.cues.first?.historyMark?.id, firstMark)
         XCTAssertEqual(c.recorder.cues.first?.logRow, firstRow)
         XCTAssertEqual(c.admission.historyStore.mark(id: firstMark!)?.source, "Our song is a win.")
@@ -176,6 +181,10 @@ final class SentenceSegmenterTests: XCTestCase {
         settleQueue(c)
         // 新句子 key，即使文本更短、与上句共享前缀，也必须换句（不能被文本相似度吞）
         send(c, "Hel", meta(seq: 2, state: .provisional, start: 1000, end: 1100))
+        XCTAssertEqual(c.stage.currentSource, "Hello everyone.", "provisional 不得抢占/覆盖上一句终稿")
+        XCTAssertTrue(c.stage.previousSource.isEmpty)
+        send(c, "Hel", meta(seq: 2, state: .stableFinal, start: 1000, end: 1300))
+        settleQueue(c)
         XCTAssertEqual(c.stage.currentSource, "Hel")
         XCTAssertEqual(c.stage.previousSource, "Hello everyone.")
         XCTAssertEqual(c.stage.currentUtteranceKey?.seq, 2)

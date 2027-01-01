@@ -1,0 +1,11 @@
+﻿回放,首条识别_s,首条预览日志_s,首个定稿_s,首次提交_s,定稿数,补到上一句次数,预览应用数,相邻提交间隔小于1秒次数,提交总数,补翻耗时中位数_ms,补翻样本数
+installed-transformer-actual,2.946,3.194,2.946,2.983,18,11,15,6,18,643.0,18
+installed-auto_fallback-actual,2.96,3.362,2.96,3.01,18,11,16,6,18,607.0,18
+installed-fallback_only-actual,1.554,1.757,5.407,5.542,6,0,11,2,7,71.0,10
+work-transformer-actual,2.952,,16.039,17.459,3,0,0,0,3,1934,3
+work-auto_fallback-actual,4.956,,16.685,22.436,3,0,0,0,3,893,3
+work-auto_fallback-clean,2.462,,15.559,16.554,3,0,0,0,3,972,3
+work-fallback_only-actual,1.571,,5.422,5.558,6,0,0,0,6,68.5,6
+work-transformer-src-short,2.478,,15.651,16.803,2,0,0,0,2,1109.5,2
+installed-auto_fallback-dst-short,2.921,3.02,2.921,2.946,13,9,15,4,14,620,13
+installed-transformer-src-brief,2.912,3.111,2.912,2.925,8,6,8,3,9,663,7

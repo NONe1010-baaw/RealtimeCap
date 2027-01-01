@@ -59,34 +59,37 @@ final class HV34RootCauseTests: XCTestCase {
         c.queue.queueTick?.cancel()
     }
 
-    // MARK: - §4.4 provisional 只显示、不入历史/不拿 mark/不补念
+    // MARK: - 质量优先：provisional 不上屏、不入历史/不拿 mark/不补念
     func testProvisionalNeverEntersHistoryOrGetsMarkWhenPushedByNewKey() {
         let (c, speech, _, suite) = makeCoordinator()
         defer { c.queue.queueTick?.cancel(); TestSupport.cleanDefaults(suite) }
 
         send(c, "The.", meta(seq: 1, revision: 0, state: .provisional, start: 0, end: 300, voiced: 500))
-        XCTAssertEqual(c.stage.currentSource, "The.")
-        XCTAssertEqual(c.stage.currentSentenceState, .provisional)
+        XCTAssertTrue(c.stage.currentSource.isEmpty, "provisional 不得上屏占位")
         XCTAssertTrue(c.recorder.cues.isEmpty, "provisional 不得写历史")
         XCTAssertTrue(c.historyMarks.entries.isEmpty, "provisional 不得注册 HistoryMark")
         XCTAssertEqual(speech.spokenCount, 0)
 
-        // 新 sentenceKey 到来触发 pushCurrentUp：旧 provisional 直接丢弃，不得写历史
+        // 新 sentenceKey 的 provisional 同样只作发声信号，不写屏/不写历史
         send(c, "This is a test.", meta(seq: 2, revision: 0, state: .provisional,
                                         start: 400, end: 700, voiced: 900))
-        XCTAssertEqual(c.stage.currentSource, "This is a test.")
-        XCTAssertTrue(c.recorder.cues.isEmpty, "换句时 provisional 不得入历史")
+        XCTAssertTrue(c.stage.currentSource.isEmpty)
+        XCTAssertTrue(c.recorder.cues.isEmpty, "provisional 不得入历史")
         XCTAssertTrue(c.historyMarks.entries.isEmpty)
         XCTAssertEqual(speech.spokenCount, 0, "provisional 不得触发定稿补念")
         XCTAssertFalse(c.historyMarks.entries.contains(where: { $0.source.contains("The.") }))
 
-        // 同 key 到 stable_final 才进历史；译文终稿到达后才注册 mark（超时占位只是草稿行）
+        // 同 key 到 stable_final 才入队；译文终稿到达后才原子上屏并注册 mark
         send(c, "This is a test.", meta(seq: 2, revision: 1, state: .stableFinal,
                                         start: 400, end: 900, voiced: 1200))
+        XCTAssertEqual(c.queue.pending.map(\.source), ["This is a test."], "stable_final 只入队，不直接写屏")
+        XCTAssertTrue(c.stage.currentSource.isEmpty, "译文就绪前不得先上屏空译文")
         if let p = c.queue.pending.first {
             c.queue.completePending(id: p.id, target: "这是一个测试。", revision: p.sourceRevision, state: .translated)
         }
         settleQueue(c)
+        XCTAssertEqual(c.stage.currentSource, "This is a test.")
+        XCTAssertEqual(c.stage.currentTarget, "这是一个测试。")
         XCTAssertEqual(c.recorder.cues.count, 1)
         XCTAssertEqual(c.recorder.cues.first?.source, "This is a test.")
         XCTAssertEqual(c.historyMarks.entries.count, 1)
