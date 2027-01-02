@@ -899,6 +899,7 @@ public final class TranslationDispatcher {
             finishTranslate(text, sentenceID: sentenceID, revision: revision)
             return
         }
+        guard stage?.styleStore.style.showTarget != false || speech?.output.enabled == true else { return }
         let src = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty else { return }
         let resolved = resolvedRevision(sentenceID: sentenceID, revision: revision, text: src)
@@ -929,6 +930,7 @@ public final class TranslationDispatcher {
     /// P1-5：启动一个预览请求（调用方保证当前没有在途 preview）。
     private func launchPreview(_ req: PendingPreviewRequest) {
         syncRouteIfNeeded()
+        guard stage?.styleStore.style.showTarget != false || speech?.output.enabled == true else { return }
         let src = req.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !src.isEmpty else {
             busy = false

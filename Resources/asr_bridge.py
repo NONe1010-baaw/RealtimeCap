@@ -41,7 +41,12 @@ from collections import deque
 
 import numpy as np
 
+# The entry point and its local imports live in the signed app bundle.
+# A .pyc created next to them invalidates the bundle after its first launch.
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from asr_turns import SpeakerTurns
 from asr_sentence_cutter import SentenceCutter, SentenceEvent, ends_sentence, has_valid_text, normalize_text  # 断句模块（句子槽状态机，见其头部注释）
 from asr_audio_timeline import (AudioInputQueue, DecodeBudgetTracker, FrameDecoder, FramedAudioAssembler,
                                 KIND_AUDIO, KIND_GAP)  # 采集时钟/分帧/丢块队列/解码预算
@@ -179,6 +184,19 @@ class SileroVoiceDetector:
             pass
 
 
+def resume_audio(preroll, block, start_ms):
+    """Recover the attack of the first syllable, before VAD confirmed speech.
+
+    The ring contains only unprocessed blocks. Use at most one contiguous
+    block, never pad a gap or replay audio from a previous capture epoch.
+    """
+    if preroll and preroll[-1][2] == start_ms:
+        previous, start_ms, _ = preroll[-1]
+        block = np.concatenate((previous, block))
+    preroll.clear()
+    return block, start_ms
+
+
 class SilenceGate:
     """Qwen3 流式静音门控纯状态机（不碰模型/IO，单独可测）。
 
@@ -186,7 +204,7 @@ class SilenceGate:
       · 连续静音 < gate_sec(0.3s)         → feed（仅保留约 0.2–0.3s 句尾尾音）
       · 连续静音 >= gate_sec               → skip（立即停喂 Qwen3，避免把 0.8s 静音喂给模型产生幻觉）
       · 连续静音 >= reset_sec(2.5s)        → 第一次返回 reset_and_skip（重置流式上下文）
-      · 静音门控中重新检测到声音           → resume（调用方把预存的 0.4s 音频一起喂回）
+      · 静音门控中重新检测到声音           → resume（带回最后一个尚未解码的块）
     """
 
     FEED = "feed"
@@ -708,9 +726,9 @@ def main():
         except Exception as e:  # noqa: BLE001
             emit({"type": "log", "message": "vad: silero_vad.onnx 加载失败(%s)，回退能量门控" % e})
             silero = None
-    # 静音门控仅保留极短尾音；预卷只存最近 2 块（0.4s），恢复时只喂语音块以切掉字头一小段，
-    # 不把整段静音再喂给模型。
-    preroll = deque(maxlen=2)
+    # Silero 需要一段连续人声才能开门。保留上一块，避免丢掉开头的弱辅音。
+    preroll = deque(maxlen=1)
+    turns = SpeakerTurns()
     last_probability = [0.0]
     epoch_min_probability = [1.0]
     debug_last_t = -1.0
@@ -777,8 +795,11 @@ def main():
                                    if has_voice else -1.0),
             "tail_complete": bool(getattr(ev, "tail_complete", True)),
         }
+        turn = turns.prefix(ev.seq, text, ev.audio_start_ms, ev.audio_end_ms)
+        if turn:
+            base["turn_prefix"] = turn
         if ev.state == "provisional":
-            sig = (stream_epoch, ev.seq, ev.revision, text, bool(ev.is_replay_candidate or replay_candidate))
+            sig = (stream_epoch, ev.seq, ev.revision, text, turn, bool(ev.is_replay_candidate or replay_candidate))
             if sig == prev_partial_sig:
                 return
             prev_partial_sig = sig
@@ -831,7 +852,8 @@ def main():
     def _reset_stream_context(base_samples=None):
         nonlocal prev_text, last_full, stream_epoch, epoch_audio_samples, epoch_voiced_ms
         nonlocal last_final_audio_ms, prev_epoch_full, replay_candidate, epoch_base_samples, prev_partial_sig
-        nonlocal last_decode_id, last_stable_text, force_feed_blocks
+        nonlocal last_decode_id, last_stable_text, force_feed_blocks, turns
+        turns = SpeakerTurns()
         prev_epoch_full = last_full
         prev_text = ""
         last_full = ""
@@ -1182,6 +1204,7 @@ def main():
             last_processed_end_sample = packet.end_sample
             try:
                 d0 = time.monotonic()
+                turns.observe(block, max(0, _epoch_audio_ms() - round(len(block) / 16)))
                 if args.backend == "qwen3":
                     block_end_ms = _epoch_audio_ms()
                     block_start_ms = max(0, block_end_ms - int(round(len(block) / 16.0)))
@@ -1211,7 +1234,7 @@ def main():
                               "message": "level: %.1f dBFS voice=%d prob=%.2f action=%s silence=%.1fs" % (
                                   dbfs, 1 if is_voice else 0, speech_prob, action, qgate.silence)})
                     if action == SilenceGate.SKIP:
-                        preroll.append((block, dbfs, is_voice, block_start_ms, block_end_ms, speech_prob))
+                        preroll.append((block, block_start_ms, block_end_ms))
                         # HV-33/34：真实静音端点达到阈值 → 句子槽状态机以 silence 定稿（声学证据不足的碎片丢弃）
                         if cutter is not None and cutter.slots and qgate.silence * 1000.0 >= cutter.endpoint_silence_ms:
                             confirm_pending_on_silence()
@@ -1234,8 +1257,6 @@ def main():
                                                     _epoch_audio_ms(), replay_candidate=replay_candidate)
                             for ev in evs:
                                 _send_event(ev, 0.0)
-                        preroll.clear()
-                        preroll.append((block, dbfs, is_voice, block_start_ms, block_end_ms, speech_prob))
                         emit({"type": "log",
                               "message": "silence: 连续静音 %.1fs，重置 Qwen3 流式上下文" % qgate.silence})
                         _reset_stream_context()
@@ -1243,8 +1264,8 @@ def main():
                             wd.reset_streak(clear_failures=True)
                         continue
                     if action == SilenceGate.RESUME:
-                        # 0.3s 门限前的 0.2s 尾音已通过 FEED 喂过；恢复时只喂当前语音块，不把整段静音喂回模型。
-                        preroll.clear()
+                        # 一起送入解码器，既不新增一次确认，也不重复累计采样数或 voiced_ms。
+                        block, block_start_ms = resume_audio(preroll, block, block_start_ms)
                         if wd is not None:
                             wd.reset_streak()
                         process_qwen_block(block, audio_ms=block_end_ms, block_start_ms=block_start_ms,

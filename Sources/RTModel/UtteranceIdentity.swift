@@ -19,6 +19,8 @@ public struct UtteranceMeta: Equatable, Sendable {
     /// HV-34：解码器契约与声学语音证据（旧后端/旧夹具未知时为 -1 / 0）。
     public let decodeId: Int
     public let stableText: String?
+    /// Prefix ending at a detected speaker change in this revision, local to this seq.
+    public let turnPrefix: String?
     public let voicedMs: Int
     public let speechProbability: Double
     /// P1-3：事件所在 epoch 的全局音频基准（毫秒）；旧事件缺省为 0。
@@ -35,7 +37,7 @@ public struct UtteranceMeta: Equatable, Sendable {
                 boundaryReason: String = "", decodeId: Int = 0,
                 stableText: String? = nil, voicedMs: Int = -1,
                 speechProbability: Double = -1.0, epochBaseMs: Int = 0,
-                tailComplete: Bool = true, decodeMs: Double = 0) {
+                tailComplete: Bool = true, decodeMs: Double = 0, turnPrefix: String? = nil) {
         self.streamEpoch = streamEpoch
         self.seq = seq
         self.audioStartMs = audioStartMs
@@ -46,6 +48,7 @@ public struct UtteranceMeta: Equatable, Sendable {
         self.boundaryReason = boundaryReason
         self.decodeId = decodeId
         self.stableText = stableText
+        self.turnPrefix = turnPrefix
         self.voicedMs = voicedMs
         self.speechProbability = speechProbability
         self.epochBaseMs = max(0, epochBaseMs)
@@ -62,7 +65,7 @@ public struct UtteranceMeta: Equatable, Sendable {
                       sentenceState: sentenceState, boundaryReason: boundaryReason,
                       decodeId: decodeId, stableText: stableText, voicedMs: voicedMs,
                       speechProbability: speechProbability, epochBaseMs: epochBaseMs,
-                      tailComplete: tailComplete, decodeMs: decodeMs)
+                      tailComplete: tailComplete, decodeMs: decodeMs, turnPrefix: turnPrefix)
     }
 
     public var globalAudioStartMs: Int { LatencyClock.globalRangeMs(epochBaseMs: epochBaseMs, audioStartMs: audioStartMs, audioEndMs: audioEndMs).start }

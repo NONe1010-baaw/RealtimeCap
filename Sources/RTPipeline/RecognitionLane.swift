@@ -380,7 +380,7 @@ extension PipelineCoordinator {
         let revision = lane.sourceRevision
         let text = lane.currentSource
         let now = RuntimeClock.now()
-        guard !lane.busy,
+        guard stage.styleStore.style.showTarget, !lane.busy,
               Self.shouldRequestPartialPreview(text: text, lastTranslated: lane.lastTranslated,
                                                waited: now - lane.lastFire, isFirstPreview: lane.lastTranslated.isEmpty),
               !admission.blockIfHistory(text, gate: "RecognitionLane.requestLanePreview") else { return }

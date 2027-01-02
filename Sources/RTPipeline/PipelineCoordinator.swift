@@ -68,7 +68,9 @@ public final class PipelineCoordinator {
         let previous = lastTranslated.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed != previous else { return false }
         if trimmed.count <= shortImmediateMaxChars { return true }
-        if !CueText.canExtendPreview(from: previous, to: trimmed) { return true }
+        // Coalesce a recognizer growing the last word even when that word
+        // cannot yet share a displayed translation with its old spelling.
+        if !trimmed.hasPrefix(previous) && !CueText.canExtendPreview(from: previous, to: trimmed) { return true }
         if trimmed.count - previous.count >= partialGrowThreshold { return true }
         return waited >= partialWaitThreshold
     }

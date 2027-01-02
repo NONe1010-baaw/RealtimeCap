@@ -363,6 +363,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     public func translate(_ request: TranslationRequest) async throws -> (String, Double) {
         let t0 = Date()
         let sim = Self.simulatedLatencyMs
+        if sim <= 0, PersonalNames.inSource(request.text).onlyNames { return (request.text, 0) }
         let key = requestKey(request)
         if sim <= 0, let hit = cacheLookup(key) {
             return (hit, Date().timeIntervalSince(t0) * 1000)
@@ -415,8 +416,10 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         defer { bumpBusy(-1) }
         try await gate.acquire(priority: .preview)
         do {
-            // 预热只要完成「进程/模型已加载 + 一次最短 prefill/decode」；
-            // 用最短提示词与 2 token 上限，不把 100+ token 的系统提示词和随机长度译文算进预热耗时。
+            // 冷启动时服务尚未监听。与首条翻译共用启动、鉴权与并发控制，
+            // 避免直接请求一个空端口后误报已预热。
+            try await Self.ensureServer(for: model)
+            try Task.checkCancellation()
             let out = try await call(model: model, text: "ok",
                                      prompt: "只输出译文。",
                                      maxTokens: 2)
@@ -527,32 +530,34 @@ public final class LocalLLMTranslator: @unchecked Sendable {
     /// 预览只翻译稳定最近子句：超长 partial 截到末尾 80 字符，并优先从子句边界开始。
     public static func previewSource(_ text: String, maxChars: Int = 80) -> String {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard maxChars > 0 else { return "" }
         guard s.count > maxChars else { return s }
-        let tail = String(s.suffix(maxChars))
-        let separators: Set<Character> = [".", "!", "?", ";", "。", "！", "？", "；", "，", ","]
-        if let idx = tail.lastIndex(where: { separators.contains($0) }) {
-            let after = tail[tail.index(after: idx)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            if after.count >= 4 { return String(after) }
+        let start = s.index(s.endIndex, offsetBy: -maxChars)
+        var tail = s[start...]
+        if s[s.index(before: start)].isASCII, s[s.index(before: start)].isLetter,
+           s[start].isLetter, let space = tail.firstIndex(where: \.isWhitespace) {
+            tail = s[space...]
         }
-        return tail
+        var result = tail.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let cut = CaptionBoundary.cut(result, limit: maxChars * 2, confirmed: result.count) {
+            let next = result[cut...].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard next.count >= 4 else { break }
+            result = next
+        }
+        return result
     }
 
     /// 定稿超长源文按子句边界分段（每段 ≤ maxChars），逐段翻译后拼接，避免单次预算被截断。
     public static func splitForFinal(_ text: String, maxChars: Int = 120) -> [String] {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard s.count > maxChars else { return s.isEmpty ? [] : [s] }
-        let boundaries: Set<Character> = [".", "!", "?", ";", "。", "！", "？", "；", ",", "，"]
+        var tail = s
         var parts: [String] = []
-        var cur = ""
-        for ch in s {
-            cur.append(ch)
-            if cur.count >= maxChars || (cur.count >= maxChars - 24 && boundaries.contains(ch)) {
-                let t = cur.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !t.isEmpty { parts.append(t) }
-                cur = ""
-            }
+        while let cut = CaptionBoundary.cut(tail, limit: maxChars) {
+            let part = tail[..<cut].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !part.isEmpty { parts.append(part) }
+            tail = tail[cut...].trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let tail = cur.trimmingCharacters(in: .whitespacesAndNewlines)
         if !tail.isEmpty { parts.append(tail) }
         return parts
     }
@@ -590,10 +595,18 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                                               preview: request.priority == .preview, partInfo: nil)
     }
 
+    private static let timeScope = PromptLibrary.raw("time-scope-zh-\(PromptLibrary.version).txt")
+
+    static func translationPrompt(for text: String, target: String, context: String) -> String {
+        var base = systemPrompt(target: target)
+        if target == "zh-Hans", TranslationInput.hasNegatedTimeBound(text) { base += timeScope }
+        return systemPromptWithContext(base, context: context)
+    }
+
     private func performNetworkSingle(_ request: TranslationRequest, target: String,
                                       preview: Bool, partInfo: String?) async throws -> String {
         let text = TranslationInput.normalizeAmounts(preview ? Self.previewSource(request.text) : request.text)
-        let prompt = Self.systemPromptWithContext(Self.systemPrompt(target: target), context: request.context)
+        let prompt = Self.translationPrompt(for: text, target: target, context: request.context)
         let cap = preview ? Self.previewTokenCap : Self.finalTokenCap
         let initial = preview
             ? min(Self.previewTokenCap, max(48, request.maxTokens ?? Self.previewTokenCap))
@@ -605,7 +618,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         func logResult(_ finish: String?, _ note: String = "") {
             TranslationEngine.writeLog("llm: \(tag) sourcePrefix=「\(prefix)」 len=\(text.count) budget=\(budget) bumped=\(bumped) finishReason=\(finish ?? "nil") \(note)")
         }
-        var result = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget)
+        var result = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget, locale: target)
         logResult(result.finishReason)
         if result.finishReason == "length" {
             if !preview {
@@ -614,7 +627,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                     TranslationEngine.writeLog("llm: \(tag) 译文达到 token 上限（\(budget)）→ 加大预算重试 1 次（上限 \(Self.finalTokenCap)）")
                     budget = next
                     bumped = true
-                    result = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget)
+                    result = try await callWithMeta(model: model, text: text, prompt: prompt, maxTokens: budget, locale: target)
                     logResult(result.finishReason, "bumped=true")
                 }
             }
@@ -633,7 +646,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                 let r = try await callWithMeta(model: model, text: text,
                                                prompt: Self.strictPrompt(target: target),
                                                temperature: PromptLibrary.params.strictRetry.temperature,
-                                               maxTokens: retryBudget)
+                                               maxTokens: retryBudget, locale: target)
                 TranslationEngine.writeLog("llm: \(tag) strict retry budget=\(retryBudget) finishReason=\(r.finishReason ?? "nil")")
                 guard r.finishReason != "length" else {
                     TranslationEngine.writeLog("llm: \(tag) 严格重试仍被截断 → 丢弃")
@@ -678,7 +691,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
             let retry = try await callWithMeta(model: model, text: text,
                                                prompt: Self.systemPromptWithContext(Self.strictPrompt(target: target), context: request.context),
                                                temperature: PromptLibrary.params.strictRetry.temperature,
-                                               maxTokens: retryBudget)
+                                               maxTokens: retryBudget, locale: target)
             guard retry.finishReason != "length" else {
                 TranslationEngine.writeLog("llm: \(tag) 数字校验重试被截断 → 保留首次结果")
                 return first
@@ -932,7 +945,7 @@ public final class LocalLLMTranslator: @unchecked Sendable {
                                      text: Self.reviewUserMessage(source: source, translation: translation,
                                                                   context: context, alternate: alternate),
                                      prompt: Self.reviewSystemPrompt(target: target),
-                                     temperature: PromptLibrary.params.review.temperature, maxTokens: maxTokens)
+                                     temperature: PromptLibrary.params.review.temperature, maxTokens: maxTokens, protectNames: false)
             if acquiredSharedGate { await gate.release() }
             return (raw, Date().timeIntervalSince(t0) * 1000)
         } catch {
@@ -1069,9 +1082,10 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     private func call(model: TranslateTransformerModel, text: String,
                       prompt: String = LocalLLMTranslator.systemPrompt,
-                      temperature: Double? = nil, maxTokens: Int? = nil) async throws -> String {
+                      temperature: Double? = nil, maxTokens: Int? = nil,
+                      protectNames: Bool = true) async throws -> String {
         try await callWithMeta(model: model, text: text, prompt: prompt,
-                               temperature: temperature, maxTokens: maxTokens).content
+                               temperature: temperature, maxTokens: maxTokens, protectNames: protectNames, review: !protectNames).content
     }
 
     private struct CallResult {
@@ -1081,7 +1095,11 @@ public final class LocalLLMTranslator: @unchecked Sendable {
 
     private func callWithMeta(model: TranslateTransformerModel, text: String,
                               prompt: String = LocalLLMTranslator.systemPrompt,
-                              temperature: Double? = nil, maxTokens: Int? = nil) async throws -> CallResult {
+                              temperature: Double? = nil, maxTokens: Int? = nil,
+                              protectNames: Bool = true, locale: String? = nil, review: Bool = false) async throws -> CallResult {
+        let names = protectNames ? PersonalNames.inSource(text) : nil
+        let locale = locale ?? targetLocale
+        if names?.onlyNames == true { return CallResult(content: text, finishReason: "stop") }
         let temperature = temperature ?? PromptLibrary.params.translation.temperature
         let maxTokens = maxTokens ?? PromptLibrary.params.translation.maxTokens
         let port = Self.port(for: model)
@@ -1093,20 +1111,25 @@ public final class LocalLLMTranslator: @unchecked Sendable {
         req.timeoutInterval = PromptLibrary.params.translation.timeoutSeconds
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(Self.key(for: model))", forHTTPHeaderField: "Authorization")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model.serverModelID,
             "messages": [
                 ["role": "system", "content": prompt],
-                ["role": "user", "content": text],
+                ["role": "user", "content": names?.input ?? text],
             ],
             "temperature": temperature,
             "max_tokens": maxTokens,
-            "repeat_penalty": 1.08,
-            "frequency_penalty": 0.15,
-            "presence_penalty": 0.1,
             "stream": false,
             "chat_template_kwargs": ["enable_thinking": false],
         ]
+        // Translation often needs to repeat a name, digit or pronoun from
+        // the input. Novelty penalties can force an invented continuation.
+        // Retain the reviewer's original sampling settings.
+        if review {
+            body["repeat_penalty"] = 1.08
+            body["frequency_penalty"] = 0.15
+            body["presence_penalty"] = 0.1
+        }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -1119,7 +1142,26 @@ public final class LocalLLMTranslator: @unchecked Sendable {
               let content = msg["content"] as? String else {
             throw LLMError.empty
         }
-        return CallResult(content: content, finishReason: choices.first?["finish_reason"] as? String)
+        let finish = choices.first?["finish_reason"] as? String
+        if let names, finish != "length" {
+            if let restored = names.restore(content) {
+                return CallResult(content: restored, finishReason: finish)
+            }
+            // Retry a lost marker once with target-language aliases when available.
+            // Neither a damaged marker nor a guessed name may escape this call.
+            try Task.checkCancellation()
+            let alternate = names.encoded(for: locale)
+            let useAliases = alternate != names.input
+            let retry = try await callWithMeta(model: model, text: useAliases ? alternate : text, prompt: prompt,
+                                               temperature: 0, maxTokens: maxTokens, protectNames: false)
+            if useAliases {
+                guard let restored = names.restore(retry.content, for: locale) else { throw LLMError.empty }
+                return CallResult(content: restored, finishReason: retry.finishReason)
+            }
+            guard names.excludingNames(from: retry.content) != nil else { throw LLMError.empty }
+            return retry
+        }
+        return CallResult(content: content, finishReason: finish)
     }
 
     /// 清掉首尾空白与成对引号（模型偶尔会自带引号）。

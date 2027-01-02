@@ -54,7 +54,7 @@ if not m:
 ver = m.group(1)
 params = json.loads((root / f"params-{ver}.json").read_text())
 assert params.get("version") == ver, "params version mismatch"
-required = ["translate-zh", "translate-strict-zh", "translate-zh-other", "translate-other",
+required = ["translate-zh", "time-scope-zh", "translate-strict-zh", "translate-zh-other", "translate-other",
             "translate-strict-other", "translate-literal-zh", "translate-literal-other",
             "translate-literal-zh-other", "review-zh", "review-other"]
 for base in required:
@@ -71,7 +71,12 @@ fi
 echo
 
 echo "-- ASR 断句/静音门控 Python 单测 --"
-if ( cd "$(dirname "$0")" && PYTHONPATH=Resources python3 -m unittest Tests/Python/test_asr_sentence_cutter.py Tests/Python/test_caption_revisions.py Tests/Python/test_repeat_utterance.py Tests/Python/test_hv34_rate_and_hallucination.py Tests/Python/test_root_cause_bridge.py > /tmp/preflight-python.log 2>&1 ); then
+ASR_PYTHON=python3
+RUNTIME_PYTHON="$HOME/Library/Application Support/RealtimeCap/Runtime/python-3.12/python/bin/python3"
+if ! python3 -c 'import numpy' >/dev/null 2>&1 && [ -x "$RUNTIME_PYTHON" ]; then
+  ASR_PYTHON="$RUNTIME_PYTHON"
+fi
+if ( cd "$(dirname "$0")" && PYTHONPATH=Resources "$ASR_PYTHON" -m unittest discover -s Tests/Python > /tmp/preflight-python.log 2>&1 ); then
   echo "  [PASS] $(grep -E 'Ran [0-9]+ tests' /tmp/preflight-python.log | tail -1)"
 else
   echo "  [FAIL] Python 单测失败，见 /tmp/preflight-python.log"

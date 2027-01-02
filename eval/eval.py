@@ -9,7 +9,7 @@
 说明：本脚本只测 ASR bridge + 本地 0.8B 翻译，不执行 App 内 ProcessVerifier/ProcessReviewer；
 不能把“译文可用率 100%”当作翻译正确率或复核正确率。
 """
-import argparse, datetime, json, math, os, re, shutil, signal, subprocess, sys, threading, time, urllib.request
+import argparse, datetime, json, math, os, plistlib, re, shutil, signal, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +26,10 @@ if PROMPT_PARAMS["version"] != PROMPT_VERSION:
     raise ValueError("提示词与参数版本不一致")
 VENV_PY = Path.home() / "LocalEngines/asr-test/venv/bin/python"
 LLAMA = Path.home() / "LocalEngines/llama-b13171/llama-server"
+if not VENV_PY.exists():
+    VENV_PY = MODELS.parent / "Runtime/python-3.12/python/bin/python3"
+if not LLAMA.exists():
+    LLAMA = MODELS.parent / "Runtime/llama-b13171/llama-server"
 if not LLAMA.exists():
     LLAMA = Path("/opt/homebrew/bin/llama-server")
 PORT = 18199
@@ -195,7 +199,7 @@ class Translator:
         # 动态 token 预算与 App performNetwork 一致（长句不因固定 96 被截断）；多行不静默截首行。
         budget = min(320, max(96, len(text) * 2 + 32))
         body = {"model": MODEL_ID, "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
-                "temperature": 0.2, "max_tokens": budget, "stream": False,
+                "temperature": PROMPT_PARAMS["translation"]["temperature"], "max_tokens": budget, "stream": False,
                 "chat_template_kwargs": {"enable_thinking": False}}
         req = urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions",
             data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -299,8 +303,9 @@ def main():
     for r in asr_rows:
         scenes.setdefault(r["scene"], []).append(r)
     prompt_ver = PROMPT_VERSION
-    lock_path = ROOT / "releases/models.lock.json"
-    app_ver = json.loads(lock_path.read_text()).get("appVersion", "?") if lock_path.exists() else "?"
+    # 模型锁记录打包模型时的版本。当前应用的版本由 Info.plist 决定。
+    with (ROOT / "Resources/Info.plist").open("rb") as plist:
+        app_ver = plistlib.load(plist)["CFBundleShortVersionString"]
     boundary_rate = sum(1 for r in asr_rows if r["boundary_ok"]) / max(1, n)
     extra_cases = sum(1 for r in asr_rows if r["extra"] > 0)
     missing_cases = sum(1 for r in asr_rows if r["missing"] > 0)
@@ -367,7 +372,8 @@ def main():
         hyp = r["hyp"].replace("|", "\\|").replace("\n", " ")
         trans = (r["trans"] or "").replace("|", "\\|").replace("\n", " ")
         lines.append(f"| {r['id']} | {r['acc']*100:.1f}% | {'OK' if r.get('boundary_ok') else 'BAD'} | {r['expected']}/{r['actual']} | {r['first_char_ms']:.0f} | {r['final_ms']:.0f} | {r['peak_rss_mb']} | {hyp[:90]} | {trans[:80]} | {r['usable']} |")
-    md = base.with_suffix(".md"); md.write_text("\n".join(lines) + "\n")
+    md = Path(str(base) + ".md")
+    md.write_text("\n".join(lines) + "\n")
     print("\n== 汇总 ==")
     for k, v in metrics.items(): print(f"  {k}: {v}")
     print(f"结果已存档：{md.relative_to(ROOT)}")

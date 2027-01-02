@@ -1,0 +1,81 @@
+轮次	先运行版本	编号	原文	0.2.22 译文	0.2.23 译文	0.2.23 检出人名	0.2.22 耗时ms	0.2.23 耗时ms
+1	0.2.22	1	Alice, please wait.	爱丽丝，请等一下。	Alice，请等待。	Alice	1542	183
+1	0.2.22	2	It's Paul.	保罗先生。	这是 Paul。	Paul	96	94
+1	0.2.22	3	Please ask John Smith to review the report.	请让约翰·史密斯审阅这份报告。	请让 John Smith 审阅这份报告。	John Smith	163	157
+1	0.2.22	4	Ross, are you okay?	罗斯，你还好吗？	Ross，您还好吗？	Ross	120	126
+1	0.2.22	5	I'll call Bob tomorrow.	我会明天给鲍勃打电话。	我将明天致电 Bob。	Bob	131	116
+1	0.2.22	6	Did Maddie send the file?	迈迪是否发过这个文件？	Maddie 是否发送了文件？	Maddie	143	135
+1	0.2.22	7	I spoke to Sarah after lunch.	我午餐后跟莎拉聊了话。	我午餐后与 Sarah 通话。	Sarah	156	150
+1	0.2.22	8	Alice and Tom are here.	爱丽丝和汤姆在这儿呢。	Alice 和 Tom 来了。	Alice|Tom	120	150
+1	0.2.22	9	Alex, don't cancel the meeting.	亚历克斯，不要取消会议。	Alex，不要取消会议。	Alex	130	134
+1	0.2.22	10	Thank you, Rachel.	谢谢，雷切尔。	谢谢，Rachel。	Rachel	109	104
+1	0.2.22	11	We shouldn't leave until noon.	我们不应该等到正午才离开。	我们不应在中午前离开。		147	212
+1	0.2.22	12	We have to move the meeting to 3:30.	我们要把会议推迟到三点半。	会议需移至 3:30。		153	214
+1	0.2.22	13	I paid twelve hundred dollars for the repair.	我花了 1200 美元修好了它。	我花了 1200 美元修好了。		206	198
+1	0.2.22	14	Can you send me the updated report today?	可以发我今天的更新报告吗？	今天能否发我一份更新后的报告？		151	162
+1	0.2.22	15	I left the keys on the kitchen table this morning.	我今早把钥匙放在厨房的桌子上了。	我今早将钥匙留在厨房的桌子上。		189	169
+1	0.2.22	16	Could you share the latest design before we continue?	能否请您分享最新的设计方案？	能否分享最新的设计方案，以便我们继续？		128	159
+1	0.2.22	17	She didn't ask him to stay.	她没让他待着。	她没让他留下。		124	107
+1	0.2.22	18	That would be good.	那会很好。	那将很好。		98	94
+1	0.2.22	19	Wait a minute.	等一下嘛。	等一下。		86	73
+1	0.2.22	20	He finally asked you out.	他终于约你出去了。	他终于约你见面了。		120	128
+2	0.2.23	1	Alice, please wait.	爱丽丝，请等一下。	Alice，请等待。	Alice	1502	186
+2	0.2.23	2	It's Paul.	保罗先生。	这是 Paul。	Paul	90	95
+2	0.2.23	3	Please ask John Smith to review the report.	请让约翰·史密斯审阅这份报告。	请让 John Smith 审阅这份报告。	John Smith	168	154
+2	0.2.23	4	Ross, are you okay?	罗斯，你还好吗？	Ross，您还好吗？	Ross	128	126
+2	0.2.23	5	I'll call Bob tomorrow.	我会明天给鲍勃打电话。	我将明天致电 Bob。	Bob	140	117
+2	0.2.23	6	Did Maddie send the file?	梅迪是否发送了文件？	Maddie 是否发送了文件？	Maddie	141	136
+2	0.2.23	7	I spoke to Sarah after lunch.	我在午餐后跟莎拉聊了话。	我午餐后与 Sarah 通话。	Sarah	155	148
+2	0.2.23	8	Alice and Tom are here.	爱丽丝和汤姆在这儿。	Alice 和 Tom 来了。	Alice|Tom	110	149
+2	0.2.23	9	Alex, don't cancel the meeting.	亚历克斯，不要取消会议。	Alex，不要取消会议。	Alex	135	135
+2	0.2.23	10	Thank you, Rachel.	谢谢，雷切尔。	谢谢，Rachel。	Rachel	108	106
+2	0.2.23	11	We shouldn't leave until noon.	我们不应该等到正午才离开。	我们不应在中午前离开。		143	207
+2	0.2.23	12	We have to move the meeting to 3:30.	我们要把会议推迟到三点半。	会议需移至 3:30。		155	210
+2	0.2.23	13	I paid twelve hundred dollars for the repair.	我花了 1200 美元修好了它。	我花了 1200 美元修好了。		208	187
+2	0.2.23	14	Can you send me the updated report today?	今天能否把最新的报告发给我？	今天能否发我一份更新后的报告？		150	162
+2	0.2.23	15	I left the keys on the kitchen table this morning.	我今早把钥匙放在厨房的桌子上了。	我今早将钥匙留在厨房的桌子上。		185	168
+2	0.2.23	16	Could you share the latest design before we continue?	能否把最新的设计方案提前告知我们？	能否分享最新的设计方案，以便我们继续？		152	154
+2	0.2.23	17	She didn't ask him to stay.	她没让他留下来。	她没让他留下。		110	108
+2	0.2.23	18	That would be good.	那会很好。	那将很好。		97	95
+2	0.2.23	19	Wait a minute.	等一下嘛。	等一下。		91	73
+2	0.2.23	20	He finally asked you out.	他终于约你出去了。	他终于约你见面了。		127	128
+3	0.2.22	1	Alice, please wait.	爱丽丝，请等一下。	Alice，请等待。	Alice	1537	185
+3	0.2.22	2	It's Paul.	保罗先生。	这是 Paul。	Paul	90	97
+3	0.2.22	3	Please ask John Smith to review the report.	请让约翰·史密斯审阅这份报告。	请让 John Smith 审阅这份报告。	John Smith	175	164
+3	0.2.22	4	Ross, are you okay?	罗斯，你还好吗？	Ross，您还好吗？	Ross	129	139
+3	0.2.22	5	I'll call Bob tomorrow.	我会明天给鲍勃打电话。	我将明天致电 Bob。	Bob	141	132
+3	0.2.22	6	Did Maddie send the file?	梅迪发过这个文件了吗？	Maddie 是否发送了文件？	Maddie	150	152
+3	0.2.22	7	I spoke to Sarah after lunch.	我午餐后跟莎拉聊了话。	我午餐后与 Sarah 通话。	Sarah	164	155
+3	0.2.22	8	Alice and Tom are here.	爱丽丝和汤姆在这儿呢。	Alice 和 Tom 来了。	Alice|Tom	127	167
+3	0.2.22	9	Alex, don't cancel the meeting.	亚历克斯，不要取消会议。	Alex，不要取消会议。	Alex	140	150
+3	0.2.22	10	Thank you, Rachel.	谢谢，Rachel。	谢谢，Rachel。	Rachel	106	108
+3	0.2.22	11	We shouldn't leave until noon.	我们不应该等到正午才离开。	我们不应在中午前离开。		149	231
+3	0.2.22	12	We have to move the meeting to 3:30.	我们要把会议推迟到三点半。	会议需移至 3:30。		153	217
+3	0.2.22	13	I paid twelve hundred dollars for the repair.	我花了 1200 美元修好了它。	我花了 1200 美元修好了。		208	196
+3	0.2.22	14	Can you send me the updated report today?	今天能否把最新的报告发给我？	今天能否发我一份更新后的报告？		151	159
+3	0.2.22	15	I left the keys on the kitchen table this morning.	我今早把钥匙留在厨房的桌子上了。	我今早将钥匙留在厨房的桌子上。		184	167
+3	0.2.22	16	Could you share the latest design before we continue?	能否把最新的设计方案提前告知我们？	能否分享最新的设计方案，以便我们继续？		155	161
+3	0.2.22	17	She didn't ask him to stay.	她没让他待着。	她没让他留下。		125	107
+3	0.2.22	18	That would be good.	那会很好。	那将很好。		98	93
+3	0.2.22	19	Wait a minute.	等一下嘛。	等一下。		86	73
+3	0.2.22	20	He finally asked you out.	他终于约你出去了。	他终于约你见面了。		120	127
+4	0.2.23	1	Alice, please wait.	爱丽丝，请等一下。	Alice，请等待。	Alice	1517	182
+4	0.2.23	2	It's Paul.	保罗先生。	这是 Paul。	Paul	88	97
+4	0.2.23	3	Please ask John Smith to review the report.	请让约翰·史密斯审阅这份报告。	请让 John Smith 审阅这份报告。	John Smith	164	155
+4	0.2.23	4	Ross, are you okay?	罗斯，你还好吗？	Ross，您还好吗？	Ross	121	127
+4	0.2.23	5	I'll call Bob tomorrow.	我会明天给鲍勃打电话。	我将明天致电 Bob。	Bob	131	118
+4	0.2.23	6	Did Maddie send the file?	梅迪发过这个文件了吗？	Maddie 是否发送了文件？	Maddie	149	139
+4	0.2.23	7	I spoke to Sarah after lunch.	我吃过午饭之后跟莎拉聊了话。	我午餐后与 Sarah 通话。	Sarah	175	153
+4	0.2.23	8	Alice and Tom are here.	爱丽丝和汤姆在这儿。	Alice 和 Tom 来了。	Alice|Tom	111	158
+4	0.2.23	9	Alex, don't cancel the meeting.	亚历克斯，不要取消这次会议。	Alex，不要取消会议。	Alex	148	136
+4	0.2.23	10	Thank you, Rachel.	谢谢，拉什尔。	谢谢，Rachel。	Rachel	120	107
+4	0.2.23	11	We shouldn't leave until noon.	我们不应该等到正午才离开。	我们不应在中午前离开。		144	209
+4	0.2.23	12	We have to move the meeting to 3:30.	我们要把会议定在三点半。	会议需移至 3:30。		156	215
+4	0.2.23	13	I paid twelve hundred dollars for the repair.	我花了 1200 美元修好了它。	我花了 1200 美元修好了。		210	190
+4	0.2.23	14	Can you send me the updated report today?	今天能否把最新的报告发给我？	今天能否发我一份更新后的报告？		152	157
+4	0.2.23	15	I left the keys on the kitchen table this morning.	我今早把钥匙放在了厨房的桌子上。	我今早将钥匙留在厨房的桌子上。		179	169
+4	0.2.23	16	Could you share the latest design before we continue?	能否把最新的方案先分享给我们？	能否分享最新的设计方案，以便我们继续？		153	156
+4	0.2.23	17	She didn't ask him to stay.	她没让他待着。	她没让他留下。		123	108
+4	0.2.23	18	That would be good.	那会很好。	那将很好。		97	95
+4	0.2.23	19	Wait a minute.	等一下嘛。	等一下。		88	73
+4	0.2.23	20	He finally asked you out.	他终于约你出去了。	他终于约你见面了。		122	129

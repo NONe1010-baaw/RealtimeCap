@@ -1,0 +1,114 @@
+3.286 feedwav: start
+3.331 screenupd: tgt=0 src=0 prov=0 id=0 prev=0 prevTgt=0 prevSrc=0
+4.850 reading: accepted id=-1 seq=1 part=0 origin=single endMs=1376
+4.861 screenupd: tgt=0 src=6 prov=1 id=-1 prev=0 prevTgt=0 prevSrc=0
+4.912 reading: translation id=-1
+4.924 screenupd: tgt=3 src=6 prov=1 id=-1 prev=0 prevTgt=0 prevSrc=0
+5.877 screenupd: tgt=3 src=32 prov=1 id=-1 prev=0 prevTgt=0 prevSrc=0
+5.938 reading: translation id=-1
+5.950 screenupd: tgt=10 src=32 prov=1 id=-1 prev=0 prevTgt=0 prevSrc=0
+7.091 reading: accepted id=-2 seq=1 part=1 origin=single endMs=3584
+7.104 screenupd: tgt=0 src=34 prov=1 id=-2 prev=-1 prevTgt=10 prevSrc=32
+7.163 reading: translation id=-1
+7.176 screenupd: tgt=0 src=34 prov=1 id=-2 prev=-1 prevTgt=6 prevSrc=20
+7.223 reading: translation id=-2
+7.236 screenupd: tgt=13 src=34 prov=1 id=-2 prev=-1 prevTgt=6 prevSrc=20
+8.370 screenupd: tgt=13 src=57 prov=1 id=-2 prev=-1 prevTgt=6 prevSrc=20
+8.445 reading: translation id=-2
+8.457 screenupd: tgt=22 src=57 prov=1 id=-2 prev=-1 prevTgt=6 prevSrc=20
+8.737 sentence-final:
+8.737 reading: accepted id=-3 seq=1 part=2 origin=single endMs=5184
+8.737 reading: retire id=-1 readable=1.573 translated=1
+8.750 screenupd: tgt=0 src=13 prov=1 id=-3 prev=-2 prevTgt=22 prevSrc=57
+8.832 reading: translation id=-2
+8.832 screenupd: tgt=0 src=13 prov=1 id=-3 prev=-2 prevTgt=20 prevSrc=44
+8.906 cue: history
+8.953 reading: translation id=-3
+8.966 screenupd: tgt=5 src=13 prov=0 id=-3 prev=-2 prevTgt=20 prevSrc=44
+9.224 reading: accepted id=-4 seq=2 part=0 origin=single endMs=5792
+9.247 screenupd: tgt=5 src=27 prov=0 id=-3 prev=-2 prevTgt=20 prevSrc=44 queued=-4
+9.308 reading: translation id=-4
+10.471 screenupd: tgt=5 src=47 prov=0 id=-3 prev=-2 prevTgt=20 prevSrc=44 queued=-4
+10.521 reading: translation id=-4
+10.521 reading: retire id=-2 readable=1.700 translated=1
+10.533 screenupd: tgt=10 src=31 prov=1 id=-4 prev=-3 prevTgt=5 prevSrc=13
+11.196 reading: retire id=-3 readable=2.244 translated=1
+11.209 screenupd: tgt=10 src=31 prov=1 id=-4 prev=0 prevTgt=0 prevSrc=0
+11.463 reading: accepted id=-5 seq=2 part=1 origin=single endMs=8000
+11.474 screenupd: tgt=0 src=21 prov=1 id=-5 prev=-4 prevTgt=10 prevSrc=31
+11.537 reading: translation id=-4
+11.537 screenupd: tgt=0 src=21 prov=1 id=-5 prev=-4 prevTgt=9 prevSrc=25
+11.649 reading: translation id=-5
+11.662 screenupd: tgt=11 src=21 prov=1 id=-5 prev=-4 prevTgt=9 prevSrc=25
+12.780 reading: translation id=-5
+12.780 screenupd: tgt=12 src=28 prov=1 id=-5 prev=-4 prevTgt=9 prevSrc=25
+13.939 sentence-final:
+13.939 screenupd: tgt=12 src=28 prov=0 id=-5 prev=-4 prevTgt=9 prevSrc=25
+14.024 cue: history
+14.287 reading: retire id=-4 readable=2.749 translated=1
+14.299 screenupd: tgt=12 src=28 prov=0 id=-5 prev=0 prevTgt=0 prevSrc=0
+14.632 reading: accepted id=-6 seq=3 part=0 origin=single endMs=11200
+14.644 screenupd: tgt=0 src=10 prov=1 id=-6 prev=-5 prevTgt=12 prevSrc=28
+14.717 reading: translation id=-6
+14.729 screenupd: tgt=7 src=10 prov=1 id=-6 prev=-5 prevTgt=12 prevSrc=28
+15.879 reading: retire id=-5 readable=3.108 translated=1
+15.890 screenupd: tgt=7 src=10 prov=1 id=-6 prev=0 prevTgt=0 prevSrc=0
+15.928 reading: translation id=-6
+15.928 screenupd: tgt=9 src=20 prov=1 id=-6 prev=0 prevTgt=0 prevSrc=0
+17.095 reading: accepted id=-7 seq=3 part=1 origin=single endMs=13600
+17.106 screenupd: tgt=0 src=20 prov=1 id=-7 prev=-6 prevTgt=9 prevSrc=20
+17.166 reading: translation id=-6
+17.179 screenupd: tgt=0 src=20 prov=1 id=-7 prev=-6 prevTgt=16 prevSrc=24
+17.227 reading: translation id=-7
+17.239 screenupd: tgt=9 src=20 prov=1 id=-7 prev=-6 prevTgt=16 prevSrc=24
+18.351 sentence-final:
+18.351 reading: accepted id=-8 seq=3 part=2 origin=single endMs=14784
+18.363 screenupd: tgt=9 src=38 prov=1 id=-7 prev=-6 prevTgt=16 prevSrc=24 queued=-8
+18.423 reading: translation id=-7
+18.436 screenupd: tgt=8 src=33 prov=0 id=-7 prev=-6 prevTgt=16 prevSrc=24 queued=-8
+18.508 cue: history
+18.554 reading: translation id=-8
+18.650 reading: retire id=-6 readable=1.482 translated=1
+18.673 screenupd: tgt=6 src=15 prov=0 id=-8 prev=-7 prevTgt=8 prevSrc=15
+18.847 reading: accepted id=-9 seq=4 part=0 origin=single endMs=15392
+18.857 screenupd: tgt=6 src=28 prov=0 id=-8 prev=-7 prevTgt=8 prevSrc=15 queued=-9
+18.914 reading: translation id=-9
+19.625 reading: retire id=-7 readable=1.203 translated=1
+19.650 screenupd: tgt=7 src=10 prov=1 id=-9 prev=-8 prevTgt=6 prevSrc=15
+20.119 reading: translation id=-9
+20.142 screenupd: tgt=20 src=46 prov=1 id=-9 prev=-8 prevTgt=6 prevSrc=15
+20.887 sentence-final:
+20.900 screenupd: tgt=20 src=51 prov=1 id=-9 prev=-8 prevTgt=6 prevSrc=15
+20.971 cue: history
+20.984 screenupd: tgt=23 src=51 prov=0 id=-9 prev=-8 prevTgt=6 prevSrc=15
+21.019 reading: retire id=-8 readable=2.366 translated=1
+21.032 screenupd: tgt=23 src=51 prov=0 id=-9 prev=0 prevTgt=0 prevSrc=0
+22.868 reading: accepted id=-10 seq=5 part=0 origin=single endMs=19392
+22.881 screenupd: tgt=0 src=15 prov=1 id=-10 prev=-9 prevTgt=23 prevSrc=51
+22.942 reading: translation id=-10
+22.942 screenupd: tgt=5 src=15 prov=1 id=-10 prev=-9 prevTgt=23 prevSrc=51
+23.532 sentence-final:
+23.544 screenupd: tgt=5 src=15 prov=0 id=-10 prev=-9 prevTgt=23 prevSrc=51
+23.604 cue: history
+24.250 reading: accepted id=-11 seq=6 part=0 origin=single endMs=20800
+24.250 reading: retire id=-9 readable=3.278 translated=1
+24.260 screenupd: tgt=0 src=5 prov=1 id=-11 prev=-10 prevTgt=5 prevSrc=15
+24.331 reading: translation id=-11
+24.344 screenupd: tgt=3 src=5 prov=1 id=-11 prev=-10 prevTgt=5 prevSrc=15
+25.179 reading: retire id=-10 readable=2.240 translated=1
+25.191 screenupd: tgt=3 src=5 prov=1 id=-11 prev=0 prevTgt=0 prevSrc=0
+25.697 reading: translation id=-11
+25.710 screenupd: tgt=5 src=10 prov=1 id=-11 prev=0 prevTgt=0 prevSrc=0
+26.775 reading: translation id=-11
+26.787 screenupd: tgt=8 src=18 prov=1 id=-11 prev=0 prevTgt=0 prevSrc=0
+27.958 screenupd: tgt=8 src=42 prov=1 id=-11 prev=0 prevTgt=0 prevSrc=0
+28.045 reading: translation id=-11
+28.068 screenupd: tgt=20 src=42 prov=1 id=-11 prev=0 prevTgt=0 prevSrc=0
+29.244 reading: translation id=-11
+29.257 screenupd: tgt=20 src=42 prov=1 id=-11 prev=0 prevTgt=0 prevSrc=0
+29.736 sentence-final:
+29.819 cue: history
+29.832 screenupd: tgt=20 src=42 prov=0 id=-11 prev=0 prevTgt=0 prevSrc=0
+33.939 reading: retire id=-11 readable=4.120 translated=1
+33.976 screenupd: tgt=20 src=42 prov=0 id=0 prev=0 prevTgt=0 prevSrc=0
+37.324 feedwav: done

@@ -1,0 +1,72 @@
+{
+    "presets": [],
+    "style": {
+        "sourceColor": {
+            "r": 0.82,
+            "g": 0.85,
+            "b": 0.9,
+            "a": 0.75
+        },
+        "size": {
+            "dynamicLines": true,
+            "fontSize": 26,
+            "maxLines": 2,
+            "lineSpacing": 4
+        },
+        "hold": {
+            "keepPrevious": true,
+            "mode": "auto",
+            "seconds": 4
+        },
+        "transition": {
+            "duration": 0.3,
+            "mode": "fade",
+            "schemaVersion": 2,
+            "oldFadeDuration": 0.8
+        },
+        "showSource": true,
+        "font": {
+            "sourceScale": 1,
+            "weight": 5,
+            "family": "",
+            "targetScale": 1
+        },
+        "opacity": 0.35,
+        "position": {
+            "autoWidth": true,
+            "layoutVersion": 2,
+            "offsetY": 0.5,
+            "includeSystemBars": false,
+            "maxWidthRatio": 0.78,
+            "anchor": "bottomCenter",
+            "offsetX": 0.5
+        },
+        "textColor": {
+            "g": 1,
+            "b": 1,
+            "r": 1,
+            "a": 1
+        },
+        "background": {
+            "cornerRadius": 22,
+            "blurAmount": 0.25,
+            "color": {
+                "r": 0,
+                "b": 0,
+                "g": 0,
+                "a": 0.62
+            },
+            "colorDepth": 0.6,
+            "appearance": 0.5,
+            "blurStrength": 0.25,
+            "material": "ultraThin",
+            "thickness": 0.4,
+            "paddingV": 8,
+            "kind": "blur",
+            "autoAppearance": false,
+            "paddingH": 14
+        },
+        "showTarget": true,
+        "schemaVersion": 3
+    }
+}

@@ -1,0 +1,64 @@
+{
+  "llm_preview_log_count": 0,
+  "queue_drop_log_count": 0,
+  "mic": {
+    "accepted": 11,
+    "skipped": 0,
+    "target_cleared": 0,
+    "min_readable_s": 1.263,
+    "source": {
+      "n": 11,
+      "median_ms": 18,
+      "max_ms": 27,
+      "within_150": 11
+    },
+    "audio_end_to_source": {
+      "n": 11,
+      "median_ms": 254,
+      "max_ms": 296,
+      "within_150": 0
+    },
+    "target": {
+      "n": 11,
+      "median_ms": 1537,
+      "max_ms": 4174,
+      "within_150": 1
+    },
+    "audio_end_to_target": {
+      "n": 11,
+      "median_ms": 1784,
+      "max_ms": 4360,
+      "within_150": 0
+    }
+  },
+  "system": {
+    "accepted": 13,
+    "skipped": 0,
+    "target_cleared": 0,
+    "min_readable_s": 1.26,
+    "source": {
+      "n": 13,
+      "median_ms": 17,
+      "max_ms": 32,
+      "within_150": 13
+    },
+    "audio_end_to_source": {
+      "n": 13,
+      "median_ms": 453,
+      "max_ms": 538,
+      "within_150": 0
+    },
+    "target": {
+      "n": 13,
+      "median_ms": 1587,
+      "max_ms": 2621,
+      "within_150": 2
+    },
+    "audio_end_to_target": {
+      "n": 13,
+      "median_ms": 2042,
+      "max_ms": 2950,
+      "within_150": 0
+    }
+  }
+}

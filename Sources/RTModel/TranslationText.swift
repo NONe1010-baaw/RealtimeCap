@@ -276,26 +276,28 @@ public enum TranslationText {
         if t.isEmpty { return "译文为空" }
         if subtitleContent(t) != t { return "译文包含模型说明或识别标注" }
         if isUnsupportedTranslatorIntroduction(source: s, target: t) { return "译文包含原文没有的翻译器自述" }
+        let names = PersonalNames.inSource(s)
+        guard let remainingTarget = names.excludingNames(from: t) else { return "人名缺失或拼写改变" }
         let srcNeutral = isLanguageNeutral(s)
-        let tgtNeutral = isLanguageNeutral(t)
+        let tgtNeutral = isLanguageNeutral(remainingTarget)
         if !s.isEmpty, normalized(t) == normalized(s) {
-            if !srcNeutral { return "照抄原文" }
+            if !srcNeutral && !names.onlyNames { return "照抄原文" }
             return nil
         }
         if tgtNeutral {
             if srcNeutral { return nil }
             return "译文只有数字/符号，没有翻译原文"
         }
-        if let why = languageMismatchForTarget(targetLocale: targetLocale, text: t) {
+        if let why = languageMismatchForTarget(targetLocale: targetLocale, text: remainingTarget) {
             return why
         }
         let family = targetFamily(targetLocale)
         if family == .latin {
-            if let leak = sourceLatinLeak(source: s, target: t) {
+            if let leak = sourceLatinLeak(source: names.remainder, target: remainingTarget) {
                 return "译文夹杂原文语言（\(leak)）"
             }
         } else if family != .unknown {
-            if let leak = borrowedLatinViolation(source: s, target: t) {
+            if let leak = borrowedLatinViolation(source: names.remainder, target: remainingTarget) {
                 return "译文夹杂原文语言（\(leak)）"
             }
         }

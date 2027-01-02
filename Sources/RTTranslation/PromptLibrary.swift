@@ -6,7 +6,7 @@ import RTCore
 /// 代码只保留版本常量与加载/模板替换逻辑，改提示词=换版本文件并跑 L3 评测。
 public enum PromptLibrary {
 
-    public static let version = "v4"
+    public static let version = "v5"
 
     /// 调用参数（模型默认、温度、最大 token、超时）；数值改动进 `params-v<版本>.json`。
     public struct Params: Decodable, Sendable {

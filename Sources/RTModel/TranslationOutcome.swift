@@ -133,7 +133,7 @@ public struct VerificationPolicy: Equatable, Sendable {
         let c = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !c.isEmpty else { return false }
         if rejectMachineFallbackSameAsSource,
-           normalized(c) == normalized(source) { return false }
+           normalized(c) == normalized(source), !PersonalNames.inSource(source).onlyNames { return false }
         for bad in machineFallbackForbiddenSubstrings where c.contains(bad) { return false }
         return true
     }

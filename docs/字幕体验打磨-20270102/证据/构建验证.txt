@@ -1,0 +1,25 @@
+0.2.23 (53) arm64
+
+swift test --disable-sandbox
+Executed 383 tests, with 1 test skipped and 0 failures (0 unexpected) in 32.422 (32.482) seconds
+
+python3 -m unittest discover -s Tests/Python
+Ran 89 tests in 0.158s
+
+OK
+
+首次打包与真机测速（RTCAP_REAL_BENCH=1）
+d2782a71c35bed70ca59fb0237b4bd1a6dcc861021cb6d812859962b259239d6  实时翻译-0.2.23-arm64.dmg
+No errors detected in compressed data of releases/实时翻译-0.2.23-arm64.zip.
+hdiutil: verify: checksum of "releases/实时翻译-0.2.23-arm64.dmg" is VALID
+Test Case '-[RealtimeCapTests.ModelRecommendationTests testRealBenchmarkSmokeWhenRequested]' passed (33.887 seconds).
+REAL-BENCH-ASR true 183.98654460906982 187.51096725463867 10 -
+REAL-BENCH-MT true 136.59650087356567 138.97788524627686 10 -
+PASS 10:59:19
+
+2027-01-02 11:04 重新打包并安装
+7676c695950167c9fb6825f911d031c5e15552ee938f65ac3293409a423432c7  实时翻译-0.2.23-arm64.dmg
+DMG 完整性、SHA-256、ZIP 完整性和签名校验通过。
+安装路径为 /Applications/实时翻译.app，版本 0.2.23，构建号 53，架构 arm64。
+安装后的应用与上一次构建、此次构建、DMG 和 ZIP 中的应用逐文件一致。
+使用本地运行时执行 asr_bridge.py --help 后无新增缓存，签名校验通过。

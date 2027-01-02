@@ -87,6 +87,7 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
                     .font(.title3)
                     .foregroundStyle(.secondary)
             }
+            pendingSources(for: nil)
             if !styleStore.style.showTarget && !styleStore.style.showSource {
                 Text("译文与原文均已关闭（设置 › 字幕）")
                     .font(.callout)
@@ -109,6 +110,15 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 32)
         .padding(.vertical, 20)
+    }
+
+    @ViewBuilder
+    private func pendingSources(for origin: CaptureSourceTag?) -> some View {
+        if styleStore.style.showSource {
+            ForEach(model.liveCaption.pendingSources.filter { $0.origin == origin }) { item in
+                Text("› " + item.source).font(.body).foregroundStyle(.secondary)
+            }
+        }
     }
 
     @ViewBuilder
@@ -135,6 +145,7 @@ public struct LiveSubtitleStageView<Model: AppFacade>: View {
                     .font(.title3)
                     .foregroundStyle(.tertiary)
             }
+            pendingSources(for: origin)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)

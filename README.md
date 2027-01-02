@@ -62,6 +62,8 @@
 | **过程验证与复核** | 过程验证逐环节校验；Transformer 复核可独立选择 4B/0.8B、官方/自由版，低内存/低电量/≤8GB 机器 4B 自动降 0.8B；复核档位分高 / 中 / 低三档（每 4 句最多复核 2 / 1 / 1 句，高档加查长句和专名）；译文语言校验失败会无上下文严格重试 |
 | **字幕浮层** | 字号/行距/字重/字体/文字颜色随屏幕与背景自动决定；背景三选一（毛玻璃 / 纯色 / 无，无背景自动加黑色描边）、背景不透明度、模糊强度、圆角；九宫格锚点 + 格内位置 0–100%、自动字幕宽度、鼠标穿透、始终置顶、是否覆盖菜单栏与 Dock；分开识别时每句带「电脑」/「现场」标签 |
 | **显示内容** | 「显示译文」「显示原文」两个独立开关 → 双语 / 只译文 / 只原文 / 都不显示 |
+| **字幕连续性** | 双语和仅译文模式在修订时保留已有译文，待新版译文就绪后一起更新。两个字幕块均在阅读保护期时，开启原文的视图会用「›」预显排队原文。仅原文模式跳过预览翻译，历史记录仍使用定稿翻译。 |
+| **断句与人名** | 本地 Qwen3-ASR 会参考声音变化拆分连续对白，无法保证辨认每次换人。断句会考虑称谓、缩写、小数、引号和中英文标点。翻译和复核会保留识别到的人名原写法。 |
 | **字幕停留与切换** | 消失时间可选自动（按主行字数估算 2.2–9 秒）或固定 1.5–12 秒；切换方式可选直接切换或老句上移（新句原地淡入；老句整块移到新句正上方，保持到读完所需时间后再淡出；快速连换最多保留新旧两块） |
 | **朗读** | `AVSpeechSynthesizer`，音色 / 语速 / 音量；新句永远打断旧句（barge-in），不排队 |
 | **样式预设** | 把整套外观 + 位置 + 显示内容 + 停留存成预设，换场景一键切回 |
@@ -110,7 +112,7 @@
 
 **容易误解的两点：**
 
-1. **0.2.22 的 DMG 不包含任何模型，也不包含 Python 与 llama-server 运行时**（`package.sh` 有“无模型/无大体积载荷”硬校验）。但「模型管理 › 运行时」页和首次启动页提供 **「一键安装运行时（Python + llama.cpp）」** 与逐项重新安装：App 从 `models_link.json` 的 `runtime` 段下载并校验 uv、Python 3.12、`mlx_qwen3_asr`、`sherpa_onnx` 与 `llama-server`，安装到 `~/Library/Application Support/RealtimeCap/Runtime/`，无需用户自行准备 Python 环境或命令行拉起 `llama-server`。已有的 `~/LocalEngines` 旧运行时仍兼容并优先显示为“正在使用”。
+1. **0.2.23 的 DMG 不包含任何模型，也不包含 Python 与 llama-server 运行时**（`package.sh` 有“无模型/无大体积载荷”硬校验）。但「模型管理 › 运行时」页和首次启动页提供 **「一键安装运行时（Python + llama.cpp）」** 与逐项重新安装：App 从 `models_link.json` 的 `runtime` 段下载并校验 uv、Python 3.12、`mlx_qwen3_asr`、`sherpa_onnx` 与 `llama-server`，安装到 `~/Library/Application Support/RealtimeCap/Runtime/`，无需用户自行准备 Python 环境或命令行拉起 `llama-server`。已有的 `~/LocalEngines` 旧运行时仍兼容并优先显示为“正在使用”。
 2. 程序不会在本地路线失败时偷偷改用在线翻译：`translationMode` 是显式二选一；缺模型/缺运行时会明确报错，不会静默替换模型。
 3. **兜底机翻的新配置初始值**：`SettingsStore.initialTranslationMode` 在没有已保存选择时默认 `online`，但在线通道受 `OnlineTranslationConsent` 拦截——未手动同意前不会发送识别文本，设置页会显示同意/拒绝按钮；要完全离线，请选「本地」并确认 Apple 语言包就绪。
 
@@ -162,11 +164,11 @@ open build/RealtimeCap.app
 ./package.sh        # → releases/实时翻译-<版本>-<架构>.{zip,dmg}
 ```
 
-当前版本产物（已随仓库提交到 `releases/`，GitHub 上保留 0.2.18、0.2.20、0.2.21、0.2.22 四个版本，更早的 0.2.2–0.2.17 已从仓库移除）：
+当前版本为 **0.2.23（build 53）**。[字幕验收报告](docs/字幕体验打磨-20270102/验收报告.md) 记录了五组回放、双路收音与质量对照。
 
-- `releases/实时翻译-0.2.22-arm64.dmg`（约 5.4 MB；**不含模型和运行时，首次在 App 内一键安装**；字幕体验重构，见 `docs/字幕体验重构-20270101/`）
-- `releases/实时翻译-0.2.22-arm64.zip`（约 4.9 MB）
-- DMG SHA-256：见 `releases/实时翻译-0.2.22-arm64.dmg.sha256`（`1bf5b34140c0324c961a40703c3c5d2ba9f145b42b8a571fc38f3dbe4f1c3fcc`）
+- [DMG 安装包](releases/实时翻译-0.2.23-arm64.dmg) 约 5.4 MiB，模型和运行时可在 App 内安装。
+- [ZIP 压缩包](releases/实时翻译-0.2.23-arm64.zip) 约 4.9 MiB。
+- [DMG 校验文件](releases/实时翻译-0.2.23-arm64.dmg.sha256) 对应 SHA-256 `7676c695950167c9fb6825f911d031c5e15552ee938f65ac3293409a423432c7`。
 
 安装步骤：双击 DMG → 把「实时翻译.app」拖入 Applications → 首次打开若被系统拦截，右键 → 打开，或执行：
 
@@ -231,30 +233,21 @@ swift build -c release --disable-sandbox
 
 | # | 验收标准（可操作、可复现） |
 | --- | --- |
-| AC-1 | `./build.sh` 成功；`open build/RealtimeCap.app` 打开主工作台；`/Applications/实时翻译.app/Contents/Info.plist` 的版本为 `0.2.22`（build 52）。 |
+| AC-1 | `./build.sh` 成功；`open build/RealtimeCap.app` 打开主工作台；`build/RealtimeCap.app/Contents/Info.plist` 的版本为 `0.2.23`（build 53）。 |
 | AC-2 | 首次启动在未检测到模型时出现安装模型包页；选择标准包可下载安装，或从 `.rtmodelpack` 导入；「运行时」页支持一键安装/重新安装 Python 与 llama.cpp 并显示进度、结果与来源；模型与运行时下载只读取 `Resources/models_link.json`（或 App Support 同名覆盖）。 |
 | AC-3 | 在「实时翻译」页选择识别语言英语（美国）、翻译语言中文（简体），采集打开「电脑内部」，点击开始后系统请求系统音频录制权限，允许后开始监听。 |
-| AC-4 | 播放英文语音时，浮层出现原文 + 中文字幕；同一识别段内原文先上屏、译文在同一条内递进补齐（三模式都强制递进，无开关）；新句出现时老句上移后淡出，最多保留新旧两块；已读过的上一条稳定译文不改写，短译文至少可读 1.2 秒；鼠标穿透开启时点击浮层下方播放器控件不被拦截。 |
+| AC-4 | 播放英文语音时，浮层出现原文 + 中文字幕；同一识别段内原文先上屏、译文在同一条内递进补齐（三模式都强制递进，无开关）；新句出现时老句上移后淡出，最多保留新旧两个正式字幕块，排队原文可在下方预显；已读过的上一条稳定译文不改写，短译文至少可读 1.2 秒；鼠标穿透开启时点击浮层下方播放器控件不被拦截。 |
 | AC-5 | 暂停期间不再新增识别/翻译字幕；继续后恢复；停止后浮层清空、历史记录保留；字幕/语音开关任意组合可切换且互不强制联动。 |
 | AC-6 | 开启会议模式并开始监听，结束后在 `文稿 › 实时翻译 › 会议 › <日期_时间>/` 下生成 `录音.wav`（16 kHz 单声道 16-bit）与 `会议记录.txt`（含时间、原文、译文；分开识别时含来源列）。 |
 | AC-7 | 模型与运行时齐备且 `translationMode = local` 时，断开网络后重复 AC-4（本机 Qwen3-ASR + Qwen3.5）仍可识别、翻译并显示字幕；不出现自动切换到在线翻译。 |
 | AC-8 | 用英语→中文测试集回放，译文不残留英文原句（数字、专名等允许项除外）；若首译触发语言校验失败，日志出现严格重试且最终不展示原文语言。 |
 | AC-9 | 「模型管理 › 运行时」页的系统语音资产区能列出 Apple Speech/Translation `.asset` 及大小；每个资产有「删除」入口，点按先弹确认框说明需管理员授权，并提供「打开系统设置清理」；确认后删除成功提示并刷新列表。 |
 
-**本次可复查的验证记录（2026-12-30 ～ 2027-01-01）：**
+**可复查的验证记录**
 
-- 0.2.22 字幕体验重构（2027-01-01）：`swift test --disable-sandbox` **371 tests / 1 skipped / 0 failures**；Python **83 tests OK**；`./scripts/check-imports.sh` **PASS（139 个 Swift 文件）**；`python3 scripts/verify-model-lock.py` **PASS**；`shasum -a 256 -c 实时翻译-0.2.22-arm64.dmg.sha256` → **OK**，`/Applications/实时翻译.app` 为 0.2.22 build 52；同一段 friends-06 音频空载回放三模式：首条原文上屏 2.466 / 2.467 / 1.561 s（改前安装版 2.983 / 3.010 / 5.542 s），47 条离屏字幕最短可读 1.205 s，跨句错配 / 迟到译文改写上一条 / 重复历史均为 0；VouchLens 有效判定 8 轮 20 检查点 19 通过（1 条判词与 verdict 矛盾，单条复判与交叉复核通过）；详见 `docs/字幕体验重构-20270101/验收报告-字幕体验重构-20270101.md`。
-- 0.2.21 安装包校验：`shasum -a 256 -c 实时翻译-0.2.21-arm64.dmg.sha256` → **OK**；`Resources/Info.plist` 版本 `0.2.21`（build 51）。
-- 0.2.19 复核测速口径修正（2026-12-31）：`swift test --disable-sandbox` **343 tests / 1 skipped / 0 failures**；Python **73 tests OK**；`./scripts/check-imports.sh` **PASS（138 个 Swift 文件）**；复核 P90：0.8B 官方 205.2 ms（推荐）、0.8B 自由版 206.0 ms、4B 官方 711.7 ms、4B 自由版 743.5 ms；详见 `docs/复核测速口径修正-20261231.md`。
-- 0.2.18 字幕延迟修复（SenseVoice 预览 + 定稿，2026-12-31）：`swift test --disable-sandbox` **342 tests / 1 skipped / 0 failures**；Python **73 tests OK**；`./scripts/check-imports.sh` **PASS（138 个 Swift 文件）**；真实 `afplay` 播放 friends-06，首条中文上屏 16816 ms → **1903 ms**、平均字错误率 0.2098 → **0.1230**；详见 `docs/字幕延迟交接-20261231/实施报告-字幕延迟-20261231.md`。
-- 0.2.14 回归：`swift test --disable-sandbox`：**295 tests / 0 failures**；`python3 -m unittest discover -s Tests/Python`：**58 tests OK**；`./scripts/check-imports.sh`：**PASS（132 个 Swift 文件）**；`python3 scripts/verify-model-lock.py`：**PASS（13 条权重/5 个模型包）**；`./verify-dup.sh`：**5/5 PASS**；
-- 0.2.14 音频中断重复 final 修复实测（LIBVIO《老友记》S01E03 真机 App 暂停/继续、视频暂停/恢复；护栏 3 次真机拦截；VouchLens 判定 **5/5 通过**，runId `f2f46a93184c650137e75c0ed1bbf333`，报告见 `docs/TestLens验证报告-0.2.14-中断重复定稿修复-20261230.md`）；
-- 0.2.13 三门槛修复实测（App 内安装 Python 3.12 + llama.cpp 到 Application Support，真机使用新运行时完成《老友记》实时双语字幕；系统语音资产列表/删除确认/临时目录删除/打开系统设置；VouchLens 判定见 `docs/TestLens验证报告-0.2.13-三门槛修复-20261230.md`）；
-- `.build/release/rtcap --help` 正常输出；`releases/实时翻译-0.2.14-arm64.dmg` 校验和与 `.sha256` 一致，`/Applications/实时翻译.app` 为 0.2.14 build 43；
-- 真实《老友记》音频、LIBVIO 播放–暂停–恢复、4B 复核内存与验证页资源卡片、首次 TCC 弹窗等已在 0.2.10 阶段四验证，VouchLens（模型 `qwen3-vl-4b`）对 5 个检查点判定 5/5 通过；历史报告见 `docs/TestLens验证报告-0.2.10-阶段四-build39-20261230.md`。
-- 0.2.11 根因修复验收：VouchLens 4 次判定 7/7 检查点通过（runId：fc168b93f8009255091500f53b76bfbf、fe9d22b7349f421841c0b78b97d5e4b4、6b00acd286de960b49cf7b3de5ce02da、8249f7099735beacda964ce61cdfcce3）；完整报告见 `docs/TestLens验证报告-0.2.11-根因修复-20261230.md`。
-- 0.2.12 LIBVIO 多剧集实测（E01–E04、暂停/继续 33s + 会议模式、设置页验证/模型页、SIGTERM 清理）：VouchLens 3 次正式判定 **14/14 检查点通过**（runId：076155b2c946d7ff6d66ff63d53f8d71、b5b4241a2dcd720668901d5319f6c032、db95d828e31b21a2f4965691f602786f）；完整报告见 `docs/TestLens验证报告-0.2.12-LIBVIO多剧集-20261230.md`。
-- **注意**：上述 VouchLens 5/5 通过只覆盖阶段四的 7 项收尾检查，不代表下面“已知限制”中的问题已消失。
+- 0.2.23 字幕体验打磨（2027-01-02）：三组双语回放共 45 行，45 行在 150 ms 内首次显示原文（含排队预显），34/45 在 150 ms 内进入正式字幕块；双语与仅译文 62 行未见同一行译文被清空；仅原文 17 行未发预览翻译请求。Swift 383 项（382 通过、1 项默认跳过）、Python 89 项通过、依赖检查 141 个 Swift 文件通过。详见[验收报告与局限](docs/字幕体验打磨-20270102/验收报告.md)。
+- 0.2.22 字幕体验重构（2027-01-01）：`swift test --disable-sandbox` **371 tests / 1 skipped / 0 failures**；Python **83 tests OK**；`./scripts/check-imports.sh` **PASS（139 个 Swift 文件）**；`python3 scripts/verify-model-lock.py` **PASS**；同一段 friends-06 音频空载回放三模式首条原文上屏 2.466 / 2.467 / 1.561 s（改前安装版 2.983 / 3.010 / 5.542 s）；详见 `docs/字幕体验重构-20270101/验收报告-字幕体验重构-20270101.md`。
+- 更早版本（0.2.2–0.2.21）的验证记录、VouchLens runId 与报告见 [docs/项目日志.md](docs/项目日志.md) 与 [docs/README.md](docs/README.md)。
 
 ## 目录结构
 
@@ -263,7 +256,7 @@ RealtimeCap/（本地交接包目录名：实时翻译-交接包）
 ├── README.md                       # 项目说明（本文件）
 ├── LICENSE                         # MITNC-1.0（MIT + NO CLAUDE，自定义 source-available）
 ├── Package.swift                   # SwiftPM 清单（macOS 27+，Swift 5 语言模式）
-├── Sources/                        # 12 个 SwiftPM target（138 个 Swift 文件）
+├── Sources/                        # 12 个 SwiftPM target（141 个 Swift 文件）
 │   ├── RTCore/                     # 采集、系统识别/翻译、在线翻译、运行时路径、日志
 │   ├── RTModel/                    # 共享值类型与端口协议
 │   ├── RTModels/                   # 模型包清单/下载/安装/导出/离线检查
@@ -277,18 +270,19 @@ RealtimeCap/（本地交接包目录名：实时翻译-交接包）
 │   ├── RTCapApp/                   # @main、AppDelegate、AppModel 装配根
 │   └── rtcap/                      # 命令行延迟基准
 ├── Tests/
-│   ├── RealtimeCapTests/           # 44 个测试文件（371 个 XCTest 测试方法）
-│   └── Python/                     # 9 个 Python 测试文件（断句 / 识别桥 / 字幕预览与修订）
-├── Resources/                      # Info.plist、AppIcon.icns、asr_bridge.py、asr_sentence_cutter.py、prompts/、models_link.json
+│   ├── RealtimeCapTests/           # 46 个测试文件（383 个 XCTest 测试方法）
+│   └── Python/                     # 10 个 Python 测试文件（断句 / 识别桥 / 字幕预览与修订）
+├── Resources/                      # Info.plist、AppIcon.icns、asr_bridge.py、asr_sentence_cutter.py、asr_turns.py、prompts/、models_link.json
 ├── eval/                           # 评测用例（8 个场景文件，共 59 条，含 30 条 6 场景基线）与结果存档
-├── scripts/                        # check-imports.sh、build-model-packs.py、verify-model-lock.py
-├── docs/                           # 文档、ADR、项目日志、预览图、专题报告与 README 截图
+├── scripts/                        # check-imports.sh、build-model-packs.py、verify-model-lock.py、caption-metrics.py
+├── docs/                           # 文档、ADR、项目日志、专题报告与 README 截图
 │   ├── 代码盘点与能力边界-20261230.md
 │   ├── 许可证评估-MITNC-1.0-20261230.md
 │   ├── 实施报告-识别延迟与翻译延迟-20261230.md
 │   ├── 实施报告-本机模型推荐与自由版-20261230.md
 │   ├── 复核测速口径修正-20261231.md
 │   ├── 字幕延迟交接-20261231/        # 0.2.18 字幕延迟修复报告与证据
+│   ├── 字幕体验打磨-20270102/        # 0.2.23 验收报告与时序、识别、翻译对照
 │   ├── 字幕体验重构-20270101/        # 0.2.22 字幕体验重构验收报告、VouchLens 原始判定与改前/改后证据
 │   ├── TestLens验证报告-0.2.10-阶段四-build39-20261230.md
 │   ├── TestLens验证报告-0.2.11-根因修复-20261230.md
@@ -298,11 +292,10 @@ RealtimeCap/（本地交接包目录名：实时翻译-交接包）
 │   ├── 产品实测改动交接-20261230.md
 │   ├── 项目日志.md
 │   ├── architecture-rules.md
-│   ├── images/                     # README 截图
-│   └── previews/                   # 预览图
+│   └── images/                     # README 截图
 ├── build.sh / package.sh           # 编译组装 / 出轻量交付件（→ releases/）
 ├── preflight.sh / verify-*.sh      # 验收脚本（23 个 verify-*.sh）
-└── releases/                       # 安装包目录（已随仓库提交，保留 0.2.18 / 0.2.20 / 0.2.21 / 0.2.22）
+└── releases/                       # 安装包目录（仅保留最新 0.2.23 安装包，说明见 releases/README.md）
 ```
 
 模块职责、能力边界与已知缺口的逐项盘点见 [docs/代码盘点与能力边界-20261230.md](docs/代码盘点与能力边界-20261230.md)。
@@ -379,21 +372,15 @@ python3 -m unittest discover -s Tests/Python -v
 ## 已知限制
 
 - **仅 macOS 27.0+ / Apple Silicon arm64**：只支持 macOS 27 才稳定的 `SpeechTranscriber` 等接口；Intel 未验证；**没有 iOS 构建目标**；Windows 需重写平台层（采集、识别、翻译、朗读、悬浮窗均绑定 Apple 框架）。
-- **DMG 不含模型和运行时（但 App 内可一键安装）**：0.2.22 DMG 约 5.4 MB、ZIP 约 4.9 MB，`package.sh` 硬校验拒绝模型/大载荷；「获取模型」只下载权重；「运行时」页可一键下载安装 Python 3.12（`mlx_qwen3_asr` / `sherpa_onnx`）与 `llama-server`（约 400 MB 下载、约 480 MB 落盘，需联网且当前只支持 arm64）。
+- **DMG 不含模型和运行时（但 App 内可一键安装）**：0.2.23 DMG 约 5.4 MB、ZIP 约 4.9 MB，`package.sh` 硬校验拒绝模型/大载荷；「获取模型」只下载权重；「运行时」页可一键下载安装 Python 3.12（`mlx_qwen3_asr` / `sherpa_onnx`）与 `llama-server`（约 400 MB 下载、约 480 MB 落盘，需联网且当前只支持 arm64）。
 - **签名与分发**：本地优先 `RealtimeCap Dev` 证书，否则 ad-hoc；未做 Apple 公证，拷贝到别的 Mac 首次打开可能被 Gatekeeper 拦截，需右键 → 打开或去 quarantine。
 - **在线翻译依赖公共接口**：实测历史上下文中腾讯 TCP 不通、有道未登录、MyMemory 曾可用；没有 SLA、可能限流，且**识别文本会离开本机**。隐私敏感内容请使用本地翻译并保持 `translationMode = local`。
 - **端侧系统语言包不稳定**：`prepareTranslation()` 在部分 macOS 版本上可能立即返回成功却不产生下载，因此保留在线通道；设置里二选一，不会悄悄切换。
-- **0.2.10 真机实测仍未根治的问题**（详见 `docs/TestLens验证报告-0.2.10-阶段四-build39-20261230.md`；0.2.11 已针对其中 P0-1/P0-2/P1-1 做根因修复并通过单测与 VouchLens 证据验收，但尚未完成 5–10 分钟 LIBVIO 连续播放实测与真实双后端切换实测）：
-  1. 16GB M2 上 **1.7B 流式 ASR 与 4B 复核并发持续播放时严重积压**（decode 延迟 P50 1252 ms / P90 2223 ms；ASR 延迟一度升到 60–84 秒；界面出现“识别 31175ms”）；
-  2. 0.6B 长音频流式识别仍有碎片/幻觉，0.5s/1.0s/2.0s 块长对比未根治（识别率 71.1% / 73.3% / 68.9%）；
-  3. 1.7B 长预览可能触发翻译 token 上限（172）而报错并静音 8 秒；
-  4. SIGTERM 强杀 App 可能遗留 8088/8090 `llama-server` 孤儿进程（正常退出路径会清理；持久化 key 已避免复用 401）；
-  5. 个别识别/翻译语义错误仍存在（例如 `Push her down the stairs` 识别偏差、`Minions at work.` 译为“小黄人在工作。”）；
-  6. 自动降级日志每 5 秒重复；`auto_fallback` 尾音修复只有假桥单测，未做真实双后端切换端到端。
+- **0.2.23 的已知边界**（详见 [0.2.23 验收报告](docs/字幕体验打磨-20270102/验收报告.md)）：声学换人提示在多人无停顿接话时仍有漏检（两组命中 70/108 与 58/108）；阅读保护会让部分正式字幕块排队（正式块 34/45 ≤150 ms，计入排队预显 45/45）；小模型翻译仍可能有语义偏差，人名保留依赖实体识别与上下文检测；回放验收不包含持续高负载与真实设备长测。更早版本的遗留问题与修复记录见 [docs/项目日志.md](docs/项目日志.md)。
 - **系统语音资产删除需要管理员授权**：Apple Speech SDK 没有提供删除 `AssetsV2` 资产的公开 API，目录属于 root；App 提供逐项「删除」入口，点击确认后通过管理员授权执行 `rm -rf`（需在系统弹窗输入管理员密码）；也可以一键打开系统设置「语言与地区」。测试/验证可通过 `RTCAP_SYSTEM_ASSETS_ROOT` 指向临时目录验证同一套白名单与删除流程。
 - **质量基线只覆盖部分场景**：L3 30 条 6 场景基线（App 0.2.2、0.6B + 0.8B）识别率 92.9%、译文可用率 96.4%、漏句 0%、重复 0%、首字延迟 P50/P95 1000/1000 ms、定稿延迟 4200/6000 ms、内存峰值 981.7 MB；真实《老友记》盲测识别率 71.0%、译文可用率 100%。这些数值不能外推到所有语言、所有视频或所有硬件。
 - **渲染与版本**：字幕流水不写 App 包（bundle 只读且会破坏签名），写 `~/Library/Application Support/RealtimeCap/subtitle-history.txt`；`docs/program.md` 正文停留在 0.1.2，仅作历史设计参考，最新行为以本 README、`docs/项目日志.md` 与专题报告为准。
-- **未发布 GitHub Release**：仓库没有 tag / GitHub Release 资产；DMG/ZIP 直接提交在 `releases/` 目录中（当前保留 0.2.18、0.2.20、0.2.21、0.2.22，更早版本已从仓库移除，仍可从 git 历史取回）；仓库 Star 与社区采用仍为零，README 不假设存在外部用户或云服务。
+- **安装包保留情况**：仓库与本地只保留最新 **0.2.23** 的 DMG / ZIP / 校验和；旧版本安装包、备份目录与构建缓存已清理。
 
 ## 许可与合规
 

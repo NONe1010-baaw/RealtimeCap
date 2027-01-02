@@ -805,7 +805,7 @@ class SentenceCutter:
     CLAUSE_MARKS = ",，、;；:：—–"
 
     def _clause_break_indexes(self, text):
-        """返回可切分的从句边界下标（前缀包含边界标点/连接词，余部从下一字符开始）。"""
+        """返回可切分的从句边界下标（标点跟前句，连接词跟后句）。"""
         if not text:
             return []
         out = []
@@ -814,6 +814,8 @@ class SentenceCutter:
             if i >= last:
                 break
             if ch in self.CLAUSE_MARKS:
+                if ch in ",，:：" and i and text[i - 1].isdigit() and text[i + 1].isdigit():
+                    continue
                 out.append(i + 1)
         # 英文从句连接词：只在词边界切，避免从单词中间切断
         lower = text.lower()
@@ -825,7 +827,7 @@ class SentenceCutter:
                 idx = lower.find(word, start)
                 if idx < 0:
                     break
-                cut = idx + len(word) - 1  # 保留连接词在从句前缀，后面空格归余部
+                cut = idx  # 连接词引导下一分句
                 if 0 < cut < len(text):
                     out.append(cut)
                 start = idx + 1

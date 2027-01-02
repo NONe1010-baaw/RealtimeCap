@@ -969,6 +969,9 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
     public func apply(_ content: OverlayContent) {
         guard self.content != content else { return }
         let hadContent = hasDisplayableContent
+        if content.readingID != self.content.readingID {
+            promotingVisibleSource = self.content.pendingSources.contains { $0.id == content.readingID }
+        }
         self.content = content
         // 翻译中从「空屏」变成有新字幕：仅在浮层本来就显示时从设置窗口后面抬回来置顶。
         // 根因修复：浮层隐藏（字幕开关关）时绝不能因新字幕到达 orderFrontRegardless 把浮层复活。
@@ -977,6 +980,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         }
         contentDidChange()
     }
+
+    private var promotingVisibleSource = false
 
     private var previousIsCurrent: Bool {
         if let id = content.readingID { return id == content.previousReadingID }
@@ -1113,7 +1118,13 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
         var style = frozen?.style ?? self.style
         style.showTarget = self.style.showTarget
         style.showSource = self.style.showSource
-        let lines = style.lines(target: target, source: source)
+        var lines = style.lines(target: target, source: source)
+        // The queued sources are rendered with the source font and included in
+        // normal TextKit layout. They never become part of the outgoing pair.
+        if !previous, style.showSource, !content.pendingSources.isEmpty {
+            lines.source = ([lines.source] + content.pendingSources.map(\.label))
+                .filter { !$0.isEmpty }.joined(separator: "\n")
+        }
         // 只看译文时，原文先到仍表示新句。空块只为上方老句预留一行高度，
         // 不画背景、不接收鼠标；首份译文回来后原位填入。真正清屏时 source 也为空。
         let waitingForTarget = !previous && style.showTarget && !style.showSource && !source.isEmpty
@@ -1205,10 +1216,12 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             stopAllAnimations()
             let now = Date()
             stage.current = d
-            stage.currentAlpha = 0
-            curFadeStart = now
+            // A source already visible in the queue must not blink on promotion.
+            stage.currentAlpha = promotingVisibleSource ? 1 : 0
+            curFadeStart = promotingVisibleSource ? nil : now
             curFadeDur = style.transition.clampedDuration
-            curFadeFrom = 0
+            curFadeFrom = stage.currentAlpha
+            promotingVisibleSource = false
             if style.hold.keepPrevious, let old = oldSpec {
                 let need = old.style.holdSeconds(target: old.lines.target, source: old.lines.source)
                 let hold = max(0, need - shownFor)
@@ -1826,7 +1839,8 @@ public final class SubtitleOverlayController: NSObject, OverlayRendering {
             box = "\(Int(size.width.rounded()))x\(Int(size.height.rounded()))"
         }
         let prov = (cur?.provisional ?? false) ? 1 : 0
-        let reading = "id=\(content.readingID ?? 0) prev=\(content.previousReadingID ?? 0) prevTgt=\(stage.outgoing?.lines.target.count ?? 0)"
+        let queued = content.pendingSources.map { String($0.id) }.joined(separator: ",")
+        let reading = "id=\(content.readingID ?? 0) prev=\(content.previousReadingID ?? 0) prevTgt=\(stage.outgoing?.lines.target.count ?? 0) prevSrc=\(stage.outgoing?.lines.source.count ?? 0) queued=\(queued)"
         let sig = "\(tgt)/\(src)/\(prov)/\(box)/\(reading)"
         guard sig != lastScreenSig else { return }
         lastScreenSig = sig

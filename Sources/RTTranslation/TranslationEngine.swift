@@ -286,10 +286,14 @@ public final class TranslationEngine: ObservableObject {
 
     /// 强制走端上通道(用于在线返回原文时的兜底)。
     public func translateOffline(_ text: String) async throws -> (String, Double) {
+        let names = PersonalNames.inSource(text)
+        if names.onlyNames { return (text, 0) }
         guard session != nil else { throw EngineError.noSession }
-        return try await withCheckedThrowingContinuation { cont in
-            jobs.append(Job(text: text, continuation: cont))
+        let (result, elapsed): (String, Double) = try await withCheckedThrowingContinuation { cont in
+            jobs.append(Job(text: names.input, continuation: cont))
         }
+        guard let restored = names.restore(result) else { throw EngineError.failed("机翻未保留人名") }
+        return (restored, elapsed)
     }
 
     /// 自动模式用已就绪的本地语言包先出灰字，不占用上一句定稿的模型队列。
@@ -298,7 +302,10 @@ public final class TranslationEngine: ObservableObject {
         guard runMode == .autoFallback, transformerRouteActive, remote == nil,
               prep.isReady, let session, !Task.isCancelled else { return nil }
         let start = Date()
-        let input = LocalLLMTranslator.previewSource(text)
+        let source = LocalLLMTranslator.previewSource(text)
+        let names = PersonalNames.inSource(source)
+        if names.onlyNames { return RawTranslation(text: source, elapsed: 0, route: .machineFallback) }
+        let input = names.input
         // 冷启动时端上翻译本身可能超过 350ms。给它一个短句内的机会，
         // 避免丢掉快完成的结果、再排到上一句定稿后面。成功即返回，不等满时限。
         let timeout = min(0.8, policy.thresholdMs / 1000)
@@ -307,7 +314,8 @@ public final class TranslationEngine: ObservableObject {
                 guard await session.isReady else { throw EngineError.notReady }
                 return try await session.translate(input).targetText
             }
-            return RawTranslation(text: result, elapsed: Date().timeIntervalSince(start))
+            guard let restored = names.restore(result) else { return nil }
+            return RawTranslation(text: restored, elapsed: Date().timeIntervalSince(start), route: .machineFallback)
         } catch {
             if !Task.isCancelled {
                 let ms = Int(Date().timeIntervalSince(start) * 1000)
@@ -321,17 +329,17 @@ public final class TranslationEngine: ObservableObject {
         // 在线通道优先。端侧语言包在这台机器上无法安装(见 RemoteTranslator 注释),
         // 保留 session 分支是为了 Apple 修好后无需改架构即可切回。
         if let r = remote {
-            let o = try await r.translate(text)
+            let names = PersonalNames.inSource(text)
+            if names.onlyNames { return (text, 0) }
+            let o = try await r.translate(names.input)
             if o.elapsed > 0 {
                 noteRemoteLatency(o.backendLatencyMs > 0 ? o.backendLatencyMs : o.elapsed * 1000,
                                   backend: o.backend)
             }
-            return (o.targetText, o.elapsed)
+            guard let restored = names.restore(o.targetText) else { throw EngineError.failed("机翻未保留人名") }
+            return (restored, o.elapsed)
         }
-        guard session != nil else { throw EngineError.noSession }
-        return try await withCheckedThrowingContinuation { cont in
-            jobs.append(Job(text: text, continuation: cont))
-        }
+        return try await translateOffline(text)
     }
 
     // MARK: 翻译模型选择 / 自动兜底（2026-12-27）
@@ -402,7 +410,10 @@ public final class TranslationEngine: ObservableObject {
     /// 探活 Transformer 翻译通道（用当前选的模型发一句 "ok"）。失败抛错。
     @discardableResult
     public func probeTransformer() async throws -> Double {
-        let ms = try await llm.probe()
+        let translator = llm
+        let ms = try await translator.probe()
+        guard translator === llm else { throw CancellationError() }
+        transformerWarmedUp = true
         transformerLatencyMs = ms
         return ms
     }
@@ -417,21 +428,22 @@ public final class TranslationEngine: ObservableObject {
             transformerWarmedUp = true
             return r
         case .transformer:
-            if let (out, ms) = try? await llm.warmUp() {
+            let translator = llm
+            if let (out, ms) = try? await translator.warmUp(), translator === llm {
                 transformerWarmedUp = true
                 return (out, ms / 1000)
             }
-            transformerWarmedUp = true
             return nil
         case .autoFallback:
             let llm = self.llm
             Task { @MainActor [weak self] in
                 if let (_, ms) = try? await llm.warmUp() {
+                    guard self?.llm === llm else { return }
+                    self?.transformerWarmedUp = true
                     Self.writeLog(String(format: "engine: Transformer 预热 %.0fms", ms))
                 } else {
                     Self.writeLog("engine: Transformer 预热失败")
                 }
-                self?.transformerWarmedUp = true
             }
             return try? await translateMachine("ok")
         }

@@ -10,6 +10,20 @@ extension TranslationRequest {
 
 /// 仅改写送入模型的明确金额，字幕原文、句子身份和历史都保留识别原文。
 enum TranslationInput {
+    // A negative with a time boundary can constrain the start or the end
+    // of an action. Leave the words and their order intact for the model.
+    private static let negation = try! NSRegularExpression(
+        pattern: #"\b(?:no|not|never|cannot|[a-z]+n['’]t)\b"#, options: .caseInsensitive)
+    private static let temporalBound = try! NSRegularExpression(
+        pattern: #"\b(?:until|till|before|after|since|earlier than|later than|by the time)\b"#,
+        options: .caseInsensitive)
+
+    static func hasNegatedTimeBound(_ source: String) -> Bool {
+        let all = NSRange(source.startIndex..., in: source)
+        return negation.firstMatch(in: source, range: all) != nil
+            && temporalBound.firstMatch(in: source, range: all) != nil
+    }
+
     private static let hundreds = [
         "ten", "eleven", "twelve", "thirteen", "fourteen",
         "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"

@@ -34,7 +34,10 @@ public final class SubtitleStage: ObservableObject {
     func showReading(_ content: OverlayContent, lanes: [CaptureSourceTag: LaneCaption], shownFor: Double) {
         if readingLanes != lanes { readingLanes = lanes }
         guard content != liveCaption else { return }
-        if styleStore.style.transition.mode == .fade, liveCaption.readingID != nil,
+        // One decode can contain two rows even on the very first frame.
+        // Both need a block, including when there is no old layer to move.
+        if styleStore.style.transition.mode == .fade,
+           liveCaption.readingID != nil || content.previousReadingID != nil,
            content.readingID != liveCaption.readingID, previewSample == nil {
             overlay.beginReplaceBlock(shownFor: shownFor)
         }

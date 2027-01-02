@@ -18,6 +18,19 @@ public struct OverlayContent: Equatable {
         self.utteranceKey = utteranceKey; self.previousUtteranceKey = previousUtteranceKey
     }
     /// Live reading segments can share the same acoustic utterance.
+    /// Pending source lines stay separate from translated pairs. Never sent to history or speech.
+    public struct PendingSource: Equatable, Identifiable {
+        public let id: Int
+        public let source: String
+        public let origin: CaptureSourceTag?
+        public init(id: Int, source: String, origin: CaptureSourceTag?) {
+            self.id = id
+            self.source = source
+            self.origin = origin
+        }
+        public var label: String { "› " + (origin.map { $0.displayName + "  " } ?? "") + source }
+    }
+    public var pendingSources: [PendingSource] = []
     public var readingID: Int?
     public var previousReadingID: Int?
     public var utteranceKey: UtteranceKey?

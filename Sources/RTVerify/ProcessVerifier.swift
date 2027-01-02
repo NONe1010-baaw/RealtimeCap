@@ -566,10 +566,6 @@ public enum ProcessVerifier {
         guard !d.isEmpty else { return ProcessVerdict(action: .reject("渐进译文为空")) }
         let sourceNeutral = TranslationText.isLanguageNeutral(src)
         let targetNeutral = TranslationText.isLanguageNeutral(d)
-        if normalized(d) == normalized(src) {
-            if !sourceNeutral { return ProcessVerdict(action: .reject("照抄原文")) }
-            return .ok
-        }
         if !(sourceNeutral && targetNeutral),
            let why = TranslationText.languageViolation(source: src, target: d, targetLocale: targetLocale) {
             return ProcessVerdict(action: .reject("渐进译文\(why)"))
@@ -597,11 +593,6 @@ public enum ProcessVerifier {
         guard !t.isEmpty else { return ProcessVerdict(action: .reject("译文为空")) }
         let sourceNeutral = TranslationText.isLanguageNeutral(src)
         let targetNeutral = TranslationText.isLanguageNeutral(t)
-        if !src.isEmpty, normalized(t) == normalized(src) {
-            // 根因修复：纯数字/符号等语言无关文本允许保持原样；有语言内容的原文照抄才算失败。
-            if !sourceNeutral { return ProcessVerdict(action: .reject("照抄原文")) }
-            return .ok
-        }
         if !(sourceNeutral && targetNeutral) {
             // 统一语言契约：目标文字必须正确，且不得夹杂原文语言的词/短语（中英混排、半句英文等）。
             if let why = TranslationText.languageViolation(source: src, target: t, targetLocale: targetLocale) {
@@ -609,7 +600,7 @@ public enum ProcessVerifier {
             }
             // 目标中文但源文是自然语言：纯数字/符号不能冒充中文译文。
             let lower = targetLocale.lowercased()
-            if lower.hasPrefix("zh") || lower == "cmn", hanCount(t) == 0, !sourceNeutral {
+            if lower.hasPrefix("zh") || lower == "cmn", hanCount(t) == 0, !sourceNeutral, !PersonalNames.inSource(src).onlyNames {
                 return ProcessVerdict(action: .reject("译文语言不对（目标是中文，结果没有中文内容）"))
             }
         }

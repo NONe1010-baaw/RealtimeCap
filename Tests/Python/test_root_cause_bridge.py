@@ -1,5 +1,9 @@
 import os
+from pathlib import Path
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -8,6 +12,20 @@ import asr_bridge  # noqa: E402
 
 
 class RootCauseBridgeTests(unittest.TestCase):
+    def test_bridge_startup_keeps_signed_resources_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            resources = Path(tmp) / "Contents" / "Resources"
+            resources.mkdir(parents=True)
+            for script in (Path(ROOT) / "Resources").glob("asr_*.py"):
+                shutil.copyfile(script, resources / script.name)
+            before = set(resources.iterdir())
+            env = dict(os.environ)
+            env.pop("PYTHONDONTWRITEBYTECODE", None)
+            env.pop("PYTHONPYCACHEPREFIX", None)
+            subprocess.run([sys.executable, resources / "asr_bridge.py", "--help"],
+                           env=env, check=True, capture_output=True, timeout=15)
+            self.assertEqual(set(resources.iterdir()), before)
+
     def test_soft_speech_probability_is_continuous_and_clamped(self):
         lo = asr_bridge.soft_speech_probability(True, -90)
         mid = asr_bridge.soft_speech_probability(True, -40)

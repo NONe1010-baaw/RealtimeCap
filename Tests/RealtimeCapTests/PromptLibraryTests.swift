@@ -4,18 +4,33 @@ import XCTest
 
 final class PromptLibraryTests: XCTestCase {
     func testVersionAndParams() {
-        XCTAssertEqual(PromptLibrary.version, "v4")
+        XCTAssertEqual(PromptLibrary.version, "v5")
         let p = PromptLibrary.params
-        XCTAssertEqual(p.version, "v4")
+        XCTAssertEqual(p.version, "v5")
         XCTAssertEqual(p.defaultModels.translation, "qwen3.5-0.8b")
         XCTAssertEqual(p.defaultModels.review, "qwen3.5-4b-official")
-        XCTAssertEqual(p.translation.temperature, 0.2, accuracy: 0.0001)
+        XCTAssertEqual(p.translation.temperature, 0.0, accuracy: 0.0001)
         XCTAssertEqual(p.translation.maxTokens, 96)
         XCTAssertEqual(p.translation.timeoutSeconds, 30, accuracy: 0.0001)
         XCTAssertEqual(p.strictRetry.maxTokens(forTextLength: 10), 96)
         XCTAssertEqual(p.strictRetry.maxTokens(forTextLength: 100), 256)
         XCTAssertEqual(p.review.maxTokens(forTextLength: 1), 120)
         XCTAssertEqual(p.review.maxTokens(forTextLength: 500), 320)
+    }
+
+    func testTimeScopeUsesWholeWordsAndDoesNotAffectOrdinaryRequests() {
+        let base = LocalLLMTranslator.systemPrompt
+        for text in ["We shouldn't leave until noon.", "She hasn’t called since Monday.",
+                     "Never leave before the bell.", "It is not due till next week."] {
+            let prompt = LocalLLMTranslator.translationPrompt(for: text, target: "zh-Hans", context: "")
+            XCTAssertTrue(prompt.hasPrefix(base))
+            XCTAssertTrue(prompt.contains("时间先后"))
+        }
+        for text in ["Can you send me the report?", "We waited until noon.", "It's not an afterthought."] {
+            XCTAssertEqual(LocalLLMTranslator.translationPrompt(for: text, target: "zh-Hans", context: ""), base)
+        }
+        XCTAssertEqual(LocalLLMTranslator.translationPrompt(for: "Not before noon.", target: "fr", context: ""),
+                       LocalLLMTranslator.systemPrompt(target: "fr"))
     }
 
     func testSpokenCurrencyIsUnambiguousForTranslationAndNumberCheck() {

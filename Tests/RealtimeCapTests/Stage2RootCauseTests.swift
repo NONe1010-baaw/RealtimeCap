@@ -283,7 +283,13 @@ final class Stage2RootCauseTests: XCTestCase {
                                  audioEndMs: 1000, sentenceState: .provisional)
         let first = "Welcome to the news"
         let latest = first + " and the weather forecast"
-        for text in [first, first + " and the weather", latest] {
+        // Exercise revisions *during* inference. Decodes delivered before the
+        // worker starts are deliberately coalesced into one call (covered in
+        // LiveCaptionContinuityTests).
+        c.handleLaneResult(origin: .system, text: first, rangeEnd: 1, isSettled: false, utteranceMeta: meta)
+        let started = await poll { c.dispatcher.engineTranslateCount == 1 }
+        XCTAssertTrue(started)
+        for text in [first + " and the weather", latest] {
             c.handleLaneResult(origin: .system, text: text, rangeEnd: 1, isSettled: false, utteranceMeta: meta)
         }
         XCTAssertEqual(c.stage.displayedLanes[.system]?.source, latest)

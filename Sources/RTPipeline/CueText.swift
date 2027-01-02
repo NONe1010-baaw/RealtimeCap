@@ -19,7 +19,10 @@ public enum CueText {
         let trim = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
         let prefix = old.trimmingCharacters(in: trim)
         guard !prefix.isEmpty else { return false }
-        return new.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil
+        guard let match = new.range(of: prefix, options: [.anchored, .caseInsensitive]) else { return false }
+        if let last = prefix.last, last.isASCII && last.isLetter,
+           let next = new[match.upperBound...].first, next.isASCII && next.isLetter { return false }
+        return true
     }
 
     /// C：历史标记统一指纹（复用 RTModel.HistoryMark 的归一化 + SHA-256，确保全项目同口径）。

@@ -78,7 +78,7 @@ def build_context(base, recent_sources, current_source, limit=360):
     base = base[:limit]
     names = proper_nouns(" ".join(recent_sources + [current_source]))
     if not names: return base
-    gloss = "专有名词参考（这些名字要译成纯中文，例如人名 Maddie 写成 麦迪、Tom 写成 汤姆，不能保留英文原词或括注英文；同一专名前后译法一致；上下文已有译法必须沿用）：" + "、".join(names)
+    gloss = "专有名词参考（人名保留原文拼写，不音译，不加括注。只使用当前原文出现的名字，其他术语前后一致）" + "、".join(names)
     if not base: return gloss[:limit]
     remain = limit - len(gloss) - 1
     if remain > 0: return gloss + "\n" + base[:remain]
@@ -87,7 +87,7 @@ def build_context(base, recent_sources, current_source, limit=360):
 def build_review_context(recent_sources, current_source, limit=360):
     names = proper_nouns(" ".join(recent_sources + [current_source]))
     if not names: return ""
-    gloss = "专有名词参考（这些名字要译成纯中文，例如人名 Maddie 写成 麦迪、Tom 写成 汤姆，不能保留英文原词或括注英文；同一专名前后译法一致；上下文已有译法必须沿用）：" + "、".join(names)
+    gloss = "专有名词参考（人名保留原文拼写，不音译，不加括注。只使用当前原文出现的名字，其他术语前后一致）" + "、".join(names)
     return gloss[:limit]
 
 # ---- 严格语言合同：中文译文不得夹杂原文语言（>=2 拉丁字母的连续词） ----
@@ -114,7 +114,7 @@ class Stage3Translator(E.Translator):
         budget = min(320, max(96, len(text) * 2 + 32))
         body = {"model": E.MODEL_ID,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
-                "temperature": 0.0 if strict else 0.2, "max_tokens": budget, "stream": False,
+                "temperature": 0.0 if strict else E.PROMPT_PARAMS["translation"]["temperature"], "max_tokens": budget, "stream": False,
                 "chat_template_kwargs": {"enable_thinking": False}}
         req = urllib.request.Request(f"http://127.0.0.1:{E.PORT}/v1/chat/completions",
             data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})

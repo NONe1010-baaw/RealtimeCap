@@ -1,6 +1,6 @@
 # 文档索引（docs/）
 
-本目录集中存放工程规范、项目说明、日志、2026-12-29 ～ 2027-01-01 专题报告、预览图与统计输出。目录结构于 2026-12-29 整理，明细见 `整理报告-20261229.md`；最近一次索引更新 2027-01-01（当前版本 0.2.22）。
+本目录集中存放工程规范、项目说明、日志、2026-12-29 ～ 2027-01-02 专题报告与统计输出。目录结构于 2026-12-29 整理，明细见 `整理报告-20261229.md`；最近一次索引更新 2027-01-02（当前版本 0.2.23；旧预览图与未引用历史截图已清理）。
 
 ## 现行文档（docs/ 根目录）
 
@@ -53,6 +53,10 @@
 | `复核测速口径修正-20261231.md` | 0.2.19 build 49：复核测速改为固定输出 16 token + 运行时参数与回复格式校验。 |
 | `字幕延迟交接-20261231/` | 0.2.18 字幕延迟修复（SenseVoice 预览 + 定稿）：`实施报告-字幕延迟-20261231.md`、VouchLens 结果与证据、真实播放前后日志、`sensevoice-preview.patch`。 |
 
+### 2027-01-02 专题报告
+
+[0.2.23 字幕体验打磨验收报告](字幕体验打磨-20270102/验收报告.md) 汇总五组字幕回放、真实双路测试、说话人变化、识别与翻译对照，附可复查的测量数据与覆盖边界。
+
 ### 2027-01-01 专题报告
 
 | 文件 | 说明 |
@@ -79,26 +83,17 @@
 - `archive/工程历史记录.md` — 2026-10-25～12-28 的 10 份早期工程文档合并归档，原文收录、内容未改，仅标题下沉两级：
   3 份早期实测记录（长句体验、快语速覆盖、延迟分段）、1 份跨会话制作计划、6 份解耦与模块化改造阶段 0–5 报告。原单份 md 已删除，合并前原文可从 git 提交 `091a801` 取回；正文中出现的 `docs/refactor-phase*.md` 等旧路径对应本文件同名条目。
 
-## 预览图（`previews/`）
+## 评测（`eval/`）
 
 - L3 评测用例与基线：`eval/cases/*.jsonl`（8 个场景文件共 59 条，含 30 条 6 场景基线 + friends 6 条 + ted 23 条）、`eval/run.sh`、`eval/results/2026-12-29-125422-baseline-0.2.md`、`eval/results/2026-12-30-142628-stage4-friends-blind.md`。
-- `previews/20261229/` — 最新一批（2026-12-29）：
-  - `01-主窗口-实时翻译.png` ～ `06-首次启动-安装模型包.png` — 原软件风格逐页预览截图（6 张）；
-  - `预览-薄App与模型管理-20261229.html` / `.png` — 薄 App + 模型管理四屏概念预览；
-  - `预览-原软件风格逐页-20261229.html` — 逐页预览页面源文件。
-- `previews/` 根目录（2026-12-27～28 旧预览）：
-  - `设置页新版-预览图.html` / `.png` — 设置四页签改版预览；
-  - `设置页简化-预览图.html` / `.png` — 设置精简改版预览；
-  - `模型页改动预览.png` — 设置 › 模型页重排预览；
-  - `语言对互换-界面预览.png` — 识别/翻译语言对与互换箭头；
-  - `验证截图-Transformer复核.png` — 过程验证 Transformer 复核；
-  - `全链路验证截图.png` — 全链路验证截图。
+- 字幕与换人回放：`eval/replay_captions.py`、`scripts/caption-metrics.py`、`eval/speaker_turns.py`（0.2.23）。
+- 早期设计预览图（原 `previews/`，2026-12-27～29）已被实际界面取代，于 2027-01-02 清理。
 
 ## 图片（`images/`）
 
-- README 引用的 0.2.17 实机界面截图：`icon.png`、`overlay.png`（真实播放浮层裁剪）、`main-window.png`、`settings-general.png`、`settings-subtitles.png`、`settings-model.png`、`verify.png`、`model-management.png`、`model-management-runtime.png`、`model-management-available.png`、`model-management-offline.png`；`settings.png`/`models.png`/`hold.png` 为历史截图保留。
+- README 引用的 0.2.17 实机界面截图：`icon.png`、`overlay.png`（真实播放浮层裁剪）、`main-window.png`、`settings-general.png`、`settings-subtitles.png`、`settings-model.png`、`verify.png`、`model-management.png`、`model-management-runtime.png`、`model-management-available.png`、`model-management-offline.png`。字幕页的「渐进式翻译」开关已在 0.2.22 移除，README 图注已注明。
 
 ## 说明
 
 - 日志条目中写的 `文档/0x-…/xxx.md` 是 2026-12-28 合并前的位置，对应内容在日志同名条目；原 md 已删除。
-- 合并前的预览图原目录（`文档/02-设置与模型页/`、`文档/05-语言对互换/`、`文档/06-过程验证与全链路验证/`）现统一为 `docs/previews/`。
+- 早期预览图及其合并前目录（`文档/02-设置与模型页/`、`文档/05-语言对互换/`、`文档/06-过程验证与全链路验证/`）已于 2027-01-02 清理。

@@ -56,12 +56,12 @@ final class Stage3QualityTests: XCTestCase {
                                              currentSource: "But what fascinated me more is that Maddie's curiosity took her to a new level.")
         XCTAssertTrue(ctx.hasPrefix("专有名词参考"), "专名表必须放最前，避免被 360 字截断：\(ctx.prefix(40))")
         XCTAssertTrue(ctx.contains("Maddie"))
-        XCTAssertTrue(ctx.contains("不能保留英文原词或括注英文"), "专名表必须明确要求纯中文，避免 0.8B 输出 Maddie（Maddie）")
+        XCTAssertTrue(ctx.contains("人名保留原文拼写"), "专名表必须保留原名")
         XCTAssertFalse(ctx.contains("麦迪"), "专名表不得写死示例人名，防止 0.8B 把 Rach 译成示例里的麦迪")
         let rachCtx = TerminologyContext.glossaryContext(recentSources: [], currentSource: "Rach, wait.")
         XCTAssertFalse(rachCtx.contains("Maddie") || rachCtx.contains("麦迪") || rachCtx.contains("Tom") || rachCtx.contains("汤姆"),
                        "专名表不得凭空注入示例名：\(rachCtx)")
-        XCTAssertTrue(ctx.contains("按中文常见音译规则"), "专名表用通用音译规则替代写死示例")
+        XCTAssertTrue(ctx.contains("不音译"), "专名表不得要求音译")
         XCTAssertLessThanOrEqual(ctx.count, TerminologyContext.defaultLimit)
         // 没有专名时保持旧上下文格式
         XCTAssertEqual(TerminologyContext.context(base: "原文：Hello.\n译文：你好。", recentSources: [], currentSource: "Good morning."),
@@ -81,7 +81,7 @@ final class Stage3QualityTests: XCTestCase {
         d.settings = settings
         d.requestTranslation("It's like all of my life, everyone has always told me, \"You're a shoe.\"",
                              arrival: 0, audioEnd: 0, final: true, sentenceID: 1, revision: 1)
-        for _ in 0..<80 where engine.calls.count < 1 {
+        for _ in 0..<80 where d.reviewContext.isEmpty {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
         let final = await d.translateFinal(source: "You're a shoe.", sentenceID: 2, revision: 1)
@@ -106,7 +106,7 @@ final class Stage3QualityTests: XCTestCase {
         XCTAssertTrue(translate.contains("不猜测补全"))
         XCTAssertFalse(translate.contains("疑似识别错"))
         XCTAssertFalse(translate.contains("Maddie") || translate.contains("麦迪"), "翻译提示词不得写死示例人名，避免模型把真实人名套成示例译名")
-        XCTAssertTrue(translate.contains("按中文常见音译规则"), "翻译提示词必须要求按中文常见音译规则音译专名")
+        XCTAssertTrue(translate.contains("不音译"), "翻译提示词必须禁止音译人名")
         XCTAssertTrue(LocalLLMTranslator.strictPrompt.contains("专有名词"))
         let review = LocalLLMTranslator.reviewSystemPrompt(target: "zh-Hans")
         XCTAssertTrue(review.contains("不得无故更换"), "复核提示词必须禁止无故替换人名译法")
@@ -147,7 +147,8 @@ final class Stage3QualityTests: XCTestCase {
     func testDispatcherFinalRequestCarriesGlossaryAndReviewContextSnapshot() async {
         let engine = Stage3RecordingEngine()
         engine.responses = [{ _ in "最近，我把这个展示给我的学生们。" },
-                            { _ in "但更让我着迷的是，迈迪的求知欲把她带到了一个新的高度。" }]
+                            { _ in "但更让我着迷的是，Maddie 的求知欲把她带到了一个新的高度。" },
+                            { _ in "但更让我着迷的是，Maddie 的求知欲把她带到了一个新的高度。" }]
         let d = TranslationDispatcher(engine: engine)
         let (defaults, suite) = TestSupport.makeDefaults()
         defer { TestSupport.cleanDefaults(suite) }

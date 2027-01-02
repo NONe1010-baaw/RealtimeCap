@@ -525,7 +525,8 @@ public final class LocalASRBackend: ASRBackend, @unchecked Sendable {
                     speechProbability: obj["speech_probability"] as? Double ?? -1.0,
                     epochBaseMs: obj["epoch_base_ms"] as? Int ?? 0,
                     tailComplete: obj["tail_complete"] as? Bool ?? true,
-                    decodeMs: obj["decode_ms"] as? Double ?? 0).addingStreamEpochBase(self.streamEpochBase)
+                    decodeMs: obj["decode_ms"] as? Double ?? 0,
+                    turnPrefix: obj["turn_prefix"] as? String).addingStreamEpochBase(self.streamEpochBase)
             } else {
                 meta = nil
             }
